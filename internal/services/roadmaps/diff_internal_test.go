@@ -41,3 +41,25 @@ func TestDiffTopicsGuessBounded(t *testing.T) {
 		t.Fatalf("guesses = %q, %d chars, %q", d.New[0].Guess, len(d.New[1].Guess), d.New[2].Guess)
 	}
 }
+
+// T13.13: a duplicate title added above or removed from its siblings shifts the positional keys; warn.
+func TestDiffTopicsDupTitles(t *testing.T) {
+	intro := func(key string) oldTopic {
+		return oldTopic{Key: key, Title: "Intro", TitleNorm: roadmap.Normalize("Intro"), State: "active"}
+	}
+	old := []oldTopic{intro("k"), intro("k#2"), {Key: "x", Title: "Other", TitleNorm: "other", State: "active"}}
+	k := func(key, title string) roadmap.Topic { return roadmap.Topic{StableKey: key, Title: title, Parent: -1} }
+
+	added := diffTopics([]roadmap.Topic{k("k", "Intro"), k("k#2", "Intro"), k("k#3", "Intro"), k("x", "Other")}, old)
+	removed := diffTopics([]roadmap.Topic{k("k", "Intro"), k("x", "Other")}, old)
+	plain := diffTopics([]roadmap.Topic{k("k", "Intro"), k("k#2", "Intro"), k("y", "New one")}, old)
+	if len(added.DupTitles) != 1 || added.DupTitles[0] != "Intro" {
+		t.Fatalf("added: %v", added.DupTitles)
+	}
+	if len(removed.DupTitles) != 1 || removed.DupTitles[0] != "Intro" {
+		t.Fatalf("removed: %v", removed.DupTitles)
+	}
+	if plain.DupTitles != nil { // unrelated new and gone topics do not warn
+		t.Fatalf("plain: %v", plain.DupTitles)
+	}
+}

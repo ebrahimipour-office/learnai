@@ -26,6 +26,10 @@ type Diff struct {
 	New, Changed, Gone []DiffItem
 	Same               int
 	GuessSkipped       bool // too many new × gone pairs to guess within the time budget
+	// DupTitles: titles of new or gone topics that share their title with a kept sibling. Duplicate
+	// titles get keys by position (#2, #3), so inserting or removing one shifts history onto
+	// another heading (T13.13). shortcut: only a preview warning, changing the key needs a migration.
+	DupTitles []string
 }
 
 // oldTopic is a recorded roadmap topic (origin 'roadmap'; suggested topics are never touched by re-import).
@@ -114,6 +118,24 @@ func diffTopics(kept []roadmap.Topic, old []oldTopic) *Diff {
 	for _, o := range old {
 		byKey[o.Key] = o
 	}
+	type sib struct {
+		parent, group int
+		norm          string
+	}
+	sibs := map[sib]int{}
+	keptNorm := map[string]bool{}
+	for _, t := range kept {
+		n := roadmap.Normalize(t.Title)
+		sibs[sib{t.Parent, t.Group, n}]++
+		keptNorm[n] = true
+	}
+	dup := map[string]bool{}
+	addDup := func(title string) {
+		if !dup[title] {
+			dup[title] = true
+			d.DupTitles = append(d.DupTitles, title)
+		}
+	}
 	seen := map[string]bool{}
 	for _, t := range kept {
 		o, ok := byKey[t.StableKey]
@@ -128,6 +150,9 @@ func diffTopics(kept []roadmap.Topic, old []oldTopic) *Diff {
 		switch {
 		case !ok:
 			d.New = append(d.New, DiffItem{Key: t.StableKey, Title: t.Title})
+			if sibs[sib{t.Parent, t.Group, roadmap.Normalize(t.Title)}] > 1 {
+				addDup(t.Title)
+			}
 		case o.State == "archived" || o.Title != t.Title || o.Outline != t.Outline:
 			it := DiffItem{Key: t.StableKey, Title: t.Title, Restored: o.State == "archived"}
 			if o.Title != t.Title {
@@ -143,6 +168,9 @@ func diffTopics(kept []roadmap.Topic, old []oldTopic) *Diff {
 		if !seen[o.Key] && o.State == "active" {
 			gone = append(gone, o)
 			d.Gone = append(d.Gone, DiffItem{Key: o.Key, Title: o.Title})
+			if keptNorm[o.TitleNorm] {
+				addDup(o.Title)
+			}
 		}
 	}
 	if len(d.New)*len(gone) > guessMaxPairs {
