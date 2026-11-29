@@ -182,6 +182,7 @@ func (d *claudeDecoder) line(b []byte) string {
 			Input     int64 `json:"input_tokens"`
 			Output    int64 `json:"output_tokens"`
 			CacheRead int64 `json:"cache_read_input_tokens"`
+			CacheNew  int64 `json:"cache_creation_input_tokens"`
 			Details   struct {
 				Thinking int64 `json:"thinking_tokens"`
 			} `json:"output_tokens_details"`
@@ -199,9 +200,11 @@ func (d *claudeDecoder) line(b []byte) string {
 	case "assistant":
 		return "step_update"
 	case "result":
+		// Claude's input_tokens leaves out cached input; count it, as Codex's input_tokens already does.
+		in := m.Usage.Input + m.Usage.CacheRead + m.Usage.CacheNew
 		r := &result{ConversationID: m.SessionID, Response: m.Result, StructuredOutput: m.StructuredOutput, Status: "FAILED",
-			Usage: ai.Usage{InputTokens: m.Usage.Input, OutputTokens: m.Usage.Output, ThinkingTokens: m.Usage.Details.Thinking,
-				CacheReadTokens: m.Usage.CacheRead, TotalTokens: m.Usage.Input + m.Usage.Output}}
+			Usage: ai.Usage{InputTokens: in, OutputTokens: m.Usage.Output, ThinkingTokens: m.Usage.Details.Thinking,
+				CacheReadTokens: m.Usage.CacheRead, TotalTokens: in + m.Usage.Output}}
 		if !m.IsError && m.Subtype == "success" {
 			r.Status = "SUCCESS"
 		} else {

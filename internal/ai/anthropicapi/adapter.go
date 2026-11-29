@@ -137,9 +137,11 @@ func (a *Adapter) Run(ctx context.Context, req ai.Request, events chan<- ai.Even
 			}
 		}
 	}
+	// input_tokens leaves out cached input; count it so jobs show what was actually sent.
+	in := msg.Usage.InputTokens + msg.Usage.CacheReadInputTokens + msg.Usage.CacheCreationInputTokens
 	resp := &ai.Response{Duration: time.Since(start), ConversationID: msg.ID, Usage: ai.Usage{
-		InputTokens: msg.Usage.InputTokens, OutputTokens: msg.Usage.OutputTokens,
-		CacheReadTokens: msg.Usage.CacheReadInputTokens, TotalTokens: msg.Usage.InputTokens + msg.Usage.OutputTokens,
+		InputTokens: in, OutputTokens: msg.Usage.OutputTokens,
+		CacheReadTokens: msg.Usage.CacheReadInputTokens, TotalTokens: in + msg.Usage.OutputTokens,
 	}}
 	err = stream.Err()
 	if err == nil {

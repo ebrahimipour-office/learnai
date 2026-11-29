@@ -25,7 +25,7 @@ import (
 func sse(text, stop string) string {
 	ev := func(name, data string) string { return "event: " + name + "\ndata: " + data + "\n\n" }
 	delta, _ := json.Marshal(map[string]any{"type": "content_block_delta", "index": 0, "delta": map[string]any{"type": "text_delta", "text": text}})
-	return ev("message_start", `{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":12,"output_tokens":1,"cache_read_input_tokens":3}}}`) +
+	return ev("message_start", `{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":12,"output_tokens":1,"cache_read_input_tokens":3,"cache_creation_input_tokens":2}}}`) +
 		ev("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`) +
 		ev("content_block_delta", string(delta)) +
 		ev("content_block_stop", `{"type":"content_block_stop","index":0}`) +
@@ -107,7 +107,7 @@ func TestRunSuccess(t *testing.T) {
 	if string(resp.Structured) != `{"answer_markdown":"because"}` || resp.ConversationID != "msg_1" {
 		t.Errorf("resp = %+v", resp)
 	}
-	if u := resp.Usage; u.InputTokens != 12 || u.OutputTokens != 7 || u.CacheReadTokens != 3 || u.TotalTokens != 19 {
+	if u := resp.Usage; u.InputTokens != 17 || u.OutputTokens != 7 || u.CacheReadTokens != 3 || u.TotalTokens != 24 {
 		t.Errorf("usage = %+v", u)
 	}
 	if len(events) == 0 {

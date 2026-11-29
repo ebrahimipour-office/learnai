@@ -28,11 +28,11 @@ func TestClaudeDecoder(t *testing.T) {
 		`{"type":"system","subtype":"init","session_id":"s1","tools":["Read"]}`,
 		`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"StructuredOutput","input":{"answer":42}}]}}`,
 		`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}`,
-		`{"type":"result","subtype":"success","is_error":false,"result":"{\"answer\":42}","structured_output":{"answer":42},"session_id":"s1","usage":{"input_tokens":2,"output_tokens":52,"cache_read_input_tokens":5130,"output_tokens_details":{"thinking_tokens":3}}}`)
+		`{"type":"result","subtype":"success","is_error":false,"result":"{\"answer\":42}","structured_output":{"answer":42},"session_id":"s1","usage":{"input_tokens":2,"output_tokens":52,"cache_read_input_tokens":5130,"cache_creation_input_tokens":100,"output_tokens_details":{"thinking_tokens":3}}}`)
 	if !slices.Equal(kinds, []string{"started", "step", "heartbeat"}) {
 		t.Fatalf("events: %v", kinds)
 	}
-	if res == nil || res.Status != "SUCCESS" || res.ConversationID != "s1" || res.Usage.TotalTokens != 54 || res.Usage.ThinkingTokens != 3 {
+	if res == nil || res.Status != "SUCCESS" || res.ConversationID != "s1" || res.Usage.InputTokens != 5232 || res.Usage.TotalTokens != 5284 || res.Usage.ThinkingTokens != 3 {
 		t.Fatalf("result: %+v", res)
 	}
 	if s, err := res.structured(); err != nil || string(s) != `{"answer":42}` {
