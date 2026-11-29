@@ -248,7 +248,7 @@ func TestListSearchesLessonText(t *testing.T) {
 		}
 	}
 	index("گوروتین", "# گوروتین\nکانال‌ها و select برای هماهنگی")
-	index("نوع‌ها", "# نوع‌ها\nint و string؛ گوروتین اینجا فقط نام برده می‌شود")
+	index("نوع‌ها", "# نوع‌ها\nint و string؛ گوروتین اینجا فقط نام برده می‌شود، مثلاً بعداً")
 
 	for _, c := range []struct {
 		query  string
@@ -261,6 +261,8 @@ func TestListSearchesLessonText(t *testing.T) {
 		{"if", "", ""},             // short query scans the text: no lesson has "if"
 		{"in", "نوع‌ها", "نوع‌ها"}, // short query (< 3 runes) still finds "int"
 		{`"x`, "", ""},             // a quote cannot break the MATCH expression
+		{"مثلا بعدا", "نوع‌ها", "نوع‌ها"},                // T13.14: tanwin in the lesson, none in the query
+		{"گوروتِین", "نوع‌ها|گوروتین", "نوع‌ها|گوروتین"}, // kasra dropped for lesson text only, so both are "in lesson"
 	} {
 		tree, _, _ := list(t, s, topics.Filter{Query: c.query})
 		var labelled []string

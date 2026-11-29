@@ -10,6 +10,7 @@ import (
 
 	"learninghub/internal/fsx"
 	"learninghub/internal/roadmap"
+	"learninghub/internal/services/lessons"
 	"learninghub/internal/store"
 )
 
@@ -126,10 +127,14 @@ func (s *Service) List(ctx context.Context, f Filter) (tree []*Node, matched, to
 	var selArgs []any
 	if q != "" {
 		// Trigram MATCH needs 3+ characters; a shorter query scans the stored text instead.
+		lq := lessons.SearchFold(q)
+		if lq == "" { // a query of only diacritics would otherwise match every lesson
+			lq = q
+		}
 		lessonCond := `lesson_fts MATCH ?`
-		lessonArg := `"` + strings.ReplaceAll(q, `"`, `""`) + `"`
-		if utf8.RuneCountInString(q) < 3 {
-			lessonCond, lessonArg = `instr(body, ?) > 0`, q
+		lessonArg := `"` + strings.ReplaceAll(lq, `"`, `""`) + `"`
+		if utf8.RuneCountInString(lq) < 3 {
+			lessonCond, lessonArg = `instr(body, ?) > 0`, lq
 		}
 		inLessonSQL := "t.id IN (SELECT rowid FROM lesson_fts WHERE " + lessonCond + ")"
 		match := []string{"instr(t.title_norm, ?) > 0"}

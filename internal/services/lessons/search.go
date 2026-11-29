@@ -5,18 +5,31 @@ import (
 	"database/sql"
 	"errors"
 	"io/fs"
+	"strings"
+	"unicode"
 
 	"learninghub/internal/fsx"
 	"learninghub/internal/roadmap"
 	"learninghub/internal/store"
 )
 
+// SearchFold is roadmap.Normalize plus dropping combining marks (Arabic harakat, tanwin, U+0670),
+// so "مثلا" finds "مثلاً". Not folded into Normalize: stable keys depend on it (T13.14).
+func SearchFold(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) {
+			return -1
+		}
+		return r
+	}, roadmap.Normalize(s))
+}
+
 // IndexText makes md the searchable text of topicID's current lesson (T9.15).
 func IndexText(ctx context.Context, tx *sql.Tx, topicID int64, md []byte) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM lesson_fts WHERE rowid = ?`, topicID); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO lesson_fts (rowid, body) VALUES (?, ?)`, topicID, roadmap.Normalize(string(md)))
+	_, err := tx.ExecContext(ctx, `INSERT INTO lesson_fts (rowid, body) VALUES (?, ?)`, topicID, SearchFold(string(md)))
 	return err
 }
 
