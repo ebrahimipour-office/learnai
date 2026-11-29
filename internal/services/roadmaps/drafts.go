@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -134,9 +135,18 @@ func (s *Service) createDraft(ctx context.Context, roadmapID int64, name string,
 			return "", fmt.Errorf("decoding roadmap rule: %w", err)
 		}
 		roadmapRef = sql.NullInt64{Int64: roadmapID, Valid: true}
-		// Saved chapters point at lines of the old revision: keep them only if they still fit the new file.
+		// Saved chapters point at lines and titles of the old revision: keep them only if the headings
+		// are unchanged, or a shifted heading would get another heading's title and record.
 		if k := rule.Kind; k == roadmap.RuleChapters || k == roadmap.RuleTree {
-			if roadmap.ValidateChapters(roadmap.Parse(content), roadmap.LineCount(content), rule.Chapters, k == roadmap.RuleTree) != nil {
+			var oldTree string
+			if err := s.db.Writer().QueryRowContext(ctx, `SELECT parsed_tree FROM roadmap_revisions WHERE roadmap_id = ? ORDER BY rev_no DESC LIMIT 1`, roadmapID).Scan(&oldTree); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return "", err
+			}
+			var prev roadmap.Node
+			newTree := roadmap.Parse(content)
+			moved := oldTree != "" && (json.Unmarshal([]byte(oldTree), &prev) != nil || !slices.Equal(headings(&prev, nil), headings(newTree, nil)))
+			if moved ||
+				roadmap.ValidateChapters(newTree, roadmap.LineCount(content), rule.Chapters, k == roadmap.RuleTree) != nil {
 				rule = roadmap.Rule{Kind: roadmap.RuleDeepest}
 				if k == roadmap.RuleTree {
 					rule = roadmap.Rule{Kind: roadmap.RuleTree} // every heading: still one record per heading
@@ -165,6 +175,22 @@ func (s *Service) createDraft(ctx context.Context, roadmapID int64, name string,
 		return "", fmt.Errorf("inserting draft: %w", err)
 	}
 	return id, nil
+}
+
+type heading struct {
+	line, level int
+	title       string
+}
+
+// headings lists the outline's headings in document order.
+func headings(n *roadmap.Node, out []heading) []heading {
+	for _, c := range n.Children {
+		if c.Kind == roadmap.KindHeading {
+			out = append(out, heading{c.Line, c.Level, c.Title})
+		}
+		out = headings(c, out)
+	}
+	return out
 }
 
 // Draft loads a draft that has not expired.

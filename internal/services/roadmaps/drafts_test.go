@@ -167,3 +167,48 @@ func TestReimportChaptersRule(t *testing.T) {
 		}
 	}
 }
+
+// A heading inserted above a saved tree record must not hand that record's title and history to
+// the heading now on its old line; the new heading must not be silently dropped either.
+func TestReimportTreeDropsShiftedChapters(t *testing.T) {
+	s, _ := newService(t)
+	ctx := context.Background()
+	v1 := "# Go\n## Basics\n### Intro\n### Types\n### Intro\n"
+	id, err := s.CreateDraft(ctx, "go.md", []byte(v1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.Draft(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := d.Choice
+	c.Rule = roadmap.Rule{Kind: roadmap.RuleTree, Chapters: []roadmap.Chapter{
+		{Line: 2, Title: "Basics"}, {Line: 3, Title: "Intro"}, {Line: 4, Title: "Types"}, {Line: 5, Title: "Intro"}}}
+	if err := s.SetChoice(ctx, d, c); err != nil {
+		t.Fatal(err)
+	}
+	rid, _, err := s.Confirm(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		content  string
+		chapters int
+	}{
+		"unchanged": {v1 + "body\n", 4},
+		"shifted":   {"# Go\n## Basics\n### Intro\n### Intro\n### Types\n### Intro\n", 0},
+	} {
+		id, err := s.CreateReimport(ctx, rid, "go.md", []byte(tc.content))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := s.Draft(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r := d.Choice.Rule; r.Kind != roadmap.RuleTree || len(r.Chapters) != tc.chapters {
+			t.Errorf("%s: rule = %+v, want tree with %d saved chapters", name, r, tc.chapters)
+		}
+	}
+}

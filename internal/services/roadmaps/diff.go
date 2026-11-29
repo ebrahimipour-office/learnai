@@ -88,7 +88,7 @@ func (s *Service) Diff(ctx context.Context, d *Draft) (*Diff, error) {
 		return nil, err
 	}
 	var c cachedDiff
-	if raw.Valid && json.Unmarshal([]byte(raw.String), &c) == nil && c.Key == key && c.Diff != nil {
+	if raw.Valid && json.Unmarshal([]byte(raw.String), &c) == nil && c.V == diffCacheV && c.Key == key && c.Diff != nil {
 		return c.Diff, nil
 	}
 	sel, err := d.Preview(d.Choice)
@@ -96,7 +96,7 @@ func (s *Service) Diff(ctx context.Context, d *Draft) (*Diff, error) {
 		return nil, err
 	}
 	diff := diffTopics(KeptTopics(sel, d.Choice.Excluded), old)
-	if b, err := json.Marshal(cachedDiff{Key: key, Diff: diff}); err == nil {
+	if b, err := json.Marshal(cachedDiff{V: diffCacheV, Key: key, Diff: diff}); err == nil {
 		if _, err := s.db.Writer().ExecContext(ctx, `UPDATE import_drafts SET diff = ? WHERE id = ?`, string(b), d.ID); err != nil {
 			slog.Warn("caching draft diff", "draft", d.ID, "error", err) // only a cache: the preview still works
 		}
@@ -104,8 +104,13 @@ func (s *Service) Diff(ctx context.Context, d *Draft) (*Diff, error) {
 	return diff, nil
 }
 
+// diffCacheV changes whenever Diff gains fields, so caches from older builds are recomputed
+// (v1: DupTitles, T13.13).
+const diffCacheV = 1
+
 // cachedDiff is import_drafts.diff: the diff and the hash of everything it was computed from.
 type cachedDiff struct {
+	V    int // diffCacheV when written; older entries are recomputed
 	Key  string
 	Diff *Diff
 }

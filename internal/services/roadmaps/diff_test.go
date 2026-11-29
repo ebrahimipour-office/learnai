@@ -2,6 +2,7 @@ package roadmaps_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -254,5 +255,26 @@ func TestDiffIsCached(t *testing.T) {
 	}
 	if roadmaps.DiffRuns() != runs+1 {
 		t.Fatal("a changed recorded topic must recompute the diff")
+	}
+	// A cache written by a build before DupTitles (no V field) must be recomputed, or old drafts
+	// never show the duplicate-title warning.
+	var raw string
+	if err := db.Reader().QueryRow(`SELECT diff FROM import_drafts WHERE id = ?`, d.ID).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(raw), &m); err != nil {
+		t.Fatal(err)
+	}
+	delete(m, "V")
+	old, _ := json.Marshal(m)
+	if _, err := db.Writer().Exec(`UPDATE import_drafts SET diff = ? WHERE id = ?`, string(old), d.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Diff(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	if roadmaps.DiffRuns() != runs+2 {
+		t.Fatal("a cache from an older build must be recomputed")
 	}
 }
