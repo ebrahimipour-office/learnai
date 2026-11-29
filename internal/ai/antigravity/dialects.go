@@ -82,7 +82,17 @@ func buildClaudeArgs(s argSpec, schema []byte) ([]string, error) {
 		"--tools", readTools, "--allowedTools", readAllowedTools,
 		"--no-session-persistence", "--strict-mcp-config", "--setting-sources", ""}
 	if len(schema) > 0 {
-		args = append(args, "--json-schema", string(schema)) // takes the schema text, not a path
+		// Claude's validator knows no 2020-12 meta-schema and rejects a schema that names it.
+		var m map[string]any
+		if err := json.Unmarshal(schema, &m); err != nil {
+			return nil, fmt.Errorf("antigravity: output schema: %w", err)
+		}
+		delete(m, "$schema")
+		text, err := json.Marshal(m)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, "--json-schema", string(text)) // takes the schema text, not a path
 	}
 	if s.Model != "" {
 		args = append(args, "--model", s.Model)

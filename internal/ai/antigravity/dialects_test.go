@@ -97,7 +97,7 @@ func TestCodexDecoder(t *testing.T) {
 
 func TestDialectArgs(t *testing.T) {
 	spec := argSpec{Prompt: "go", Effort: "max"}
-	c, err := buildClaudeArgs(spec, []byte(`{"type":"object"}`))
+	c, err := buildClaudeArgs(spec, []byte(`{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
