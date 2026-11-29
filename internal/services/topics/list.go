@@ -16,7 +16,7 @@ import (
 
 // Filter narrows the list. Empty fields match everything.
 type Filter struct {
-	Query    string // matched against title_norm after roadmap.Normalize
+	Query    string // matched against titles and lesson text after lessons.SearchFold
 	Status   string // topics.status
 	Archived bool   // also list archived topics (T9.12); hidden by default
 }
@@ -90,11 +90,16 @@ func (s *Service) List(ctx context.Context, f Filter) (tree []*Node, matched, to
 		return nil, 0, 0, err
 	}
 
+	// lq is the spacing- and diacritic-insensitive form matched against titles and lesson text.
+	lq := lessons.SearchFold(q)
+	if lq == "" { // a query of only diacritics would otherwise match everything
+		lq = q
+	}
 	var matchingGroups map[int64]bool
 	if q != "" {
 		matchingGroups = make(map[int64]bool)
 		for id, g := range groups {
-			if strings.Contains(roadmap.Normalize(g.title), q) {
+			if strings.Contains(lessons.SearchFold(g.title), lq) {
 				matchingGroups[id] = true
 			}
 		}
@@ -127,18 +132,14 @@ func (s *Service) List(ctx context.Context, f Filter) (tree []*Node, matched, to
 	var selArgs []any
 	if q != "" {
 		// Trigram MATCH needs 3+ characters; a shorter query scans the stored text instead.
-		lq := lessons.SearchFold(q)
-		if lq == "" { // a query of only diacritics would otherwise match every lesson
-			lq = q
-		}
 		lessonCond := `lesson_fts MATCH ?`
 		lessonArg := `"` + strings.ReplaceAll(lq, `"`, `""`) + `"`
 		if utf8.RuneCountInString(lq) < 3 {
 			lessonCond, lessonArg = `instr(body, ?) > 0`, lq
 		}
 		inLessonSQL := "t.id IN (SELECT rowid FROM lesson_fts WHERE " + lessonCond + ")"
-		match := []string{"instr(t.title_norm, ?) > 0"}
-		args = append(args, q)
+		match := []string{"instr(search_fold(t.title_norm), ?) > 0"}
+		args = append(args, lq)
 		if len(matchingGroups) > 0 {
 			placeholders := make([]string, 0, len(matchingGroups))
 			for gid := range matchingGroups {

@@ -3,6 +3,7 @@ package lessons
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"io/fs"
 	"strings"
@@ -11,13 +12,24 @@ import (
 	"learninghub/internal/fsx"
 	"learninghub/internal/roadmap"
 	"learninghub/internal/store"
+
+	"modernc.org/sqlite"
 )
 
-// SearchFold is roadmap.Normalize plus dropping combining marks (Arabic harakat, tanwin, U+0670),
-// so "مثلا" finds "مثلاً". Not folded into Normalize: stable keys depend on it (T13.14).
+// search_fold(text) lets SQL compare stored titles (title_norm) with a SearchFold query.
+func init() {
+	sqlite.MustRegisterDeterministicScalarFunction("search_fold", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		s, _ := args[0].(string)
+		return SearchFold(s), nil
+	})
+}
+
+// SearchFold is roadmap.Normalize plus dropping combining marks (Arabic harakat, tanwin, U+0670)
+// and all whitespace, so "مثلا" finds "مثلاً" and "میشود", "می شود" and "می‌شود" are one word.
+// Not folded into Normalize: stable keys depend on it (T13.14, T14.1).
 func SearchFold(s string) string {
 	return strings.Map(func(r rune) rune {
-		if unicode.Is(unicode.Mn, r) {
+		if unicode.Is(unicode.Mn, r) || unicode.IsSpace(r) {
 			return -1
 		}
 		return r

@@ -98,6 +98,8 @@ func TestListSearchAndFilters(t *testing.T) {
 		{"كتابخانه", "کتابخانه استاندارد"}, // Arabic ك matches Persian ک
 		{"  GOROUTINE  ", ""},              // trimmed, case-folded, no match
 		{"گوروتین", "گوروتین"},
+		{"نوعها", "نوع‌ها"},                 // T14.1: no space matches ZWNJ in a title
+		{"کتاب خانه", "کتابخانه استاندارد"}, // a stray space still matches
 	} {
 		tree, matched, total := list(t, s, topics.Filter{Query: c.q})
 		got := titles(tree)
@@ -261,8 +263,11 @@ func TestListSearchesLessonText(t *testing.T) {
 		{"if", "", ""},             // short query scans the text: no lesson has "if"
 		{"in", "نوع‌ها", "نوع‌ها"}, // short query (< 3 runes) still finds "int"
 		{`"x`, "", ""},             // a quote cannot break the MATCH expression
-		{"مثلا بعدا", "نوع‌ها", "نوع‌ها"},                // T13.14: tanwin in the lesson, none in the query
-		{"گوروتِین", "نوع‌ها|گوروتین", "نوع‌ها|گوروتین"}, // kasra dropped for lesson text only, so both are "in lesson"
+		{"مثلا بعدا", "نوع‌ها", "نوع‌ها"},        // T13.14: tanwin in the lesson, none in the query
+		{"گوروتِین", "نوع‌ها|گوروتین", "نوع‌ها"}, // kasra dropped for titles too (T14.1)
+		{"میشود", "نوع‌ها", "نوع‌ها"},            // T14.1: ZWNJ in the lesson, none in the query
+		{"می شود", "نوع‌ها", "نوع‌ها"},           // space in the query
+		{"کانالها", "گوروتین", "گوروتین"},        // no space in the query, ZWNJ in the lesson
 	} {
 		tree, _, _ := list(t, s, topics.Filter{Query: c.query})
 		var labelled []string

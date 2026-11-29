@@ -189,7 +189,7 @@ func TestRebuildFromFiles(t *testing.T) {
 		fts = append(fts, b)
 	}
 	rows.Close()
-	if strings.Join(fts, "|") != "# http v2|# orphan|# variables" {
+	if strings.Join(fts, "|") != "#httpv2|#orphan|#variables" {
 		t.Errorf("lesson_fts = %q", fts)
 	}
 	// The chapter text is linked to its topic with its own hash; the range comes from the revision (§12.6).

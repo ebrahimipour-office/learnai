@@ -200,7 +200,7 @@ func TestRegenerate(t *testing.T) {
 		t.Errorf("%d files rows, want 2", n)
 	}
 	// T9.15: the search text follows the current lesson only.
-	if n := e.count(`SELECT COUNT(*) FROM lesson_fts WHERE lesson_fts MATCH '"v2 lesson"'`); n != 1 {
+	if n := e.count(`SELECT COUNT(*) FROM lesson_fts WHERE lesson_fts MATCH '"v2lesson"'`); n != 1 {
 		t.Error("v2 not indexed")
 	}
 	if n := e.count(`SELECT COUNT(*) FROM lesson_fts`); n != 1 {
@@ -216,7 +216,7 @@ func TestRegenerate(t *testing.T) {
 			t.Fatalf("IndexMissing = %d, %v; want %d", n, err, want)
 		}
 	}
-	if n := e.count(`SELECT COUNT(*) FROM lesson_fts WHERE lesson_fts MATCH '"v2 lesson"'`); n != 1 {
+	if n := e.count(`SELECT COUNT(*) FROM lesson_fts WHERE lesson_fts MATCH '"v2lesson"'`); n != 1 {
 		t.Error("backfill did not index lesson.md")
 	}
 }
