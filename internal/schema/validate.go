@@ -27,6 +27,7 @@ var (
 	aiChaptersSchema   *jsonschema.Schema
 	aiQASchema         *jsonschema.Schema
 	aiFlashcardsSchema *jsonschema.Schema
+	aiDrillsSchema     *jsonschema.Schema
 )
 
 func initSchemas() error {
@@ -47,6 +48,7 @@ func initSchemas() error {
 		{"https://learninghub.local/schemas/ai-chapter-detect-output-1.json", "ai-chapter-detect-output.schema.json", &aiChaptersSchema},
 		{"https://learninghub.local/schemas/ai-qa-output-1.json", "ai-qa-output.schema.json", &aiQASchema},
 		{"https://learninghub.local/schemas/ai-flashcards-output-1.json", "ai-flashcards-output.schema.json", &aiFlashcardsSchema},
+		{"https://learninghub.local/schemas/ai-drills-output-1.json", "ai-drills-output.schema.json", &aiDrillsSchema},
 	}
 
 	// 1. Add all resources to compiler so cross-references resolve
@@ -182,6 +184,14 @@ func ValidateAIFlashcardsOutput(data []byte) error {
 		return err
 	}
 	return validateData(aiFlashcardsSchema, data)
+}
+
+// ValidateAIDrillsOutput validates the AI output-prediction programs of a topic (T16.3) against its schema.
+func ValidateAIDrillsOutput(data []byte) error {
+	if err := ensureInitialized(); err != nil {
+		return err
+	}
+	return validateData(aiDrillsSchema, data)
 }
 
 // GetSchemaBytes returns the raw JSON schema bytes for a given schema filename.

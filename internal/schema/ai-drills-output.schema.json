@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://learninghub.local/schemas/ai-drills-output-1.json",
+  "title": "AIDrillsOutput",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["drills"],
+  "properties": {
+    "drills": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["concept", "program", "explanation_markdown"],
+        "properties": {
+          "concept": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "program": { "type": "string", "minLength": 1, "maxLength": 4000 },
+          "explanation_markdown": { "type": "string", "minLength": 1, "maxLength": 4000 }
+        }
+      }
+    }
+  }
+}

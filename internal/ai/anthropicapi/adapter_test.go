@@ -218,7 +218,7 @@ func TestProbe(t *testing.T) {
 // Every task schema survives the structured-outputs transform (T12.3): no keyword the API rejects is left.
 func TestTaskSchemasTransform(t *testing.T) {
 	for _, name := range []string{"ai-lesson-output.schema.json", "ai-exercises-output.schema.json", "ai-evaluation-output.schema.json",
-		"ai-roadmap-analyze-output.schema.json", "ai-chapter-detect-output.schema.json", "ai-qa-output.schema.json", "ai-flashcards-output.schema.json"} {
+		"ai-roadmap-analyze-output.schema.json", "ai-chapter-detect-output.schema.json", "ai-qa-output.schema.json", "ai-flashcards-output.schema.json", "ai-drills-output.schema.json"} {
 		raw, err := schema.GetSchemaBytes(name)
 		if err != nil {
 			t.Fatal(err)

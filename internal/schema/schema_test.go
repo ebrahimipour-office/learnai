@@ -220,3 +220,25 @@ func TestValidateResult_ReportFilePattern(t *testing.T) {
 		}
 	}
 }
+
+// T16.3: drills are 1..5 {concept, program, explanation_markdown}; no extra field (the AI never sends the answer).
+func TestValidateAIDrillsOutput(t *testing.T) {
+	item := `{"concept":"defer","program":"package main\n\nfunc main() {}\n","explanation_markdown":"چرا"}`
+	for _, c := range []struct {
+		name, doc string
+		ok        bool
+	}{
+		{"valid", `{"drills":[` + item + `]}`, true},
+		{"five", `{"drills":[` + strings.Repeat(item+",", 4) + item + `]}`, true},
+		{"none", `{"drills":[]}`, false},
+		{"six", `{"drills":[` + strings.Repeat(item+",", 5) + item + `]}`, false},
+		{"empty item", `{"drills":[{}]}`, false},
+		{"empty program", `{"drills":[{"concept":"c","program":"","explanation_markdown":"e"}]}`, false},
+		{"extra field", `{"drills":[{"concept":"c","program":"p","explanation_markdown":"e","expected":"42"}]}`, false},
+		{"extra top", `{"drills":[` + item + `],"x":1}`, false},
+	} {
+		if err := schema.ValidateAIDrillsOutput([]byte(c.doc)); (err == nil) != c.ok {
+			t.Errorf("%s: err = %v, want ok=%v", c.name, err, c.ok)
+		}
+	}
+}
