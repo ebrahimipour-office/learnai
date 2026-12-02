@@ -43,31 +43,36 @@ type goResult struct {
 	skip     string
 }
 
-// runGo writes files into a fresh module under .app/work/compile/<name>, runs `go mod init answer`
-// then cmd, and removes the module whatever happens. The environment is closed and minimal: no proxy,
+// sandbox is a fresh module under .app/work/compile/<name> with a closed, minimal environment: no proxy,
 // no cgo, the local toolchain only, and none of the user's variables (an API key must never reach
-// code that runs, T12.4). Every process is in a procgroup, so the deadline kills the whole tree.
-func runGo(ctx context.Context, root *fsx.Root, name string, files map[string][]byte, timeout time.Duration, cmd ...string) goResult {
+// code that runs, T12.4).
+type sandbox struct {
+	goBin, dir string
+	env        []string
+}
+
+// openSandbox writes files into a fresh module; done removes it whatever happens and is never nil.
+// skip says why nothing could be set up.
+func openSandbox(root *fsx.Root, name string, files map[string][]byte) (s sandbox, done func(), skip string) {
+	done = func() {}
 	goBin, err := exec.LookPath("go")
 	if err != nil {
-		return goResult{skip: "go not found on PATH"}
+		return s, done, "go not found on PATH"
 	}
 	rel := path.Join(".app/work/compile", name)
 	_ = root.RemoveAll(rel) // a leftover from a crash
-	defer root.RemoveAll(rel)
+	done = func() { _ = root.RemoveAll(rel) }
 	// Temp files go to .tmp inside the module: go ignores a go.mod that sits in the temp root itself.
 	if err := root.MkdirAll(path.Join(rel, ".tmp"), 0o755); err != nil {
-		return goResult{skip: err.Error()}
+		return s, done, err.Error()
 	}
 	for n, b := range files {
 		if err := root.WriteNew(path.Join(rel, n), b, 0o644); err != nil {
-			return goResult{skip: err.Error()}
+			return s, done, err.Error()
 		}
 	}
 	dir := filepath.Join(root.BaseDir(), filepath.FromSlash(rel))
 	tmp := filepath.Join(dir, ".tmp")
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
 	env := []string{"GOTOOLCHAIN=local", "GOPROXY=off", "GOFLAGS=-mod=mod", "CGO_ENABLED=0", "GOWORK=off", "GOENV=off", "GOTELEMETRY=off",
 		"GOCACHE=" + filepath.Join(root.BaseDir(), ".app", "gocache"), "GOPATH=" + filepath.Join(dir, ".gopath"),
 		"HOME=" + dir, "USERPROFILE=" + dir, "TMPDIR=" + tmp, "TMP=" + tmp, "TEMP=" + tmp}
@@ -76,28 +81,43 @@ func runGo(ctx context.Context, root *fsx.Root, name string, files map[string][]
 			env = append(env, k+"="+v)
 		}
 	}
+	return sandbox{goBin: goBin, dir: dir, env: env}, done, ""
+}
+
+// run starts bin in the module, in a procgroup so the deadline kills the whole tree, and returns its
+// stdout+stderr with the module path stripped, capped at maxVetOutput.
+func (s sandbox) run(ctx context.Context, bin string, args ...string) (string, error) {
 	var out capWriter
-	run := func(args ...string) error {
-		out.Reset()
-		c := exec.CommandContext(ctx, goBin, args...)
-		c.Dir, c.Env, c.Stdout, c.Stderr = dir, env, &out, &out
-		c.WaitDelay = 5 * time.Second
-		g, err := procgroup.Start(c)
-		if err != nil {
-			return err
-		}
-		defer g.Close()
-		return c.Wait()
+	c := exec.CommandContext(ctx, bin, args...)
+	c.Dir, c.Env, c.Stdout, c.Stderr = s.dir, s.env, &out, &out
+	c.WaitDelay = 5 * time.Second
+	g, err := procgroup.Start(c)
+	if err != nil {
+		return "", err
 	}
-	// go mod init writes the local toolchain's go version, so generics and newer syntax type-check.
-	err = run("mod", "init", "answer")
-	if err == nil {
-		err = run(cmd...)
-	}
-	text := strings.ReplaceAll(out.String(), dir+string(filepath.Separator), "")
-	text = strings.ReplaceAll(text, dir, ".")
+	defer g.Close()
+	err = c.Wait()
+	text := strings.ReplaceAll(out.String(), s.dir+string(filepath.Separator), "")
+	text = strings.ReplaceAll(text, s.dir, ".")
 	if len(text) > maxVetOutput {
 		text = text[:maxVetOutput] + "\n…"
+	}
+	return text, err
+}
+
+// runGo runs `go mod init answer` then cmd in a sandbox, all within timeout.
+func runGo(ctx context.Context, root *fsx.Root, name string, files map[string][]byte, timeout time.Duration, cmd ...string) goResult {
+	s, done, skip := openSandbox(root, name, files)
+	defer done()
+	if skip != "" {
+		return goResult{skip: skip}
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	// go mod init writes the local toolchain's go version, so generics and newer syntax type-check.
+	text, err := s.run(ctx, s.goBin, "mod", "init", "answer")
+	if err == nil {
+		text, err = s.run(ctx, s.goBin, cmd...)
 	}
 	return goResult{text: strings.TrimSpace(text), err: err, timedOut: ctx.Err() != nil}
 }
@@ -182,6 +202,19 @@ func buildConstraint(f *ast.File) bool {
 	return false
 }
 
+// hasDirective reports a //go:, //line or +build comment anywhere in the file, which could reach
+// the linker or change what is built.
+func hasDirective(f *ast.File) bool {
+	for _, g := range f.Comments {
+		for _, c := range g.List {
+			if strings.HasPrefix(c.Text, "//go:") || strings.HasPrefix(c.Text, "//line ") || strings.HasPrefix(c.Text, "// +build") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // hasTest reports a func TestXxx(t *testing.T) in the test file: without one go test passes vacuously.
 func hasTest(f *ast.File) bool {
 	for _, d := range f.Decls {
@@ -223,12 +256,8 @@ func TestCheck(ctx context.Context, root *fsx.Root, name string, answer, goTest 
 			return skip(fmt.Sprintf("the generated test imports %q, which is not allowed", p))
 		}
 	}
-	for _, g := range test.Comments {
-		for _, c := range g.List {
-			if strings.HasPrefix(c.Text, "//go:") || strings.HasPrefix(c.Text, "//line ") || strings.HasPrefix(c.Text, "// +build") {
-				return skip("the generated test carries a compiler directive")
-			}
-		}
+	if hasDirective(test) {
+		return skip("the generated test carries a compiler directive")
 	}
 	if !hasTest(test) {
 		return skip("the generated test has no func TestXxx(t *testing.T)")

@@ -70,9 +70,9 @@ func TestLessonQuestion(t *testing.T) {
 	if c := ask("بدون پاسخ"); c != http.StatusAccepted {
 		t.Fatalf("want 202, got %d", c)
 	}
-	id, st := e.lastJob()
+	id, _ = e.lastJob()
 	e.pollUntilDone(id)
-	if _, st = e.lastJob(); st != "failed" {
+	if _, st := e.lastJob(); st != "failed" {
 		t.Errorf("invalid output: job %s, want failed", st)
 	}
 	before := e.qaRows()
@@ -86,7 +86,7 @@ func TestLessonQuestion(t *testing.T) {
 	}
 	id, _ = e.lastJob()
 	e.pollUntilDone(id)
-	if _, st = e.lastJob(); st != "succeeded" {
+	if _, st := e.lastJob(); st != "succeeded" {
 		t.Fatalf("qa job %s", st)
 	}
 	if n := e.qaRows(); n != before+1 {
