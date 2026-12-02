@@ -284,3 +284,56 @@ func TestMigrate0013IndexesUsed(t *testing.T) {
 		}
 	}
 }
+
+// T16.2: 0016 rebuilds jobs for kind 'drills'; old rows, all five jobs indexes and FK integrity survive;
+// drills/drill_answers enforce their kind, box, choice and confidence ranges.
+func TestMigrate0016Drills(t *testing.T) {
+	d := openAt(t, 15)
+	w := d.writer
+	mustExec(t, w, `INSERT INTO roadmaps (id, slug, title, select_rule) VALUES (1, 'r', 'R', '{}')`)
+	mustExec(t, w, `INSERT INTO topics (id, roadmap_id, stable_key, title, title_norm, ord, slug, dir_name) VALUES (7, 1, 'k', 'T', 't', 1, 't', '01-t')`)
+	mustExec(t, w, `INSERT INTO files (id, topic_id, kind, rel_path, sha256, size_bytes) VALUES (40, 7, 'lesson', 'topics/01-t/lesson/lesson.md', 'h', 3)`)
+	mustExec(t, w, `INSERT INTO jobs (id, kind, scope_key, topic_id, status, finished_at) VALUES (90, 'flashcards', 'topic:7', 7, 'succeeded', '2026-12-01T00:00:00.000Z')`)
+	mustExec(t, w, `INSERT INTO jobs (id, kind, scope_key, topic_id, status) VALUES (91, 'qa', 'topic:7', 7, 'running')`)
+	mustExec(t, w, `INSERT INTO lesson_versions (id, topic_id, version, file_id, keywords, is_current, job_id) VALUES (5, 7, 1, 40, '[]', 1, 90)`)
+	mustExec(t, w, `INSERT INTO flashcards (topic_id, lesson_version_id, front, back, job_id) VALUES (7, 5, 'f', 'b', 90)`)
+	if err := d.migrateTo(16); err != nil {
+		t.Fatalf("migrate to 16: %v", err)
+	}
+
+	var n int
+	if err := w.QueryRow(`SELECT COUNT(*) FROM jobs WHERE id IN (90, 91)`).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("old jobs = %d (%v), want 2", n, err)
+	}
+	if _, err := w.Exec(`INSERT INTO jobs (kind, scope_key, topic_id, status) VALUES ('drills', 'topic:7', 7, 'queued')`); err == nil || !strings.Contains(err.Error(), "UNIQUE") {
+		t.Errorf("one active job per scope must hold after the rebuild: %v", err)
+	}
+	mustExec(t, w, `UPDATE jobs SET status = 'succeeded' WHERE id = 91`)
+	mustExec(t, w, `INSERT INTO jobs (id, kind, scope_key, topic_id, status) VALUES (92, 'drills', 'topic:7', 7, 'running')`)
+	if err := w.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND tbl_name = 'jobs' AND name IN ('uq_jobs_active_scope','idx_jobs_queue','idx_jobs_topic','idx_jobs_scope','idx_jobs_finished')`).Scan(&n); err != nil || n != 5 {
+		t.Errorf("jobs indexes = %d (%v), want 5", n, err)
+	}
+	rows, err := w.Query(`PRAGMA foreign_key_check`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows.Next() {
+		t.Error("foreign_key_check is not clean after 0016")
+	}
+	rows.Close()
+
+	mustExec(t, w, `INSERT INTO drills (id, topic_id, lesson_version_id, concept, program, kind, expected, explanation_md, job_id) VALUES (1, 7, 5, 'c', 'package main', 'output', 'hi', 'e', 92)`)
+	mustExec(t, w, `INSERT INTO drill_answers (drill_id, prediction, choice, confidence, correct) VALUES (1, 'hi', 'output', 3, 1)`)
+	for _, bad := range []string{
+		`INSERT INTO drills (topic_id, lesson_version_id, concept, program, kind, expected, explanation_md, job_id) VALUES (7, 5, 'c', 'p', 'rejected', '', 'e', 92)`,
+		`INSERT INTO drills (topic_id, lesson_version_id, concept, program, kind, expected, explanation_md, box, job_id) VALUES (7, 5, 'c', 'p', 'output', '', 'e', 6, 92)`,
+		`INSERT INTO drill_answers (drill_id, choice, confidence, correct) VALUES (1, 'timeout', 2, 0)`,
+		`INSERT INTO drill_answers (drill_id, choice, confidence, correct) VALUES (1, 'output', 4, 0)`,
+		`INSERT INTO drill_answers (drill_id, choice, confidence, correct) VALUES (1, 'output', 0, 0)`,
+		`INSERT INTO drill_answers (drill_id, choice, confidence, correct) VALUES (99, 'output', 2, 0)`,
+	} {
+		if _, err := w.Exec(bad); err == nil {
+			t.Errorf("must be rejected: %s", bad)
+		}
+	}
+}

@@ -93,6 +93,7 @@ const (
 	JobKindChapterDetect  JobKind = "chapter_detect"
 	JobKindQA             JobKind = "qa"
 	JobKindFlashcards     JobKind = "flashcards"
+	JobKindDrills         JobKind = "drills"
 )
 
 // JobStatus tracks the lifecycle state of a background job (R4).
