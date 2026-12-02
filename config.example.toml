@@ -86,6 +86,9 @@ compile_timeout = "30s"
 # closed environment (none of your variables, no module downloads, no cgo), a deadline and the whole
 # process tree killed after it. A test that imports anything beyond a fixed safe list, or an answer that
 # imports os/exec, net, syscall, unsafe or plugin, is skipped instead of run. Needs go on PATH.
+# It also turns on the «پیش‌بینی خروجی» drills on the topic page: the AI writes short Go programs and
+# this machine runs each one the same way (only computational std imports) to get the answer key.
+# Off = the drills section is hidden and no drills job can be queued.
 run_tests = false
 # Limit for the test binary (default "60s", minimum "1s"); building gets one more minute.
 test_timeout = "60s"
