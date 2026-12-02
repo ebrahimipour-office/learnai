@@ -65,6 +65,11 @@ func (a *app) listTopics(w http.ResponseWriter, r *http.Request) {
 	if data.DueCards, err = a.topics.DueCards(r.Context(), time.Now()); err != nil {
 		slog.Error("loading due flashcards", "error", err) // the list still shows
 	}
+	if a.settings.RunTests { // off hides the drills section, so a link to it would lead nowhere
+		if data.DueDrills, err = a.topics.DueDrills(r.Context(), time.Now()); err != nil {
+			slog.Error("loading due drills", "error", err)
+		}
+	}
 	a.render(w, http.StatusOK, "topics", "layout", data)
 }
 

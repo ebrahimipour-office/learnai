@@ -255,6 +255,7 @@ details.regen { margin: .5rem 0; }
 .drill label { display: flex; align-items: center; gap: .4rem; }
 .drill textarea { font-family: var(--mono); }
 .drill-result pre { overflow-x: auto; }
+.calibration meter { inline-size: 8rem; vertical-align: middle; }
 details.regen > summary { cursor: pointer; color: var(--muted); }
 /* T10.10: lesson tool row; anything opened or holding a message takes the full width */
 .tools { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.25rem; margin: .75rem 0; }

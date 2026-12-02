@@ -112,6 +112,14 @@
       <button type="submit"{{if $.Panel.Busy}} disabled{{end}}>ساخت تمرین{{if .Total}} تازه{{end}}</button>
       <span class="hint">هوش مصنوعی تا ۵ برنامه کوتاه Go می‌نویسد؛ نرم‌افزار هر برنامه را اجرا می‌کند و خروجی واقعی کلید پاسخ است.</span>
     </form>
+    {{with .Calibration}}<section class="calibration" aria-labelledby="calibration-title">
+      <h3 id="calibration-title">اطمینان و درستی</h3>
+      <dl>{{range .}}
+        <dt>اطمینان {{if eq .Confidence 3}}زیاد{{else if eq .Confidence 2}}متوسط{{else}}کم{{end}}</dt>
+        <dd><meter min="0" max="100" value="{{.Percent}}" aria-hidden="true"></meter> {{fa .Percent}}٪ درست <span class="note">({{fa .Correct}} از {{fa .N}})</span></dd>
+      {{end}}</dl>
+      {{if $.Drills.Overconfident}}<p class="note"><strong>در این موضوع بیش از حد مطمئنی</strong>: وقتی مطمئنی، کمتر از ۶۰٪ پیش‌بینی‌هایت درست است. پیش از پاسخ دادن، برنامه را خط‌به‌خط دنبال کن.</p>{{end}}
+    </section>{{end}}
     {{if .Total}}<p class="note">{{fa (len .Due)}} تمرین از {{fa .Total}} برای پیش‌بینی آماده است.{{if not .Due}} تمرین بعدی در روزهای آینده سررسید می‌شود.{{end}}</p>{{end}}
     {{range .Due}}<div class="card-item">
       <p><bdi>{{.Concept}}</bdi> <span class="note">· جعبه {{fa .Box}}</span></p>

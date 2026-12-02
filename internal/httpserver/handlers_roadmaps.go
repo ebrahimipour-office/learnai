@@ -79,6 +79,7 @@ type pageData struct {
 	Resume              *topics.Resume    // T10.4: last opened topic; nil = none
 	Review              *topics.Review    // T10.17: «برای مرور»; nil = nothing evaluated yet
 	DueCards            []topics.DueTopic // T11.3: topics with due review cards
+	DueDrills           []topics.DueTopic // T16.6: topics with due drills; nil with run_tests off
 
 	Panel     *topics.Panel
 	Viewing   *topics.LessonVersion // lesson version shown; nil = none

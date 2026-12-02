@@ -22,9 +22,17 @@ type Drill struct {
 type DrillSet struct {
 	Total int     // drills of the topic, any lesson version: the key comes from a real run, so it never goes stale
 	Due   []Drill // due at now, oldest due first
+
+	Calibration   []Calibration // T16.6: confidence levels with answers, low first; nil = no answers
+	Overconfident bool          // «زیاد» answers are right less than 60% of the time
 }
 
-// Drills returns the topic's drills and the ones due at now.
+// Calibration is how often the answers given at one confidence level were right.
+type Calibration struct {
+	Confidence, N, Correct, Percent int // Percent is rounded down
+}
+
+// Drills returns the topic's drills, the ones due at now and the confidence calibration of their answers.
 func (s *Service) Drills(ctx context.Context, topicID int64, now time.Time) (*DrillSet, error) {
 	rows, err := s.db.Reader().QueryContext(ctx, `SELECT id, concept, program, box, due_at <= ? FROM drills
 		WHERE topic_id = ? ORDER BY due_at, id`, now.UTC().Format(dbTime), topicID)
@@ -44,7 +52,32 @@ func (s *Service) Drills(ctx context.Context, topicID int64, now time.Time) (*Dr
 			d.Due = append(d.Due, x)
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows, err = s.db.Reader().QueryContext(ctx, `SELECT a.confidence, COUNT(*), SUM(a.correct) FROM drill_answers a
+		JOIN drills d ON d.id = a.drill_id WHERE d.topic_id = ? GROUP BY a.confidence ORDER BY a.confidence`, topicID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var c Calibration
+		if err := rows.Scan(&c.Confidence, &c.N, &c.Correct); err != nil {
+			return nil, err
+		}
+		c.Percent = c.Correct * 100 / c.N
+		d.Overconfident = d.Overconfident || c.Confidence == 3 && c.Correct*100 < 60*c.N
+		d.Calibration = append(d.Calibration, c)
+	}
 	return d, rows.Err()
+}
+
+// DueDrills lists active topics with drills due at now, most due first.
+func (s *Service) DueDrills(ctx context.Context, now time.Time) ([]DueTopic, error) {
+	return s.dueTopics(ctx, `SELECT t.id, t.title, COUNT(*) FROM drills d
+		JOIN topics t ON t.id = d.topic_id AND t.state = 'active'
+		WHERE d.due_at <= ? GROUP BY t.id ORDER BY COUNT(*) DESC, t.id`, now)
 }
 
 // DrillChoices are the answers a prediction picks from; the same values as drills.kind.

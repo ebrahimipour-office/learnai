@@ -25,6 +25,13 @@ func TestDrills(t *testing.T) {
 	if c := off.post("/topics/1/jobs/drills", nil, true).Code; c != http.StatusBadRequest {
 		t.Errorf("run_tests off: want 400, got %d", c)
 	}
+	if _, err := off.db.Writer().Exec(`INSERT INTO drills (topic_id, lesson_version_id, concept, program, kind, expected, explanation_md, job_id)
+		SELECT 1, id, 'c', 'p', 'output', 'x', 'e', ? FROM lesson_versions WHERE topic_id = 1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if list := off.do(httptest.NewRequest(http.MethodGet, "/topics", nil)).Body.String(); strings.Contains(list, "#drills") {
+		t.Error("run_tests off: /topics must not link to the hidden drills section")
+	}
 
 	e := newEnv(t, func(s *httpserver.Settings) { s.RunTests = true })
 	e.seedTopics()
@@ -57,6 +64,12 @@ func TestDrills(t *testing.T) {
 	page := e.get("/topics/1").Body.String()
 	if !strings.Contains(page, "۳ تمرین از ۳") || !strings.Contains(page, `<div class="md" dir="ltr"><pre><code>package main // &lt;script&gt;`) {
 		t.Error("want three due drills with the program escaped in an LTR code block")
+	}
+	if strings.Contains(page, "اطمینان و درستی") {
+		t.Error("no answers: the calibration must stay hidden")
+	}
+	if list := e.do(httptest.NewRequest(http.MethodGet, "/topics", nil)).Body.String(); !strings.Contains(list, `تمرین‌های پیش‌بینی سررسید: <span><a href="/topics/1#drills">`) {
+		t.Error("/topics: want the due drills under «برای مرور»")
 	}
 	for _, label := range []string{`aria-label="خروجی پیش‌بینی‌شده"`, "<legend>چقدر مطمئنی؟</legend>", `name="confidence" value="1" required`} {
 		if !strings.Contains(page, label) {
@@ -150,5 +163,13 @@ func TestDrills(t *testing.T) {
 	}
 	if strings.Contains(e.get(strings.Replace(loc, "/topics/1", "/topics/2", 1)).Body.String(), `id="drill-result"`) {
 		t.Error("another topic must not reveal this answer")
+	}
+
+	// T16.6: «زیاد» was right once in two ⇒ 50% and the overconfidence note; «کم» 1 of 1.
+	page = e.get("/topics/1").Body.String()
+	for _, want := range []string{"اطمینان و درستی", `<meter min="0" max="100" value="50" aria-hidden="true"></meter> ۵۰٪ درست`, "(۱ از ۱)", "بیش از حد مطمئنی</strong>"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("calibration: missing %s", want)
+		}
 	}
 }

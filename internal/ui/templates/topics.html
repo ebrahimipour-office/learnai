@@ -15,9 +15,10 @@
   {{else}}<a href="/topics/{{.ID}}/reports">مرور گزارش‌ها</a>{{end}}</p>
   <ul class="status-counts">{{range $.Statuses}}<li>{{statusLabel .Value}}: <strong>{{index $.Resume.Counts .Value}}</strong></li>{{end}}</ul>
 </section>{{end}}
-{{if or .Review .DueCards}}<section class="resume review" aria-labelledby="review-h">
+{{if or .Review .DueCards .DueDrills}}<section class="resume review" aria-labelledby="review-h">
   <h2 id="review-h">برای مرور</h2>
   {{with .DueCards}}<p class="status-counts">کارت‌های سررسید: {{range .}}<span><a href="/topics/{{.ID}}#cards"><bdi>{{.Title}}</bdi></a> <strong>{{fa .N}}</strong></span> {{end}}</p>{{end}}
+  {{with .DueDrills}}<p class="status-counts">تمرین‌های پیش‌بینی سررسید: {{range .}}<span><a href="/topics/{{.ID}}#drills"><bdi>{{.Title}}</bdi></a> <strong>{{fa .N}}</strong></span> {{end}}</p>{{end}}
   {{with .Review}}
   {{if .Errors}}<p class="status-counts">پرتکرارترین خطاها: {{range .Errors}}<span>{{errorType .Type}} <strong>{{fa .N}}</strong></span> {{end}}</p>{{end}}
   {{if .Topics}}<ul>{{range .Topics}}

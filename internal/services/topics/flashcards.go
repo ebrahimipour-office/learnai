@@ -106,10 +106,15 @@ type DueTopic struct {
 
 // DueCards lists active topics with cards due at now, most due first.
 func (s *Service) DueCards(ctx context.Context, now time.Time) ([]DueTopic, error) {
-	rows, err := s.db.Reader().QueryContext(ctx, `SELECT t.id, t.title, COUNT(*) FROM flashcards f
+	return s.dueTopics(ctx, `SELECT t.id, t.title, COUNT(*) FROM flashcards f
 		JOIN lesson_versions lv ON lv.id = f.lesson_version_id AND lv.is_current = 1
 		JOIN topics t ON t.id = f.topic_id AND t.state = 'active'
-		WHERE f.due_at <= ? GROUP BY t.id ORDER BY COUNT(*) DESC, t.id`, now.UTC().Format(dbTime))
+		WHERE f.due_at <= ? GROUP BY t.id ORDER BY COUNT(*) DESC, t.id`, now)
+}
+
+// dueTopics scans (id, title, count) rows of a query taking now as its only argument.
+func (s *Service) dueTopics(ctx context.Context, q string, now time.Time) ([]DueTopic, error) {
+	rows, err := s.db.Reader().QueryContext(ctx, q, now.UTC().Format(dbTime))
 	if err != nil {
 		return nil, err
 	}
