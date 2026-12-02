@@ -490,22 +490,24 @@ func TestTopicListDensity(t *testing.T) {
 	}
 	script := `
 const code = process.argv[1];
-function run(stored, blocked) {
+function run(stored, blocked, openRoadmaps) {
   const listeners = {}, store = stored ? { closedGroups: stored } : {};
-  const mk = (id) => { const d = { dataset: { group: id }, _open: true };
+  if (openRoadmaps) store.openRoadmaps = openRoadmaps;
+  const mk = (id, kind = "group", open = true) => { const d = { dataset: { [kind]: id }, _open: open };
     Object.defineProperty(d, "open", { get() { return this._open; }, set(v) { this._open = v; listeners.toggle?.({ target: this }); } });
     return d; };
-  const groups = [mk("1"), mk("2")];
+  const groups = [mk("1"), mk("2")], roadmaps = [mk("7", "roadmap", false), mk("8", "roadmap", false)];
   const btn = { closest: (s) => (s === "button[data-toggle-groups]" ? btn : null) };
   const document = {
     addEventListener(evt, fn) { listeners[evt] = fn; },
-    querySelectorAll: (s) => (s === "details[data-group]" ? groups : []),
+    querySelectorAll: (s) => ({ "details[data-group]": groups, "details[data-roadmap]": roadmaps,
+      "#topic-results details": [...groups, ...roadmaps] })[s] ?? [],
     body: { addEventListener() {} },
   };
   const localStorage = blocked ? { getItem() { throw 1; }, setItem() { throw 1; } }
     : { getItem: (k) => store[k] ?? null, setItem(k, v) { store[k] = v; } };
   new Function("document", "localStorage", code)(document, localStorage);
-  return { groups, store, click: () => listeners.click({ target: btn }) };
+  return { groups, roadmaps, store, click: () => listeners.click({ target: btn }) };
 }
 (async () => {
   let r = run('["2"]');
@@ -516,15 +518,52 @@ function run(stored, blocked) {
   if (!r.groups.every((d) => d.open) || r.store.closedGroups !== "[]") process.exit(4);
   await r.click(); // all open → close all
   if (r.groups.some((d) => d.open)) process.exit(5);
+  if (r.roadmaps.some((d) => d.open)) process.exit(5);
+  r = run(null, false, '["8"]'); // T15.1: roadmap cards start closed; the ones the user opened reopen
+  if (r.roadmaps[0].open || !r.roadmaps[1].open) process.exit(10);
+  r.roadmaps[0].open = true;
+  r.roadmaps[1].open = false;
+  if (r.store.openRoadmaps !== '["7"]' || r.store.closedGroups !== undefined) process.exit(11);
   r = run("not json");
   if (!r.groups.every((d) => d.open)) process.exit(6);
   r = run(null, true); // storage blocked: toggling still works
+  await r.click(); // closed roadmap cards → open all
+  if (![...r.groups, ...r.roadmaps].every((d) => d.open)) process.exit(7);
   await r.click();
-  if (r.groups.some((d) => d.open)) process.exit(7);
+  if ([...r.groups, ...r.roadmaps].some((d) => d.open)) process.exit(8);
 })().catch((e) => { console.error(e); process.exit(9); });
 `
 	if out, err := exec.Command(nodePath, "-e", script, appJS).CombinedOutput(); err != nil {
 		t.Fatalf("node groups test failed (%v): %s", err, out)
+	}
+}
+
+// T15.1: roadmaps are cards whose topic list starts closed and is remembered per browser (data-roadmap);
+// a lone roadmap or a search shows the list open and leaves the saved state alone (no data-roadmap).
+func TestRoadmapCards(t *testing.T) {
+	e := newEnv(t)
+	csrf := e.sm.CSRFToken()
+	for _, md := range []string{"# Go\n## Basics\n### Types\n### Loops\n", "# SQL\n## Query\n### Join\n"} {
+		draftURL := e.upload("r.md", []byte(md)).Header().Get("Location")
+		if rec := e.confirm(draftURL, url.Values{"csrf_token": {csrf}, "confirm": {"1"}}); rec.Code != http.StatusSeeOther {
+			t.Fatalf("confirm: %d", rec.Code)
+		}
+		body := e.do(httptest.NewRequest(http.MethodGet, "/topics", nil)).Body.String()
+		lone := md[2] == 'G'
+		if got := strings.Count(body, `<section class="roadmap">`); got != map[bool]int{true: 1, false: 2}[lone] {
+			t.Fatalf("roadmap cards = %d:\n%s", got, body)
+		}
+		if lone != strings.Contains(body, `<details open><summary>فهرست موضوعات</summary>`) || lone == strings.Contains(body, `<details data-roadmap="`) {
+			t.Errorf("lone roadmap open, several closed with data-roadmap (lone=%v):\n%s", lone, body)
+		}
+	}
+	frag := e.get("/topics?q=join").Body.String()
+	if strings.Contains(frag, "data-roadmap") || strings.Count(frag, `<details open><summary>فهرست موضوعات</summary>`) != 1 {
+		t.Errorf("search must show the matching roadmap open, unsaved:\n%s", frag)
+	}
+	css := e.do(httptest.NewRequest(http.MethodGet, "/static/app.css", nil)).Body.String()
+	if !strings.Contains(css, "#topic-results > .roadmap:has(> details[open]) { grid-column: 1 / -1; }") {
+		t.Error("an opened roadmap card must take the whole grid row")
 	}
 }
 

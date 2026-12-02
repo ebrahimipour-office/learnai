@@ -4,7 +4,7 @@
 document.addEventListener("click", async (ev) => {
   if (ev.target.closest("button[data-print]")) return window.print();
   if (ev.target.closest("button[data-toggle-groups]")) {
-    const groups = [...document.querySelectorAll("details[data-group]")];
+    const groups = [...document.querySelectorAll("#topic-results details")]; // groups and roadmap cards (T15.1)
     const open = groups.some((d) => !d.open);
     for (const d of groups) d.open = open; // each fires "toggle", which saves it
     return;
@@ -96,28 +96,32 @@ document.addEventListener("keydown", (ev) => {
   ev.preventDefault(); // keep "/" out of the field it focuses
   act();
 });
-// T10.14: topic groups the user closed stay closed (per browser; storage may be blocked).
-function closedGroups() {
+// T10.14: topic groups the user closed stay closed; T15.1: roadmap cards the user opened stay open
+// (per browser; storage may be blocked).
+function storedSet(key) {
   try {
-    return new Set(JSON.parse(localStorage.getItem("closedGroups")) || []);
+    return new Set(JSON.parse(localStorage.getItem(key)) || []);
   } catch {
     return new Set();
   }
 }
 function restoreGroups(root) {
-  const closed = closedGroups();
+  const closed = storedSet("closedGroups"), opened = storedSet("openRoadmaps");
   for (const d of root.querySelectorAll("details[data-group]")) if (closed.has(d.dataset.group)) d.open = false;
+  for (const d of root.querySelectorAll("details[data-roadmap]")) if (opened.has(d.dataset.roadmap)) d.open = true;
 }
 restoreGroups(document);
 // "toggle" does not bubble: listen in the capture phase.
 document.addEventListener("toggle", (ev) => {
-  const id = ev.target.dataset?.group;
-  if (!id) return;
-  const closed = closedGroups();
-  if (ev.target.open) closed.delete(id);
-  else closed.add(id);
+  const { group, roadmap } = ev.target.dataset ?? {};
+  const [key, id, add] = group ? ["closedGroups", group, !ev.target.open]
+    : roadmap ? ["openRoadmaps", roadmap, ev.target.open] : [];
+  if (!key) return;
+  const set = storedSet(key);
+  if (add) set.add(id);
+  else set.delete(id);
   try {
-    localStorage.setItem("closedGroups", JSON.stringify([...closed]));
+    localStorage.setItem(key, JSON.stringify([...set]));
   } catch {}
 }, true);
 document.body.addEventListener("htmx:afterSwap", (ev) => {

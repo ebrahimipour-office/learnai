@@ -760,6 +760,16 @@ There are **no P0 tasks**.
 - **Acceptance criteria:**
   - [x] Settings page renders smoothly at 390px width without awkward wraps.
 
+### - [x] CR-63 — Roadmap list on `/topics` is one endless column
+- **Problem:** Every imported roadmap rendered as a full-width section with its whole topic tree expanded, one under another. With 5 roadmaps / 39 topics the page was ~2600px tall; reaching the last roadmap meant scrolling past every other tree, and there was no overview of what had been imported.
+- **Affected files:** `internal/ui/templates/topics.html`, `internal/ui/static/app.css`, `internal/ui/static/app.js`.
+- **Expected outcome:** Roadmaps appear side by side as short cards (title, progress, «ادامه یادگیری»); a card's topic list opens on demand and then takes the whole row.
+- **Acceptance criteria:**
+  - [x] Several roadmaps start as closed cards in a responsive grid (one column at 390px, no horizontal scroll).
+  - [x] An opened card spans the row and stays open after reload (per browser, `localStorage.openRoadmaps`).
+  - [x] A search, status filter, «نمایش بایگانی‌شده» or a lone roadmap renders the list open without touching the saved state.
+  - [x] «باز/بستن همه» covers roadmap cards and groups.
+
 ---
 
 ## INFO — Optional improvements (not defects)
