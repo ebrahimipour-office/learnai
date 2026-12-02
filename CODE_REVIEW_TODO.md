@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. All items are completed except CR-64.
+- **Status legend:** `- [ ]` pending, `- [x]` completed. All items are completed.
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -770,7 +770,7 @@ There are **no P0 tasks**.
   - [x] A search, status filter, «نمایش بایگانی‌شده» or a lone roadmap renders the list open without touching the saved state.
   - [x] «باز/بستن همه» covers roadmap cards and groups.
 
-### - [ ] CR-64 — Roadmap cards follow-ups from the T15.1 review
+### - [x] CR-64 — Roadmap cards follow-ups from the T15.1 review
 - **Problem 1 (accessibility):** Every card's `<summary>` reads only «فهرست موضوعات». A screen-reader user tabbing through the page hears the same label once per roadmap, with no roadmap name, so the cards cannot be told apart by ear.
 - **Problem 2 (saved state):** «باز/بستن همه» closes every `details` in `#topic-results`, groups included, and the `toggle` listener saves each group to `localStorage.closedGroups`. After one "close all", opening any card shows only folded group titles, and the groups the user had kept open are forgotten.
 - **Affected files:** `internal/ui/templates/topics.html:66`, `internal/ui/static/app.js:7`, `internal/httpserver/server_test.go` (`TestRoadmapCards`, `TestTopicListDensity`).
@@ -778,8 +778,8 @@ There are **no P0 tasks**.
   - `<summary>فهرست موضوعات<span class="sr-only"> <bdi>{{.Title}}</bdi></span></summary>` (`.sr-only` already exists in `app.css`).
   - In the toggle-all handler, open everything but close only the cards: `const sel = open ? "#topic-results details" : "#topic-results > .roadmap > details";`.
 - **Acceptance criteria:**
-  - [ ] Each card's summary includes the roadmap title for screen readers (`TestRoadmapCards` checks it).
-  - [ ] "Close all" closes the roadmap cards and leaves `closedGroups` unchanged; "open all" still opens cards and groups (JS test in `TestTopicListDensity`, exit code 8 adjusted).
+  - [x] Each card's summary includes the roadmap title for screen readers (`TestRoadmapCards` checks it).
+  - [x] "Close all" closes the roadmap cards and leaves `closedGroups` unchanged; "open all" still opens cards and groups (JS test in `TestTopicListDensity`, exit code 8 adjusted).
 
 ---
 

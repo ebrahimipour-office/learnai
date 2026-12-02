@@ -63,7 +63,7 @@
       <span class="note">{{fa .Done}} از {{fa .Total}} ارزیابی‌شده{{if .Avg.Valid}} · میانگین نمره <span class="score">{{num .Avg.Float64}}</span>{{end}}</span>
       {{if .NextID}}<a href="/topics/{{.NextID}}">ادامه یادگیری: <bdi>{{.NextTitle}}</bdi></a>{{end}}
     </p>{{end}}
-    <details{{if $open}} open{{else}} data-roadmap="{{.ID}}"{{end}}><summary>فهرست موضوعات</summary>
+    <details{{if $open}} open{{else}} data-roadmap="{{.ID}}"{{end}}><summary>فهرست موضوعات<span class="sr-only"> <bdi>{{.Title}}</bdi></span></summary>
       <ul class="tree">{{range .Items}}{{template "tnode" .}}{{end}}</ul>
     </details>
   </section>
