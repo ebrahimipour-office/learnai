@@ -25,6 +25,7 @@ import (
 	"learninghub/internal/fsx"
 	"learninghub/internal/httpserver"
 	"learninghub/internal/jobs"
+	"learninghub/internal/services/drills"
 	"learninghub/internal/services/evaluation"
 	"learninghub/internal/services/exercises"
 	"learninghub/internal/services/flashcards"
@@ -426,6 +427,11 @@ func runServe(args []string) error {
 	runner.Register(domain.JobKindFlashcards, (&flashcards.Service{
 		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
 		Timeout: cfg.Jobs.TimeoutLesson, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
+	}).Handle)
+	runner.Register(domain.JobKindDrills, (&drills.Service{
+		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
+		Timeout: cfg.Jobs.TimeoutLesson, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
+		RunTests: cfg.Evaluation.RunTests, RunTimeout: cfg.Evaluation.TestTimeout,
 	}).Handle)
 	analyzer := &roadmaps.Analyzer{
 		Drafts: drafts, Adapter: adapter, Model: cfg.Adapter.Model, Timeout: cfg.Jobs.TimeoutAnalyze, Stall: cfg.Jobs.StallTimeout,
