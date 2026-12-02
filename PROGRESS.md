@@ -840,10 +840,10 @@
 - [ ] **T16.2**: مهاجرت `0016_drills.sql`
   - **فایل‌ها:** `internal/store/migrations/0016_drills.sql`، `internal/domain` (`JobKindDrills`)، آزمون مهاجرت در `internal/store`.
   - **پیاده‌سازی:** بازسازی `jobs` مثل `0012` با kind جدید `'drills'` و حفظ همه ستون‌ها و چهار ایندکس. جدول `drills(id, topic_id, lesson_version_id, concept, program, kind CHECK (kind IN ('output','nondeterministic','compile_error')), expected TEXT, explanation_md, box 1..5, due_at, job_id, created_at)` با ایندکس `due_at` و `topic_id`. جدول `drill_answers(id, drill_id, prediction TEXT, choice CHECK (choice IN ('output','nondeterministic','compile_error')), confidence CHECK (confidence BETWEEN 1 AND 3), correct INTEGER, created_at)`.
-  - **معیار پذیرش:** آزمون مهاجرت روی DB با داده قدیمی: Jobهای قبلی و ایندکس یکتای `uq_jobs_active_scope` باقی بمانند؛ `PRAGMA foreign_key_check` تمیز؛ پشتیبان `pre-migrate-v16` ساخته شود (رفتار موجود T13.3).
+  - **معیار پذیرش:** آزمون مهاجرت روی DB با داده قدیمی: Jobهای قبلی و ایندکس یکتای `uq_jobs_active_scope` باقی بمانند؛ `PRAGMA foreign_key_check` تمیز؛ پشتیبان `pre-migrate-v15.db` (نسخه قدیمی) ساخته شود (رفتار موجود T13.3).
 
 - [ ] **T16.3**: قرارداد AI: نوع Job، اسکیما و skill
-  - **فایل‌ها:** `internal/ai/ai.go` (`TaskDrills`)، `internal/schema/ai-drills-output.schema.json` (+ `schema_test.go`)، `skills/output-predictor/SKILL.md` (جدید، نسخه‌دار، ثبت در `skills/skills.go`)، تنظیم مدل/effort در `config` مثل بقیه Taskها.
+  - **فایل‌ها:** `internal/ai/ai.go` (`TaskDrills`)، `internal/schema/ai-drills-output.schema.json` (+ `schema_test.go`)، `skills/output-predictor/SKILL.md` (جدید، نسخه‌دار؛ با الگوی `//go:embed */SKILL.md` خودکار جاسازی می‌شود)، تنظیم مدل/effort در `config` مثل بقیه Taskها.
   - **پیاده‌سازی:** خروجی `{"drills":[{"concept","program","explanation_markdown"}]}` با ۱ تا ۵ آیتم و سقف طول (`program` حداکثر ~۶۰ خط). ورودی Prompt: درس جاری، متن فصل در صورت وجود، و پرتکرارترین `error_types` آخرین تلاش همان موضوع (از پرس‌وجوی `topics.Review`)، همه به‌عنوان **داده** با الگوی ضد prompt-injection موجود. skill صریحاً بگوید: فقط `package main`، فقط importهای فهرست مجاز، بدون ورودی/شبکه/فایل، و **پاسخ یا خروجی ننویس** (نرم‌افزار آن را می‌سازد)؛ برنامه‌های ناپایدار عمداً برای مفاهیم همروندی مجازند.
   - **معیار پذیرش:** آزمون اسکیما (معتبر، آیتم خالی، بیش از ۵، فیلد اضافه)؛ `skills_test.go` skill جدید را بارگذاری کند؛ Adapter جعلی خروجی نمونه برگرداند.
 
