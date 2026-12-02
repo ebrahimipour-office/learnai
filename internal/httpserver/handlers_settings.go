@@ -38,6 +38,7 @@ type Settings struct {
 	Review         config.ReviewConfig    // «برای مرور» thresholds on /topics; zero = 70 and 14 days
 	Maintenance    *maintenance.Service   // backups on /settings (T10.20); nil hides the section
 	CompileCheck   bool                   // evaluation.compile_check or run_tests: doctor also reports `go version` (T11.4, T12.4)
+	RunTests       bool                   // evaluation.run_tests: the only setting under which drills are built (T16.5)
 }
 
 // Doctor is one Probe result as shown on the settings page.

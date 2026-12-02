@@ -90,6 +90,9 @@ type pageData struct {
 	QAMore    bool                  // T13.12: older questions were left out; ?qa=all shows them
 	Deck      *topics.Deck          // T11.3: cards of the current lesson; nil = not loaded
 	Cards     []cardRow             // T11.3: due cards, rendered
+	RunTests  bool                  // T16.5: evaluation.run_tests; off hides «پیش‌بینی خروجی»
+	Drills    *topics.DrillSet      // T16.5: nil = not loaded
+	Reveal    *drillReveal          // T16.5: the answer in ?answer=; nil = none
 
 	Tab         string // "" (lesson) | "source" | "exercises" | "answers" | "reports" | "suggestions"
 	Sets        []topics.SetVersion

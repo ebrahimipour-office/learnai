@@ -44,7 +44,7 @@ var tabTitles = map[string]string{
 	"": "درس", "source": "متن فصل", "exercises": "تمرین‌ها", "answers": "فایل‌های پاسخ", "reports": "گزارش‌ها", "suggestions": "پیشنهادها",
 }
 
-var lessonTabKinds = map[string][]domain.JobKind{"": {domain.JobKindQA, domain.JobKindFlashcards}}
+var lessonTabKinds = map[string][]domain.JobKind{"": {domain.JobKindQA, domain.JobKindFlashcards, domain.JobKindDrills}}
 
 // panelData loads the topic and its tab's latest job; job overrides the latest one when non-nil.
 func (a *app) panelData(r *http.Request, id int64, tab string, job *jobs.Info) (*pageData, error) {
@@ -173,6 +173,7 @@ func (a *app) fillLesson(r *http.Request, d *pageData) {
 			d.Cards = append(d.Cards, cardRow{c.ID, c.Box, render.Markdown([]byte(c.Front)), render.Markdown([]byte(c.Back))})
 		}
 	}
+	a.fillDrills(r, d)
 	m, err := a.md.get(d.Viewing.RelPath)
 	if err != nil {
 		slog.Warn("reading lesson file", "path", d.Viewing.RelPath, "error", err)

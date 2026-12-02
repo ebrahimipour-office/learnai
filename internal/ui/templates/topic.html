@@ -95,6 +95,45 @@
     </div>{{end}}
     {{end}}
   </section>{{end}}
+  {{if .RunTests}}{{with .Drills}}<section id="drills" class="qa" aria-labelledby="drills-title">
+    <h2 id="drills-title">پیش‌بینی خروجی</h2>
+    {{with $.Reveal}}<div id="drill-result" class="card-item drill-result" role="status">
+      <p><strong>{{if .Correct}}✓ درست پیش‌بینی کردی.{{else}}✗ پیش‌بینی درست نبود.{{end}}</strong>
+        <span class="note">· <bdi>{{.Concept}}</bdi> · اطمینان {{if eq .Confidence 3}}زیاد{{else if eq .Confidence 2}}متوسط{{else}}کم{{end}} · جعبه بعدی {{fa .Box}}</span></p>
+      <p>{{if eq .Kind "nondeterministic"}}خروجی این برنامه ثابت نیست؛ یک نمونه از اجرای واقعی:{{else if eq .Kind "compile_error"}}این برنامه کامپایل نمی‌شود؛ پیام کامپایلر:{{else}}خروجی واقعی:{{end}}</p>
+      <pre dir="ltr"><code>{{.Expected}}</code></pre>
+      {{if eq .Choice "output"}}<p>پیش‌بینی تو{{if .DiffLine}} (اولین تفاوت در خط {{fa .DiffLine}}){{end}}:</p>
+      <pre dir="ltr"><code>{{.Prediction}}</code></pre>
+      {{else}}<p>پیش‌بینی تو: {{if eq .Choice "nondeterministic"}}خروجی ثابت نیست{{else}}کامپایل نمی‌شود{{end}}</p>{{end}}
+      <div class="md" dir="auto">{{.Explanation}}</div>
+    </div>{{end}}
+    <form method="post" action="/topics/{{$.Panel.ID}}/jobs/drills" hx-post="/topics/{{$.Panel.ID}}/jobs/drills" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <button type="submit"{{if $.Panel.Busy}} disabled{{end}}>ساخت تمرین{{if .Total}} تازه{{end}}</button>
+      <span class="hint">هوش مصنوعی تا ۵ برنامه کوتاه Go می‌نویسد؛ نرم‌افزار هر برنامه را اجرا می‌کند و خروجی واقعی کلید پاسخ است.</span>
+    </form>
+    {{if .Total}}<p class="note">{{fa (len .Due)}} تمرین از {{fa .Total}} برای پیش‌بینی آماده است.{{if not .Due}} تمرین بعدی در روزهای آینده سررسید می‌شود.{{end}}</p>{{end}}
+    {{range .Due}}<div class="card-item">
+      <p><bdi>{{.Concept}}</bdi> <span class="note">· جعبه {{fa .Box}}</span></p>
+      <div class="md" dir="ltr"><pre><code>{{.Program}}</code></pre></div>
+      <form method="post" action="/topics/{{$.Panel.ID}}/drills/{{.ID}}" class="drill">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <fieldset><legend>این برنامه چه چاپ می‌کند؟</legend>
+          <label><input type="radio" name="choice" value="output" checked> خروجی این است:</label>
+          <textarea name="prediction" rows="4" dir="ltr" maxlength="8192" aria-label="خروجی پیش‌بینی‌شده"></textarea>
+          <label><input type="radio" name="choice" value="nondeterministic"> خروجی ثابت نیست (هر اجرا ممکن است فرق کند)</label>
+          <label><input type="radio" name="choice" value="compile_error"> کامپایل نمی‌شود</label>
+        </fieldset>
+        <fieldset><legend>چقدر مطمئنی؟</legend>
+          <label><input type="radio" name="confidence" value="1" required> کم</label>
+          <label><input type="radio" name="confidence" value="2"> متوسط</label>
+          <label><input type="radio" name="confidence" value="3"> زیاد</label>
+        </fieldset>
+        <button type="submit">ثبت پیش‌بینی</button>
+      </form>
+    </div>{{end}}
+  </section>{{end}}{{else}}
+  <p class="note">تمرین «پیش‌بینی خروجی» برنامه‌های Go را روی این رایانه اجرا می‌کند و فقط با <code dir="ltr">evaluation.run_tests</code> روشن در دسترس است؛ <a href="/settings">تنظیمات</a>.</p>{{end}}
 {{else}}
   <p class="note empty">هنوز درسی برای این موضوع ساخته نشده است.</p>
 {{end}}
@@ -290,7 +329,7 @@
   {{with .Job}}{{if .ShowCard}}
   <div class="job-card job-{{.Status}}"{{if .Active}} aria-busy="true"{{end}}>
     <strong>{{jobKind .Kind}}</strong> <span class="badge">{{jobStatus .Status}}</span>
-    {{if eq .Status "succeeded"}}<a href="/topics/{{.TopicID}}{{if eq .Kind "exercises"}}/exercises{{else if eq .Kind "evaluate"}}/reports{{else if eq .Kind "qa"}}#qa{{else if eq .Kind "flashcards"}}#cards{{end}}">✓ انجام شد — مشاهده {{if eq .Kind "exercises"}}تمرین‌ها{{else if eq .Kind "evaluate"}}گزارش{{else if eq .Kind "qa"}}پاسخ{{else if eq .Kind "flashcards"}}کارت‌ها{{else}}درس{{end}}</a>{{end}}
+    {{if eq .Status "succeeded"}}<a href="/topics/{{.TopicID}}{{if eq .Kind "exercises"}}/exercises{{else if eq .Kind "evaluate"}}/reports{{else if eq .Kind "qa"}}#qa{{else if eq .Kind "flashcards"}}#cards{{else if eq .Kind "drills"}}#drills{{end}}">✓ انجام شد — مشاهده {{if eq .Kind "exercises"}}تمرین‌ها{{else if eq .Kind "evaluate"}}گزارش{{else if eq .Kind "qa"}}پاسخ{{else if eq .Kind "flashcards"}}کارت‌ها{{else if eq .Kind "drills"}}تمرین‌های پیش‌بینی{{else}}درس{{end}}</a>{{end}}
     {{if .Active}}{{with .Phase}}<span>مرحله: {{jobPhase .}}</span>{{end}}{{end}}
     {{if .Total}}<progress aria-label="پیشرفت" value="{{.Done}}" max="{{.Total}}">{{fa .Done}}/{{fa .Total}}</progress>{{end}}
     {{if .Duration}}<span class="note">{{if .Active}}زمان سپری‌شده{{else}}مدت{{end}}: {{faDuration .Duration}}</span>{{end}}
