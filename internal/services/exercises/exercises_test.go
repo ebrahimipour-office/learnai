@@ -668,3 +668,46 @@ func TestTaskFocus(t *testing.T) {
 		t.Errorf("focus = %s (%v)", got.String(), err)
 	}
 }
+
+// T17.4: hints reach the rubric only, never exercises.md or manifest.json; over 3 or over 500 runes is invalid output.
+func TestHintsOnlyInRubric(t *testing.T) {
+	e := setup(t)
+	a := exercise("Hello handler", "hello", ".go", 100)
+	a["hints"] = []string{"HINT-general", "  ", "HINT-specific"}
+	b := exercise("Explain context", "explain-context", ".md", 100)
+	if st, code := e.run(2, output(a, b, exercise("Third", "third", ".go", 100)), `{}`); st != "succeeded" {
+		t.Fatalf("status %s (%s)", st, code)
+	}
+	rb := e.read("topics/02-http/.internal/rubric-v1.json")
+	if err := schema.ValidateRubric(rb); err != nil {
+		t.Fatal(err)
+	}
+	var r schema.Rubric
+	_ = json.Unmarshal(rb, &r)
+	if got := r.Exercises[0].Hints; len(got) != 2 || got[0] != "HINT-general" || got[1] != "HINT-specific" {
+		t.Errorf("q01 hints = %q", got)
+	}
+	if r.Exercises[1].Hints != nil || strings.Contains(string(rb), `"hints":[]`) {
+		t.Errorf("q02 without hints wrote %q", r.Exercises[1].Hints)
+	}
+	for _, f := range []string{"topics/02-http/exercises/v1/exercises.md", "topics/02-http/exercises/v1/manifest.json"} {
+		if strings.Contains(string(e.read(f)), "HINT-") {
+			t.Errorf("%s leaks a hint", f)
+		}
+	}
+
+	meta := exercises.Meta{StableKey: key, TopicTitle: "T", Version: 1, CreatedAt: "2026-11-01T00:00:00Z",
+		Generator: schema.ManifestGenerator{Adapter: "fake", Skill: "s", SkillVersion: "1"}, AllowedExts: []string{".go"}, CountMin: 1, CountMax: 5}
+	for name, hs := range map[string][]string{"four": {"a", "b", "c", "d"}, "long": {strings.Repeat("ب", 501)}} {
+		x := exercise("X", "x", ".go", 100)
+		x["hints"] = hs
+		if _, err := exercises.Build(output(x), meta); !errors.Is(err, ai.ErrInvalidOutput) {
+			t.Errorf("%s: err = %v, want ErrInvalidOutput", name, err)
+		}
+	}
+	x := exercise("X", "x", ".go", 100)
+	x["hints"] = []string{strings.Repeat("ب", 500), "b", "c"}
+	if _, err := exercises.Build(output(x), meta); err != nil {
+		t.Errorf("3 hints of 500 runes: %v", err)
+	}
+}

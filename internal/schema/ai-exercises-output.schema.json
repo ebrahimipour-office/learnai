@@ -39,6 +39,11 @@
               "starter": { "type": "string", "maxLength": 1000 }
             }
           },
+          "hints": {
+            "type": "array",
+            "maxItems": 3,
+            "items": { "type": "string", "minLength": 1, "maxLength": 500 }
+          },
           "external_knowledge": {
             "type": "array",
             "maxItems": 5,

@@ -84,6 +84,11 @@
             }
           },
           "grading_notes": { "type": "string", "maxLength": 1200 },
+          "hints": {
+            "type": "array",
+            "maxItems": 3,
+            "items": { "type": "string", "minLength": 1, "maxLength": 500 }
+          },
           "go_test": { "type": "string", "maxLength": 20000 }
         }
       }

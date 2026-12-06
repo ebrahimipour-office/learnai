@@ -1869,7 +1869,7 @@ CREATE INDEX idx_topics_parent ON topics(parent_id);
 
 ### ۱۵.۴. راهنمایی گام‌به‌گام تمرین (T17.4، T17.5)
 
-- **اسکیمای خروجی AI:** هر تمرین در `ai-exercises-output` فیلد اختیاری `hints` (۰ تا ۳ رشته، هر کدام ≤۵۰۰ نویسه، از کلی به جزئی؛ **هرگز پاسخ کامل**).
+- **اسکیمای خروجی AI:** هر تمرین در `ai-exercises-output` فیلد اختیاری `hints` (۰ تا ۳ رشته، هر کدام ≤۵۰۰ نویسه، از کلی به جزئی؛ **هرگز پاسخ کامل**)؛ skill `exercise-generator` نسخه 1.6.0). `exercises.Build` راهنماهای خالی را حذف و نویسه‌های bidi را پاک می‌کند.
 - **محل ذخیره:** فیلد اختیاری `hints` در آیتم تمرین `rubric-vN.json` (افزودنی است؛ `schema_version` همان ۱ می‌ماند و rubricهای قدیمی معتبرند). نه در `exercises.md` و نه در `manifest.json`، تا بدون درخواست دیده نشود. `crosscheck` و `rebuild` بدون تغییر رفتار با آن کنار می‌آیند (آزمون لازم).
 - **آشکارسازی:** مهاجرت `0017_hint_reveals.sql`: `hint_reveals(id, exercise_id REFERENCES exercises(id), level INTEGER CHECK (level BETWEEN 1 AND 3), created_at, UNIQUE(exercise_id, level))`. `POST /topics/{id}/exercises/{q}/hints` (CSRF) راهنمای **بعدی** را ثبت می‌کند (نه سطح دلخواه؛ دوبار کلیک چیزی اضافه نمی‌کند)؛ تب تمرین‌ها راهنماهای آشکارشده را از rubric (سمت سرور) با `render.Markdown` نشان می‌دهد و دکمه «راهنمای بعدی (k از n)». مجموعه بدون `hints` ⇐ دکمه پنهان.
 - **نمره:** **بدون جریمه** (تصمیم پیش‌فرض: جریمه استفاده از راهنما را دلسردکننده می‌کند). تب گزارش‌ها کنار هر آیتم «با N راهنما» نشان می‌دهد (راهنماهایی که پیش از آن تلاش آشکار شده‌اند). اگر کاربر جریمه بخواهد، فقط در `internal/scoring` اضافه می‌شود.

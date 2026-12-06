@@ -28,6 +28,7 @@ type Output struct {
 			Language string `json:"language"`
 			Starter  string `json:"starter"`
 		} `json:"answer"`
+		Hints             []string                   `json:"hints"`
 		ExternalKnowledge []schema.ExternalKnowledge `json:"external_knowledge"`
 		Rubric            struct {
 			ReferenceAnswer     schema.ReferenceAnswer       `json:"reference_answer"`
@@ -126,7 +127,7 @@ func Build(raw json.RawMessage, m Meta) (*Set, error) {
 		}
 		set.Rubric.Exercises = append(set.Rubric.Exercises, schema.RubricExercise{ID: id, ReferenceAnswer: r.ReferenceAnswer,
 			Criteria: r.Criteria, CommonErrors: r.CommonErrors, OutOfScopeKnowledge: outOfScope(r.OutOfScopeKnowledge, x.ExternalKnowledge),
-			GradingNotes: r.GradingNotes, GoTest: goTest})
+			GradingNotes: r.GradingNotes, Hints: hints(x.Hints), GoTest: goTest})
 		fmt.Fprintf(&md, "\n## [%s] %s\n\n%s\n", id, title, statement)
 		set.Answers = append(set.Answers, Answer{ExID: id, FileName: ans.FileName,
 			Content: fsx.GenerateAnswerTemplate(m.StableKey, m.Version, id, title, ext, x.Answer.Starter)})
@@ -213,6 +214,17 @@ func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // outOfScope adds a do_not_penalize entry for every external topic the AI left out of the rubric (R3.2, R8.3),
 // so a forgotten mirror costs no retry; the crosscheck still guards every other path.
+// hints keeps the non-blank hints in order; they go to the rubric only (T17.4).
+func hints(hs []string) []string {
+	var out []string
+	for _, h := range hs {
+		if h = strings.TrimSpace(render.StripBidi(h)); h != "" {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
 func outOfScope(oos []schema.OutOfScopeKnowledge, ext []schema.ExternalKnowledge) []schema.OutOfScopeKnowledge {
 	oos = slices.Clone(oos) // never write into the AI output's backing array
 	have := map[string]bool{}

@@ -242,3 +242,32 @@ func TestValidateAIDrillsOutput(t *testing.T) {
 		}
 	}
 }
+
+// T17.4: hints are optional (old rubrics stay valid), at most 3, each at most 500 runes.
+func TestValidateRubric_Hints(t *testing.T) {
+	for name, tc := range map[string]struct {
+		hints string
+		ok    bool
+	}{
+		"three":     {`["کلی", "میانی", "جزئی"]`, true},
+		"four":      {`["a", "b", "c", "d"]`, false},
+		"long":      {`["` + strings.Repeat("ب", 501) + `"]`, false},
+		"max runes": {`["` + strings.Repeat("ب", 500) + `"]`, true},
+		"empty":     {`[""]`, false},
+	} {
+		doc := strings.Replace(sampleRubricJSON, `"out_of_scope_knowledge": []`, `"out_of_scope_knowledge": [], "hints": `+tc.hints, 1)
+		if doc == sampleRubricJSON {
+			t.Fatal("sample rubric changed; hints not inserted")
+		}
+		if err := schema.ValidateRubric([]byte(doc)); (err == nil) != tc.ok {
+			t.Errorf("%s: err = %v, want ok=%v", name, err, tc.ok)
+		}
+		if tc.ok {
+			var r schema.Rubric
+			_ = json.Unmarshal([]byte(doc), &r)
+			if err := schema.CrossCheckRubric(&r); err != nil || len(r.Exercises[0].Hints) == 0 {
+				t.Errorf("%s: crosscheck %v, hints %q", name, err, r.Exercises[0].Hints)
+			}
+		}
+	}
+}

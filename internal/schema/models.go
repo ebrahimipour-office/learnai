@@ -69,6 +69,7 @@ type RubricExercise struct {
 	CommonErrors        []CommonError         `json:"common_errors,omitempty"`
 	OutOfScopeKnowledge []OutOfScopeKnowledge `json:"out_of_scope_knowledge,omitempty"`
 	GradingNotes        string                `json:"grading_notes,omitempty"`
+	Hints               []string              `json:"hints,omitempty"`   // T17.4: general to specific; only here so they stay hidden until asked
 	GoTest              string                `json:"go_test,omitempty"` // T12.4: hidden _test.go for a Go answer; run only with evaluation.run_tests
 }
 
