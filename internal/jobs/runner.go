@@ -102,7 +102,7 @@ type Runner struct {
 	// queued again by itself, each RetryDelay after the failure (T10.8). 0 disables it.
 	AutoRetry  int
 	RetryDelay time.Duration
-	// OverBudget, when set, is asked before each claim (cached for one Poll); true leaves jobs queued (T17.2).
+	// OverBudget, when set, is asked before each claim; true leaves jobs queued (T17.2).
 	OverBudget func(ctx context.Context) bool
 }
 
@@ -340,20 +340,16 @@ func (r *Runner) Run(ctx context.Context) error {
 	defer wg.Wait()
 	tick := time.NewTicker(r.Poll)
 	defer tick.Stop()
-	var over bool
-	var overAt time.Time
 	for {
 		select {
 		case sem <- struct{}{}:
 		case <-ctx.Done():
 			return nil
 		}
-		if r.OverBudget != nil && time.Since(overAt) >= r.Poll {
-			over, overAt = r.OverBudget(ctx), time.Now()
-		}
 		var j *Job
 		var err error
-		if !over {
+		// Asked fresh before every claim: a cached answer let a job enqueued right after the budget ran out start.
+		if r.OverBudget == nil || !r.OverBudget(ctx) {
 			j, err = r.claim(ctx)
 		}
 		if j == nil {
