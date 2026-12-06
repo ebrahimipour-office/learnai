@@ -72,6 +72,7 @@ func NewServer(addr string, sm *SecurityManager, drafts *roadmaps.Service, topic
 	mux.HandleFunc("POST /settings/model", a.selectModel)
 	mux.HandleFunc("POST /settings/doctor/live", a.requireAck(a.runLive))
 	mux.HandleFunc("POST /settings/calendar", a.selectCalendar)
+	mux.HandleFunc("POST /settings/profile", a.saveProfile)
 	mux.HandleFunc("POST /settings/skills/{name}/upgrade", a.upgradeSkill)
 	mux.HandleFunc("POST /settings/backup", a.backupNow)
 	mux.HandleFunc("GET /settings/backups/{name}", a.downloadBackup)

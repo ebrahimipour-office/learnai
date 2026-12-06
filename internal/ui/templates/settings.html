@@ -31,6 +31,19 @@
 <p class="note">فقط نمایش تغییر می‌کند؛ داده‌ها و نام فایل‌ها میلادی می‌مانند.</p>
 </section>
 
+<section id="profile">
+<h2>پروفایل یادگیرنده</h2>
+<p class="note">این متن (<bdi dir="ltr">profile.md</bdi>) در همه درخواست‌های هوش مصنوعی فرستاده می‌شود. روی کارهای بعدی اثر دارد؛ درس‌ها و ارزیابی‌های قبلی تغییر نمی‌کنند. نسخه قبلی در <bdi dir="ltr">.app/profile-history</bdi> نگه داشته می‌شود.</p>
+{{if .ProfileSaved}}<p class="note" role="status">پروفایل ذخیره شد.</p>{{end}}
+<form method="post" action="/settings/profile">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <input type="hidden" name="sha" value="{{.ProfileSHA}}">
+  <label for="profile-text">متن پروفایل (Markdown، حداکثر ۱۶ کیلوبایت)</label>
+  <textarea id="profile-text" name="profile" rows="14" dir="auto">{{.Profile}}</textarea>
+  <button type="submit">ذخیره پروفایل</button>
+</form>
+</section>
+
 {{if .SkillUpdates}}<section>
 <h2>نسخه جدید مهارت</h2>
 <p class="note">نسخه نصب‌شده این مهارت‌ها قدیمی‌تر از نسخه همراه برنامه است. به‌روزرسانی، فایل فعلی را کنار آن پشتیبان می‌گیرد و سپس جایگزین می‌کند.</p>

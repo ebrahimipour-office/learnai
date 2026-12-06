@@ -47,6 +47,7 @@ type app struct {
 	lastProbe *Doctor
 	lastLive  *Live       // also under probeMu
 	liveMu    sync.Mutex  // one live check at a time (TryLock)
+	profileMu sync.Mutex  // one profile.md save at a time, so the sha check and the write are not interleaved
 	jalali    atomic.Bool // meta.calendar == "jalali" (O7); cached so localTime never queries per render
 }
 
@@ -127,6 +128,8 @@ type pageData struct {
 	ModelChoices        []string // the current tool's models from the last doctor; nil hides the picker (T18.2)
 	ModelPicked         bool     // the model comes from meta (settings page), not config.toml
 	Live                *Live
+	Profile, ProfileSHA string // settings: profile.md and the SHA-256 its form echoes (T18.5)
+	ProfileSaved        bool
 	SkipPermissions     bool                    // settings: agy runs with --dangerously-skip-permissions
 	Adapters            []string                // selectable AI tools on the settings page
 	Privacy, PrivacyAck string                  // notice text; RFC3339 time of acknowledgement or ""

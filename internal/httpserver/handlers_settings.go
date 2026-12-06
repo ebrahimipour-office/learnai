@@ -1,11 +1,13 @@
 package httpserver
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -14,10 +16,12 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"learninghub/internal/ai"
 	"learninghub/internal/config"
 	"learninghub/internal/domain"
+	"learninghub/internal/fsx"
 	"learninghub/internal/jobs"
 	"learninghub/internal/services/maintenance"
 	"learninghub/internal/store"
@@ -167,6 +171,15 @@ func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int,
 			return
 		}
 	}
+	profile, profileSHA, err := a.readProfile()
+	if err != nil {
+		slog.Error("reading profile.md", "error", err)
+		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		return
+	}
+	if status == http.StatusUnprocessableEntity && r.PostForm.Has("profile") {
+		profile = []byte(r.PostFormValue("profile")) // keep the user's rejected edit in the box; sha stays the file's
+	}
 	doc := a.doctor()
 	cur := a.current()
 	var choices []string
@@ -182,6 +195,7 @@ func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int,
 		Model: ai.ModelFor(a.settings.Adapter, a.settings.Model), Adapter: a.settings.Adapter.Name(), SkipPermissions: a.settings.SkipPermissions,
 		Adapters: a.adapterNames(), PrivacyAck: ack, Jalali: a.jalali.Load(), Privacy: PrivacyNotice, SkillUpdates: ups, Usage: usage,
 		TokensToday: today, TokenBudget: a.settings.TokenBudget,
+		Profile: string(profile), ProfileSHA: profileSHA, ProfileSaved: r.URL.Query().Get("profile") == "saved",
 		NeedAck: r.URL.Query().Has("need_ack")})
 }
 
@@ -490,4 +504,65 @@ func (a *app) downloadBackup(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/vnd.sqlite3")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	http.ServeContent(w, r, name, info.ModTime(), f)
+}
+
+// profileMax bounds profile.md as edited on /settings (T18.5).
+const profileMax = 16 << 10
+
+// readProfile returns profile.md and the SHA-256 the settings form echoes back; a missing file is empty.
+func (a *app) readProfile() ([]byte, string, error) {
+	b, err := a.root.ReadFile("profile.md")
+	if errors.Is(err, fs.ErrNotExist) {
+		b, err = nil, nil
+	}
+	return b, fsx.HashBytes(b), err
+}
+
+// saveProfile replaces profile.md (§16.4): the old bytes go first to .app/profile-history with
+// WriteNew, then profile.md is replaced atomically. Jobs read it at start, so no restart is needed.
+func (a *app) saveProfile(w http.ResponseWriter, r *http.Request) {
+	text := []byte(strings.ReplaceAll(r.FormValue("profile"), "\r\n", "\n")) // browsers send CRLF from <textarea>
+	if len(text) > profileMax || !utf8.Valid(text) || bytes.IndexByte(text, 0) >= 0 {
+		a.renderSettings(w, r, http.StatusUnprocessableEntity, "پروفایل باید متن UTF-8 بدون نویسه NUL و حداکثر ۱۶ کیلوبایت باشد.")
+		return
+	}
+	a.profileMu.Lock()
+	defer a.profileMu.Unlock()
+	cur, sha, err := a.readProfile()
+	if err != nil {
+		slog.Error("reading profile.md", "error", err)
+		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		return
+	}
+	if r.FormValue("sha") != sha {
+		a.renderSettings(w, r, http.StatusConflict, "profile.md از زمان باز شدن این صفحه تغییر کرده است؛ محتوای تازه نمایش داده شد. تغییرات خود را دوباره اعمال کنید.")
+		return
+	}
+	if bytes.Equal(cur, text) {
+		http.Redirect(w, r, "/settings#profile", http.StatusSeeOther)
+		return
+	}
+	if cur != nil {
+		if err := a.profileBackup(cur); err != nil {
+			slog.Error("backing up profile.md", "error", err)
+			a.renderSettings(w, r, http.StatusInternalServerError, "پشتیبان‌گیری از پروفایل ناموفق بود؛ چیزی ذخیره نشد.")
+			return
+		}
+	}
+	if err := a.root.WriteAtomic("profile.md", text, 0o644); err != nil {
+		slog.Error("writing profile.md", "error", err)
+		a.renderSettings(w, r, http.StatusInternalServerError, "ذخیره پروفایل ناموفق بود.")
+		return
+	}
+	http.Redirect(w, r, "/settings?profile=saved#profile", http.StatusSeeOther)
+}
+
+// profileBackup writes cur to the first free .app/profile-history/profile.NNNN.md (the skills.backup pattern).
+func (a *app) profileBackup(cur []byte) error {
+	for n := 1; ; n++ {
+		err := a.root.WriteNew(fmt.Sprintf(".app/profile-history/profile.%04d.md", n), cur, 0o644)
+		if !errors.Is(err, fsx.ErrFileExists) {
+			return err
+		}
+	}
 }
