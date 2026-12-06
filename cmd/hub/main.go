@@ -411,7 +411,7 @@ func runServe(args []string) error {
 	runner.Register(domain.JobKindExercises, (&exercises.Service{
 		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
 		Timeout: cfg.Jobs.TimeoutExercises, Stall: cfg.Jobs.StallTimeout, Config: cfg.Exercises,
-		MaxSource: cfg.Limits.MaxSourceBytes,
+		MaxSource: cfg.Limits.MaxSourceBytes, ScoreBelow: cfg.Review.ScoreBelow,
 	}).Handle)
 	runner.Register(domain.JobKindEvaluate, (&evaluation.Service{
 		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,

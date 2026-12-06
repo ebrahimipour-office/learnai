@@ -573,3 +573,98 @@ func TestBuildKeepsGoTestOnlyForGo(t *testing.T) {
 		t.Fatal("fixture needs both a .go and a non-.go exercise")
 	}
 }
+
+// attempt records attempt no on topic 2's current set; items maps an exercise's ord to "status score error_types".
+func (e *env) attempt(no int, items map[int]string) {
+	e.t.Helper()
+	var setID int64
+	if err := e.db.Writer().QueryRow(`SELECT id FROM exercise_sets WHERE topic_id = 2 AND is_current = 1`).Scan(&setID); err != nil {
+		e.t.Fatal(err)
+	}
+	res, err := e.db.Writer().Exec(`INSERT INTO files (topic_id, rel_path, kind, sha256, size_bytes) VALUES (2, ?, 'result', 's', 1)`, fmt.Sprintf("r%d-%d", setID, no))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	f, _ := res.LastInsertId()
+	res, err = e.db.Writer().Exec(`INSERT INTO attempts (set_id, attempt_no, mode, rubric_version, started_at, finished_at, topic_score,
+		answered_count, total_count, is_partial, result_file, summary_file) VALUES (?, ?, 'full', 1, 's', 'f', 50, 1, 1, 0, ?, ?)`, setID, no, f, f)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	a, _ := res.LastInsertId()
+	for ord, it := range items {
+		var status, errTypes string
+		var score int
+		fmt.Sscanf(it, "%s %d %s", &status, &score, &errTypes)
+		if _, err := e.db.Writer().Exec(`INSERT INTO attempt_items (attempt_id, exercise_id, status, score, error_types)
+			SELECT ?, id, ?, ?, ? FROM exercises WHERE set_id = ? AND ord = ?`, a, status, score, errTypes, setID, ord); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+}
+
+// T17.1: only the latest attempt counts; error types most frequent first, weak items lowest score first,
+// both capped at 5; the threshold is strict and unanswered items are not weak.
+func TestWeaknesses(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if f, ok, err := exercises.Weaknesses(ctx, e.db.Reader(), 2, 70); err != nil || ok || f.ErrorTypes == nil || f.Weak == nil {
+		t.Fatalf("no set: %+v %v %v", f, ok, err)
+	}
+	var ex []map[string]any
+	for i := 1; i <= 7; i++ {
+		ex = append(ex, exercise(fmt.Sprintf("Ex %d", i), fmt.Sprintf("ex-%d", i), "go", 100))
+	}
+	if st, code := e.run(2, output(ex...), `{}`); st != "succeeded" {
+		t.Fatalf("status %s (%s)", st, code)
+	}
+	if _, ok, err := exercises.Weaknesses(ctx, e.db.Reader(), 2, 70); err != nil || ok {
+		t.Fatalf("set without attempt: ok=%v err=%v", ok, err)
+	}
+	e.attempt(1, map[int]string{1: `evaluated 10 ["old"]`})
+	e.attempt(2, map[int]string{
+		1: `evaluated 69 ["b","a"]`, 2: `evaluated 70 ["a","c"]`, 3: `evaluated 0 ["a","b"]`, 4: `unanswered 0 []`,
+		5: `evaluated 30 ["d","e","f"]`, 6: `carried_over 50 []`, 7: `evaluated 20 []`,
+	})
+	f, ok, err := exercises.Weaknesses(ctx, e.db.Reader(), 2, 70)
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if got := strings.Join(f.ErrorTypes, ","); got != "a,b,c,d,e" {
+		t.Errorf("error types = %s", got)
+	}
+	var weak []string
+	for _, w := range f.Weak {
+		weak = append(weak, fmt.Sprintf("%s:%d", w.Title, w.Score))
+	}
+	if got := strings.Join(weak, ","); got != "Ex 3:0,Ex 7:20,Ex 5:30,Ex 6:50,Ex 1:69" {
+		t.Errorf("weak = %s", got)
+	}
+}
+
+// T17.1: a topic never attempted gets today's task.json; after an attempt the next set's task.json has focus.
+func TestTaskFocus(t *testing.T) {
+	e := setup(t)
+	if st, code := e.run(2, good(), `{}`); st != "succeeded" {
+		t.Fatalf("status %s (%s)", st, code)
+	}
+	task := func() map[string]json.RawMessage {
+		in := e.ad.Inputs()
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(in[len(in)-1]["task.json"]), &m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	if m := task(); m["focus"] != nil || m["topic"] == nil {
+		t.Errorf("first task.json = %v, want no focus", m)
+	}
+	e.attempt(1, map[int]string{1: `evaluated 40 ["nil-map"]`, 2: `evaluated 90 []`})
+	if st, code := e.run(2, good(), `{"confirm_new_version":true}`); st != "succeeded" {
+		t.Fatalf("status %s (%s)", st, code)
+	}
+	var got bytes.Buffer
+	if err := json.Compact(&got, task()["focus"]); err != nil || got.String() != `{"error_types":["nil-map"],"weak_exercises":[{"title":"Hello handler","score":40}]}` {
+		t.Errorf("focus = %s (%v)", got.String(), err)
+	}
+}

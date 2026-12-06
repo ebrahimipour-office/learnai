@@ -20,6 +20,7 @@ import (
 	"learninghub/internal/jobs"
 	"learninghub/internal/schema"
 	"learninghub/internal/services/evaluation"
+	"learninghub/internal/services/exercises"
 	"learninghub/internal/store"
 	"learninghub/skills"
 )
@@ -71,7 +72,7 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 	if err != nil {
 		return err
 	}
-	errTypes, err := s.errorTypes(ctx, j.TopicID)
+	focus, _, err := exercises.Weaknesses(ctx, s.DB.Reader(), j.TopicID, 0)
 	if err != nil {
 		return err
 	}
@@ -97,7 +98,7 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 			return err
 		}
 	}
-	if in.Files["task.json"], err = json.MarshalIndent(map[string]any{"topic": title, "language": s.Language, "error_types": errTypes}, "", "  "); err != nil {
+	if in.Files["task.json"], err = json.MarshalIndent(map[string]any{"topic": title, "language": s.Language, "error_types": focus.ErrorTypes}, "", "  "); err != nil {
 		return err
 	}
 	req, err := (&prompt.Composer{Root: s.Root}).Compose(in)
@@ -178,30 +179,6 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 			return err
 		})
 	})
-}
-
-// errorTypes lists the error types of the topic's latest attempt, most frequent first (at most 5),
-// counted as topics.Review counts them.
-func (s *Service) errorTypes(ctx context.Context, topicID int64) ([]string, error) {
-	rows, err := s.DB.Reader().QueryContext(ctx, `
-		WITH latest AS (
-			SELECT a.id FROM exercise_sets es JOIN attempts a ON a.set_id = es.id
-			WHERE es.topic_id = ? AND es.is_current = 1 ORDER BY a.attempt_no DESC LIMIT 1)
-		SELECT j.value FROM latest l JOIN attempt_items i ON i.attempt_id = l.id JOIN json_each(i.error_types) j
-		GROUP BY j.value ORDER BY COUNT(*) DESC, j.value LIMIT 5`, topicID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []string{}
-	for rows.Next() {
-		var v string
-		if err := rows.Scan(&v); err != nil {
-			return nil, err
-		}
-		out = append(out, v)
-	}
-	return out, rows.Err()
 }
 
 // Validate checks the AI output against its schema and trims each field; a drill with a blank field is

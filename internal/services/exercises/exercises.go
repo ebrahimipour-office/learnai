@@ -4,6 +4,7 @@
 package exercises
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -34,15 +35,16 @@ type Params struct {
 }
 
 type Service struct {
-	DB        *store.DB
-	Root      *fsx.Root
-	Adapter   ai.Adapter
-	Model     string
-	Language  string
-	Timeout   time.Duration // config jobs.timeout_exercises
-	Stall     time.Duration // config jobs.stall_timeout
-	Config    config.ExercisesConfig
-	MaxSource int64 // config limits.max_source_bytes
+	DB         *store.DB
+	Root       *fsx.Root
+	Adapter    ai.Adapter
+	Model      string
+	Language   string
+	Timeout    time.Duration // config jobs.timeout_exercises
+	Stall      time.Duration // config jobs.stall_timeout
+	Config     config.ExercisesConfig
+	MaxSource  int64   // config limits.max_source_bytes
+	ScoreBelow float64 // config review.score_below; 0 = 70
 }
 
 type topic struct {
@@ -95,7 +97,15 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 	if curID != 0 && !p.ConfirmNewVersion {
 		return fmt.Errorf("%w: topic %d already has an exercise set; a new one needs confirm_new_version", domain.ErrInvalidState, t.ID)
 	}
-	in, err := s.input(j.ID, t, lessonMD, count)
+	focus, hasAttempt, err := Weaknesses(ctx, s.DB.Reader(), t.ID, cmp.Or(s.ScoreBelow, 70))
+	if err != nil {
+		return err
+	}
+	var fp *Focus
+	if hasAttempt {
+		fp = &focus
+	}
+	in, err := s.input(j.ID, t, lessonMD, count, fp)
 	if err != nil {
 		return err
 	}
@@ -166,7 +176,7 @@ func (s *Service) currentLesson(ctx context.Context, t topic) ([]byte, error) {
 	return prompt.ReadSource(s.Root, rel, s.MaxSource) // capped like qa/flashcards (T13.8)
 }
 
-func (s *Service) input(jobID int64, t topic, lessonMD []byte, count int) (prompt.Input, error) {
+func (s *Service) input(jobID int64, t topic, lessonMD []byte, count int, focus *Focus) (prompt.Input, error) {
 	read := func(rel string) ([]byte, error) {
 		b, err := s.Root.ReadFile(rel)
 		if err != nil {
@@ -188,15 +198,19 @@ func (s *Service) input(jobID int64, t topic, lessonMD []byte, count int) (promp
 	if in.Schema, err = schema.GetSchemaBytes("ai-exercises-output.schema.json"); err != nil {
 		return in, err
 	}
-	task, err := json.MarshalIndent(map[string]any{
+	task := map[string]any{
 		"topic": t.Title, "group": t.Group, "roadmap": t.Roadmap, "language": s.Language,
 		"exercise_count": count, "allowed_answer_exts": s.Config.AllowedAnswerExts,
 		"criteria_points_total": 100,
-	}, "", "  ")
+	}
+	if focus != nil { // T17.1: a topic never attempted keeps today's task.json byte for byte
+		task["focus"] = focus
+	}
+	taskJSON, err := json.MarshalIndent(task, "", "  ")
 	if err != nil {
 		return in, err
 	}
-	in.Files = map[string][]byte{"task.json": task, "lesson.md": lessonMD}
+	in.Files = map[string][]byte{"task.json": taskJSON, "lesson.md": lessonMD}
 	if t.Source != "" { // TDD §12.8: exercises stay inside the chapter text
 		if in.Files["source.md"], err = prompt.ReadSource(s.Root, t.Source, s.MaxSource); err != nil {
 			return in, err

@@ -141,10 +141,11 @@ func TestExerciseSkillListRule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if older(Version(b), "1.3.0") {
-		t.Errorf("exercise-generator version %s, want >= 1.3.0", Version(b))
+	if older(Version(b), "1.5.0") {
+		t.Errorf("exercise-generator version %s, want >= 1.5.0", Version(b))
 	}
-	for _, want := range []string{"statement_markdown", "خط جداگانه", `\n1. `, `\n\n1. `} {
+	// T17.1: focus aims about half the set at past mistakes and stays data.
+	for _, want := range []string{"statement_markdown", "خط جداگانه", `\n1. `, `\n\n1. `, "focus.error_types", "focus.weak_exercises", "**تکرار نکنید**", "**داده**"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("exercise-generator/SKILL.md lacks %q", want)
 		}

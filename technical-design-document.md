@@ -1843,9 +1843,9 @@ CREATE INDEX idx_topics_parent ON topics(parent_id);
 - **ورودی جدید:** وقتی موضوع مجموعه جاری با دست‌کم یک تلاش دارد، `task.json` تولید تمرین (`exercises.input`) یک کلید `focus` می‌گیرد:
   `{"error_types": [...حداکثر ۵، پرتکرارترین اول], "weak_exercises": [{"title", "score"}...حداکثر ۵، کمترین نمره اول]}`
   - `error_types`: همان پرس‌وجوی امروز `drills.errorTypes` (آخرین تلاش مجموعه جاری، `json_each`).
-  - `weak_exercises`: آیتم‌های همان تلاش با `score < review.score_below` (پیش‌فرض ۷۰)، عنوان از جدول `exercises`.
+  - `weak_exercises`: آیتم‌های همان تلاش با `score < review.score_below` (پیش‌فرض ۷۰)، عنوان از جدول `exercises`؛ آیتم `unanswered` ضعف نیست (دیده نشده) و شمرده نمی‌شود، `carried_over` شمرده می‌شود.
   - بدون تلاش ⇐ کلید `focus` اصلاً نوشته نمی‌شود (خروجی برای موضوع تازه بایت‌به‌بایت مثل امروز).
-- **کد مشترک:** پرس‌وجو به تابع `exercises.Weaknesses(ctx, db *sql.DB, topicID int64, below float64) (Focus, error)` منتقل می‌شود (پکیج `exercises` هیچ سرویس دیگری را import نمی‌کند، پس حلقه ساخته نمی‌شود)؛ `drills` به‌جای `errorTypes` خودش از `Focus.ErrorTypes` استفاده می‌کند.
+- **کد مشترک:** پرس‌وجو به تابع `exercises.Weaknesses(ctx, db *sql.DB, topicID int64, below float64) (f Focus, ok bool, err error)` (`ok` = تلاشی هست؛ در `internal/services/exercises/focus.go`) منتقل می‌شود (پکیج `exercises` هیچ سرویس دیگری را import نمی‌کند، پس حلقه ساخته نمی‌شود)؛ `drills` به‌جای `errorTypes` خودش از `Focus.ErrorTypes` استفاده می‌کند.
 - **skill `exercise-generator` نسخه 1.5.0:** اگر `focus` هست، حدود نیمی از تمرین‌ها مستقیماً همان خطاها/مفاهیم را هدف بگیرند، عنوان یا صورت تمرین‌های ضعیف قبلی تکرار نشود، و پوشش کل درس حفظ شود. `focus` مثل بقیه ورودی‌ها **داده** است (الگوی ضد prompt-injection موجود).
 - **ردگیری:** `inputs_fingerprint` امروز روی `task.json` حساب می‌شود، پس تغییر `focus` خودکار در آن دیده می‌شود؛ تغییری لازم نیست.
 
