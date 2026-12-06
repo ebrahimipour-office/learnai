@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
@@ -20,6 +19,7 @@ import (
 
 	"learninghub/internal/ai/procgroup"
 	"learninghub/internal/fsx"
+	"learninghub/internal/gosrc"
 	"learninghub/internal/schema"
 )
 
@@ -171,74 +171,10 @@ func CompileCheck(ctx context.Context, root *fsx.Root, name string, answer []byt
 	return runGo(ctx, root, name, map[string][]byte{"answer.go": answer}, timeout, "vet", "./...").judge("go vet", timeout)
 }
 
-// testImports is all a generated test may import: no file system, network, process or unsafe access,
-// so a test the AI wrote (and a prompt injection could have shaped) can only call the answer and compare.
-var testImports = []string{"testing", "fmt", "strings", "strconv", "bytes", "errors", "sort", "slices", "maps", "cmp", "iter",
-	"math", "math/bits", "math/rand", "math/rand/v2", "reflect", "unicode", "unicode/utf8", "time", "context", "sync", "sync/atomic",
-	"container/heap", "container/list", "container/ring", "encoding/json", "regexp", "bufio", "io"}
-
-// allowedAnswerImport reports an import the answer may use when it is run: the user wrote the answer,
-// but its starter came from the AI, so only computational std packages are allowed — no os, file system,
-// network, process, syscall or unsafe access, and nothing outside the standard library.
-func allowedAnswerImport(p string) bool {
-	for _, fam := range []string{"math/", "unicode/", "encoding/", "sync/", "container/", "hash/", "text/"} {
-		if strings.HasPrefix(p, fam) {
-			return true
-		}
-	}
-	return slices.Contains(testImports, p) ||
-		slices.Contains([]string{"path", "log", "html", "crypto/sha256", "crypto/sha1", "crypto/sha512", "crypto/md5"}, p)
-}
-
-// buildConstraint reports a //go:build or // +build line, which could exclude a file from the build.
-func buildConstraint(f *ast.File) bool {
-	for _, g := range f.Comments {
-		for _, c := range g.List {
-			if strings.HasPrefix(c.Text, "//go:build") || strings.HasPrefix(c.Text, "// +build") {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// hasDirective reports a //go:, //line or +build comment anywhere in the file, which could reach
-// the linker or change what is built.
-func hasDirective(f *ast.File) bool {
-	for _, g := range f.Comments {
-		for _, c := range g.List {
-			if strings.HasPrefix(c.Text, "//go:") || strings.HasPrefix(c.Text, "//line ") || strings.HasPrefix(c.Text, "// +build") {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// hasTest reports a func TestXxx(t *testing.T) in the test file: without one go test passes vacuously.
-func hasTest(f *ast.File) bool {
-	for _, d := range f.Decls {
-		fn, ok := d.(*ast.FuncDecl)
-		if !ok || fn.Recv != nil || !strings.HasPrefix(fn.Name.Name, "Test") || len(fn.Type.Params.List) != 1 {
-			continue
-		}
-		star, ok := fn.Type.Params.List[0].Type.(*ast.StarExpr)
-		if !ok {
-			continue
-		}
-		if sel, ok := star.X.(*ast.SelectorExpr); ok && sel.Sel.Name == "T" {
-			if id, ok := sel.X.(*ast.Ident); ok && id.Name == "testing" && len(fn.Type.Params.List[0].Names) <= 1 {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // TestCheck runs the rubric's hidden Go test against the answer with `go test` (T12.4). This is the
 // one place the app runs code, only when evaluation.run_tests is on: the generated test is limited to
-// testImports, must hold a TestXxx and may carry no //go: or +build line, the answer may only import
-// allowedAnswerImport and carry no build constraint, and the
+// gosrc.TestImports, must hold a TestXxx and may carry no //go: or +build line, the answer may only import
+// gosrc.AnswerImport and carry no build constraint, and the
 // run has a closed environment (runGo), a deadline and a killed process tree. Anything refused is skipped.
 func TestCheck(ctx context.Context, root *fsx.Root, name string, answer, goTest []byte, timeout time.Duration) schema.Compile {
 	skip := func(why string) schema.Compile { return schema.Compile{Status: compileSkipped, Output: why} }
@@ -252,14 +188,14 @@ func TestCheck(ctx context.Context, root *fsx.Root, name string, answer, goTest 
 		return skip("the generated test does not parse")
 	}
 	for _, im := range test.Imports {
-		if p, _ := strconv.Unquote(im.Path.Value); !slices.Contains(testImports, p) {
+		if p, _ := strconv.Unquote(im.Path.Value); !slices.Contains(gosrc.TestImports, p) {
 			return skip(fmt.Sprintf("the generated test imports %q, which is not allowed", p))
 		}
 	}
-	if hasDirective(test) {
+	if gosrc.HasDirective(test) {
 		return skip("the generated test carries a compiler directive")
 	}
-	if !hasTest(test) {
+	if !gosrc.HasTest(test) {
 		return skip("the generated test has no func TestXxx(t *testing.T)")
 	}
 	// Only the header is parsed: a syntax error in a body is left to go test, which reports it as a failure.
@@ -267,11 +203,11 @@ func TestCheck(ctx context.Context, root *fsx.Root, name string, answer, goTest 
 	if err != nil {
 		return skip("the answer's imports do not parse; it is not run")
 	}
-	if buildConstraint(f) {
+	if gosrc.BuildConstraint(f) {
 		return skip("the answer carries a build constraint; it is not run")
 	}
 	for _, im := range f.Imports {
-		if p, _ := strconv.Unquote(im.Path.Value); !allowedAnswerImport(p) {
+		if p, _ := strconv.Unquote(im.Path.Value); !gosrc.AnswerImport(p) {
 			return skip(fmt.Sprintf("the answer imports %q; it is not run with that import", p))
 		}
 	}

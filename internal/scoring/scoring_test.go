@@ -93,3 +93,26 @@ func TestExerciseScore(t *testing.T) {
 		})
 	}
 }
+
+// T19.1: 60% green tests + 40% AI criteria; no tests run => AI share alone, labeled untested.
+func TestProjectScore(t *testing.T) {
+	ai80 := []schema.CriteriaScore{{Awarded: 30, Max: 40}, {Awarded: 10, Max: 10}} // 40/50 = 80%
+	for _, tc := range []struct {
+		name          string
+		passed, total int
+		want          int
+		tested        bool
+	}{
+		{"3 of 4 + AI 80", 3, 4, 77, true},
+		{"all green", 4, 4, 92, true},
+		{"none green", 0, 4, 32, true},
+		{"no tests", 0, 0, 80, false},
+	} {
+		if got, tested := scoring.ProjectScore(tc.passed, tc.total, ai80); got != tc.want || tested != tc.tested {
+			t.Errorf("%s: got %d tested=%v, want %d tested=%v", tc.name, got, tested, tc.want, tc.tested)
+		}
+	}
+	if got, _ := scoring.ProjectScore(2, 2, nil); got != 60 {
+		t.Errorf("no criteria: got %d, want 60", got)
+	}
+}

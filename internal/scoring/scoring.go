@@ -48,3 +48,24 @@ func Aggregate(items []schema.ResultItem) schema.ResultAggregate {
 		ComputedBy:    ComputedBy,
 	}
 }
+
+// ProjectScore is a chapter project's score (section 16.7 item 4): 60% the share of green tests
+// (passed of total, counted from go test -json) and 40% the AI criteria. total <= 0 means the tests
+// did not run (evaluation.run_tests off, or skipped): the score is the AI share alone and tested is
+// false, so the UI labels it "no tests".
+func ProjectScore(passed, total int, criteria []schema.CriteriaScore) (score int, tested bool) {
+	var awarded, maxSum int
+	for _, c := range criteria {
+		awarded += c.Awarded
+		maxSum += c.Max
+	}
+	ai := 0.0
+	if maxSum > 0 {
+		ai = float64(awarded) / float64(maxSum) * 100
+	}
+	if total <= 0 {
+		return int(math.Round(ai)), false
+	}
+	tests := float64(min(max(passed, 0), total)) / float64(total) * 100
+	return int(math.Round(0.6*tests + 0.4*ai)), true
+}

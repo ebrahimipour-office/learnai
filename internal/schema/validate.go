@@ -28,6 +28,7 @@ var (
 	aiQASchema         *jsonschema.Schema
 	aiFlashcardsSchema *jsonschema.Schema
 	aiDrillsSchema     *jsonschema.Schema
+	aiProjectSchema    *jsonschema.Schema
 )
 
 func initSchemas() error {
@@ -49,6 +50,7 @@ func initSchemas() error {
 		{"https://learninghub.local/schemas/ai-qa-output-1.json", "ai-qa-output.schema.json", &aiQASchema},
 		{"https://learninghub.local/schemas/ai-flashcards-output-1.json", "ai-flashcards-output.schema.json", &aiFlashcardsSchema},
 		{"https://learninghub.local/schemas/ai-drills-output-1.json", "ai-drills-output.schema.json", &aiDrillsSchema},
+		{"https://learninghub.local/schemas/ai-project-output-1.json", "ai-project-output.schema.json", &aiProjectSchema},
 	}
 
 	// 1. Add all resources to compiler so cross-references resolve

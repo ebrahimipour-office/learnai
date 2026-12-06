@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"learninghub/internal/fsx"
+	"learninghub/internal/gosrc"
 )
 
 // Kinds of Run (T16.1).
@@ -36,7 +37,7 @@ type Run struct {
 
 // RunProgram builds a package main once and runs the binary `runs` times in the closed sandbox of
 // runGo, so the answer key of a drill comes from a real run, not from the AI (T16.1). Only
-// allowedAnswerImport packages and no //go:, //line or build-constraint comment are accepted; the
+// gosrc.AnswerImport packages and no //go:, //line or build-constraint comment are accepted; the
 // build gets an extra minute (a cold cache) and all runs share timeout.
 func RunProgram(ctx context.Context, root *fsx.Root, name string, src []byte, runs int, timeout time.Duration) Run {
 	reject := func(why string) Run { return Run{Kind: RunRejected, Output: why} }
@@ -47,11 +48,11 @@ func RunProgram(ctx context.Context, root *fsx.Root, name string, src []byte, ru
 		if f.Name.Name != "main" {
 			return reject("not package main")
 		}
-		if hasDirective(f) {
+		if gosrc.HasDirective(f) {
 			return reject("the program carries a compiler directive")
 		}
 		for _, im := range f.Imports {
-			if p, _ := strconv.Unquote(im.Path.Value); !allowedAnswerImport(p) {
+			if p, _ := strconv.Unquote(im.Path.Value); !gosrc.AnswerImport(p) {
 				return reject(fmt.Sprintf("the program imports %q, which is not allowed", p))
 			}
 		}

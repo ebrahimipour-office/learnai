@@ -1008,8 +1008,9 @@
 
 > **روش اجرا:** مثل فاز ۱۸، به ترتیب. پیش‌نیاز: T18.9 بسته شده یا کاربر گفته فاز ۱۹ جلوتر برود.
 
-- [ ] **T19.1** schema و نمره: قرارداد JSON پروژه (`brief`، `files[]`، `tests[]`، `criteria`) در `internal/schema` با اعتبارسنجی §۱۶.۷ بند ۳، و `scoring.ProjectScore(passed, total, criteria)` با وزن ۶۰/۴۰ و حالت «بدون آزمون».
+- [x] **T19.1** schema و نمره: قرارداد JSON پروژه (`brief`، `files[]`، `tests[]`، `criteria`) در `internal/schema` با اعتبارسنجی §۱۶.۷ بند ۳، و `scoring.ProjectScore(passed, total, criteria)` با وزن ۶۰/۴۰ و حالت «بدون آزمون».
   - **معیار پذیرش:** آزمون‌های جدولی: مسیر `../x.go`، مطلق، غیر `.go`، بیش از ۸ فایل، package ناهمسان، import غیرمجاز ⇐ رد؛ نمره ۳ از ۴ آزمون + AI ۸۰ ⇐ ۰.۶·۷۵ + ۰.۴·۸۰ = ۷۷.
+  - **انجام شد (۲۰۲۶-۱۲-۰۶):** `ai-project-output.schema.json` (الگوی مسیر: نام کوچک `.go` نسبی با حداکثر یک پوشه؛ `tests[]` فقط `_test.go`؛ `criteria` هم‌شکل rubric) و `schema.ValidateAIProjectOutput` ⇐ `schema.Project` با قواعدی که schema نمی‌تواند: حداکثر ۸ فایل و ۶۴ KiB روی هم، مسیر یکتا، فایل آزمون در `files` نه، parse کامل، یک package، قواعد import/directive و دست‌کم یک `TestXxx`. قواعد import و directive از `evaluation` به پکیج مشترک `internal/gosrc` منتقل شد (بدون تغییر رفتار؛ `schema` نمی‌تواند `evaluation` را import کند). `scoring.ProjectScore(passed, total, criteria) (score, tested)`: ۶۰/۴۰ گردشده؛ `total <= 0` ⇐ فقط AI و `tested=false`. آزمون‌ها: `internal/schema/project_test.go` (۱۹ حالت) و `TestProjectScore`.
 - [ ] **T19.2** تولید: Job `project` روی topic گروه فصل (رد برای برگ و نقشه `flat`)؛ نرم‌افزار `go.mod` و فایل‌ها را با `WriteNew` در `answers/v1/project/` می‌سازد و آزمون مرجع و rubric را در `.internal/`.
   - **معیار پذیرش:** Adapter جعلی ⇐ درخت فایل دقیق؛ اجرای دوم ⇐ `v2` بدون دست زدن به `v1`؛ topic برگ ⇐ ۴۲۲.
 - [ ] **T19.3** ارزیابی: کپی پروژه در sandbox، بازنویسی `*_test.go` با نسخه مرجع، `go test -json` با `runGo` (همان محیط بسته، مهلت، کشتن درخت پردازه)، شمارش pass/total، سپس معیارهای AI و `ProjectScore`.
