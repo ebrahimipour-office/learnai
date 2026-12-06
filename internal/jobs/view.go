@@ -22,6 +22,7 @@ type Info struct {
 	NotBefore                         string // a queued automatic retry waits until then
 	InputTokens, OutputTokens         int64  // T10.19: from jobs.usage; both 0 = the tool reported nothing
 	OverBudget                        bool   // T17.2: queued while today's token budget is spent
+	AttemptItemID                     int64  // T18.4: params.attempt_item_id (a question about that report); 0 = none
 }
 
 // Waiting is how long a queued automatic retry still waits, rounded to seconds; 0 if it may run now.
@@ -67,7 +68,8 @@ func (i *Info) Duration() time.Duration {
 const infoCols = `SELECT id, COALESCE(topic_id, 0), kind, status, COALESCE(phase, ''), progress_done, progress_total,
 	COALESCE(error_code, ''), COALESCE(error_message, ''), cancel_requested, enqueued_at,
 	COALESCE(started_at, ''), COALESCE(finished_at, ''), auto_attempt, COALESCE(not_before, ''),
-	` + tokensIn + `, ` + tokensOut + ` FROM jobs `
+	` + tokensIn + `, ` + tokensOut + `,
+	CASE WHEN json_valid(params) THEN COALESCE(json_extract(params, '$.attempt_item_id'), 0) ELSE 0 END FROM jobs `
 
 // tokensIn/tokensOut read tokens from jobs.usage (ai.Usage JSON); NULL or malformed ⇒ 0.
 const (
@@ -80,7 +82,7 @@ func (r *Runner) scanInfo(ctx context.Context, where string, args ...any) (*Info
 	// T13.10: the read pool, so job card polls never queue behind the writer.
 	err := r.db.Reader().QueryRowContext(ctx, infoCols+where, args...).Scan(&i.ID, &i.TopicID, &i.Kind, &i.Status,
 		&i.Phase, &i.Done, &i.Total, &i.ErrorCode, &i.ErrorMessage, &i.CancelRequested, &i.EnqueuedAt, &i.StartedAt, &i.FinishedAt,
-		&i.AutoAttempt, &i.NotBefore, &i.InputTokens, &i.OutputTokens)
+		&i.AutoAttempt, &i.NotBefore, &i.InputTokens, &i.OutputTokens, &i.AttemptItemID)
 	i.AutoMax = r.AutoRetry
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, domain.ErrNotFound

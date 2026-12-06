@@ -44,7 +44,7 @@ var tabTitles = map[string]string{
 	"": "درس", "source": "متن فصل", "exercises": "تمرین‌ها", "answers": "فایل‌های پاسخ", "reports": "گزارش‌ها", "suggestions": "پیشنهادها",
 }
 
-var lessonTabKinds = map[string][]domain.JobKind{"": {domain.JobKindQA, domain.JobKindFlashcards, domain.JobKindDrills}}
+var lessonTabKinds = map[string][]domain.JobKind{"": {domain.JobKindQA, domain.JobKindFlashcards, domain.JobKindDrills}, "reports": {domain.JobKindQA}}
 
 // panelData loads the topic and its tab's latest job; job overrides the latest one when non-nil.
 func (a *app) panelData(r *http.Request, id int64, tab string, job *jobs.Info) (*pageData, error) {
@@ -155,7 +155,7 @@ func (a *app) fillLesson(r *http.Request, d *pageData) {
 	if r.URL.Query().Get("qa") == "all" {
 		limit = -1
 	}
-	qs, err := a.topics.Questions(r.Context(), d.Panel.ID, limit)
+	qs, err := a.topics.Questions(r.Context(), d.Panel.ID, 0, limit)
 	if err != nil {
 		slog.Error("loading lesson questions", "topic", d.Panel.ID, "error", err) // the lesson still shows
 	}
@@ -249,7 +249,7 @@ type qaRow struct {
 	Answer              template.HTML
 }
 
-// askQuestion queues a qa job about the current lesson (T10.21).
+// askQuestion queues a qa job about the current lesson (T10.21) or, with attempt_item_id, about that item's report (T18.4).
 func (a *app) askQuestion(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
@@ -266,6 +266,18 @@ func (a *app) askQuestion(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
 		return
 	}
+	var item int64
+	if v := r.FormValue("attempt_item_id"); v != "" {
+		item, _ = strconv.ParseInt(v, 10, 64)
+		if _, err := a.topics.ReportItemOf(r.Context(), id, item); errors.Is(err, domain.ErrNotFound) {
+			http.NotFound(w, r)
+			return
+		} else if err != nil {
+			slog.Error("loading report item", "topic", id, "item", item, "error", err)
+			http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+			return
+		}
+	}
 	q, err := qa.CheckQuestion(r.FormValue("question"))
 	if err != nil {
 		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, "پرسش باید بین ۱ تا "+faDigits.Replace(fmt.Sprint(qa.MaxQuestion))+" نویسه باشد.")
@@ -275,7 +287,7 @@ func (a *app) askQuestion(w http.ResponseWriter, r *http.Request) {
 		a.respond(w, r, http.StatusConflict, id, nil, "برای پرسیدن ابتدا درس این موضوع را تولید کنید.")
 		return
 	}
-	params, _ := json.Marshal(qa.Params{Question: q})
+	params, _ := json.Marshal(qa.Params{Question: q, AttemptItemID: item})
 	_, err = a.runner.Enqueue(r.Context(), jobs.Job{Kind: domain.JobKindQA, Scope: topics.Scope(id), TopicID: id, Params: params})
 	a.afterEnqueue(w, r, id, err)
 }

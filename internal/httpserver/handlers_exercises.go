@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
 	"log/slog"
 	"mime"
@@ -68,7 +69,24 @@ func (a *app) showAnswers(w http.ResponseWriter, r *http.Request) {
 	a.showSetTab(w, r, "answers")
 }
 
+// showReports with ?item=<attempt item> (the link of a finished report question, T18.4) redirects to that item's report.
 func (a *app) showReports(w http.ResponseWriter, r *http.Request) {
+	if v := r.URL.Query().Get("item"); v != "" {
+		id, ok := pathID(r)
+		item, _ := strconv.ParseInt(v, 10, 64)
+		x, err := a.topics.ReportItemOf(r.Context(), id, item)
+		if !ok || errors.Is(err, domain.ErrNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			slog.Error("loading report item", "topic", id, "item", item, "error", err)
+			http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+			return
+		}
+		http.Redirect(w, r, fmt.Sprintf("/topics/%d/reports?v=%d&attempt=%d&ex=%s#report-qa", id, x.SetVersion, x.AttemptNo, url.QueryEscape(x.ExID)), http.StatusSeeOther)
+		return
+	}
 	a.showSetTab(w, r, "reports")
 }
 
@@ -241,6 +259,13 @@ func (a *app) fillReports(r *http.Request, d *pageData) error {
 				return nil
 			}
 			d.ReportMD = m.HTML
+			qs, err := a.topics.Questions(r.Context(), d.Panel.ID, x.ID, -1)
+			if err != nil {
+				slog.Error("loading report questions", "topic", d.Panel.ID, "item", x.ID, "error", err) // the report still shows
+			}
+			for _, q := range qs {
+				d.Questions = append(d.Questions, qaRow{q.Question, q.CreatedAt, q.Version, render.Markdown([]byte(q.AnswerMD))})
+			}
 		}
 	}
 	return nil

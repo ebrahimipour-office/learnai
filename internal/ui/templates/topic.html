@@ -65,10 +65,7 @@
       <button type="submit"{{if .Panel.Busy}} disabled{{end}}>بپرس</button>
       <span class="hint">پاسخ پس از پایان کار، همین‌جا نمایش داده می‌شود.</span>
     </form>
-    {{range $i, $q := .Questions}}<details class="qa-item"{{if eq $i 0}} open{{end}}>
-      <summary><bdi>{{.Question}}</bdi> <span class="note">· نسخه {{fa .Version}} · <bdi>{{localTime .CreatedAt}}</bdi></span></summary>
-      <div class="md" dir="auto">{{.Answer}}</div>
-    </details>{{end}}
+    {{template "qa-items" .Questions}}
     {{if .QAMore}}<p><a href="/topics/{{.Panel.ID}}/lesson?v={{.Viewing.Version}}&amp;qa=all#qa">نمایش همه پرسش‌ها</a></p>{{end}}
   </section>
   {{with .Deck}}<section id="cards" class="qa" aria-labelledby="cards-title">
@@ -240,11 +237,28 @@
   <h2 id="report">گزارش <code>{{.ExID}}</code> — تلاش {{fa $.Attempt.No}}</h2>
   <p class="note"><a href="/files/{{.ReportFileID}}">{{base .ReportRel}}</a></p>
   <article class="md" dir="auto">{{$.ReportMD}}</article>
+  <section id="report-qa" class="qa" aria-labelledby="report-qa-title">
+    <h2 id="report-qa-title">پرسش درباره این بازخورد</h2>
+    <form method="post" action="/topics/{{$.Panel.ID}}/jobs/qa" hx-post="/topics/{{$.Panel.ID}}/jobs/qa" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="tab" value="reports">
+      <input type="hidden" name="attempt_item_id" value="{{.ID}}">
+      <label for="report-question">پرسش شما (پاسخ بر پایه همین گزارش و درس؛ نمره تغییر نمی‌کند)</label>
+      <textarea id="report-question" name="question" rows="3" maxlength="{{$.MaxQuestion}}" required dir="auto"{{if $.Panel.Busy}} disabled{{end}}></textarea>
+      <button type="submit"{{if $.Panel.Busy}} disabled{{end}}>بپرس</button>
+      <span class="hint">پاسخ پس از پایان کار، همین‌جا نمایش داده می‌شود.</span>
+    </form>
+    {{template "qa-items" $.Questions}}
+  </section>
   {{end}}
 {{else}}
   <p class="note empty">هنوز ارزیابی‌ای برای این مجموعه ثبت نشده است.</p>
 {{end}}
 {{end}}
+
+{{define "qa-items"}}{{range $i, $q := .}}<details class="qa-item"{{if eq $i 0}} open{{end}}>
+  <summary><bdi>{{.Question}}</bdi> <span class="note">· نسخه {{fa .Version}} · <bdi>{{localTime .CreatedAt}}</bdi></span></summary>
+  <div class="md" dir="auto">{{.Answer}}</div>
+</details>{{end}}{{end}}
 
 {{/* T10.13: htmx takes a top-level <title> from a fragment, so the ⏳ prefix follows the job */}}
 {{define "job-response"}}<title>{{.Title}} · Learning Hub</title>{{template "job-area" .}}{{end}}
@@ -305,7 +319,7 @@
   {{with .Job}}{{if .ShowCard}}
   <div class="job-card job-{{.Status}}"{{if .Active}} aria-busy="true"{{end}}>
     <strong>{{jobKind .Kind}}</strong> <span class="badge">{{jobStatus .Status}}</span>
-    {{if eq .Status "succeeded"}}<a href="/topics/{{.TopicID}}{{if eq .Kind "exercises"}}/exercises{{else if eq .Kind "evaluate"}}/reports{{else if eq .Kind "qa"}}#qa{{else if eq .Kind "flashcards"}}#cards{{else if eq .Kind "drills"}}#drills{{end}}">✓ انجام شد — مشاهده {{if eq .Kind "exercises"}}تمرین‌ها{{else if eq .Kind "evaluate"}}گزارش{{else if eq .Kind "qa"}}پاسخ{{else if eq .Kind "flashcards"}}کارت‌ها{{else if eq .Kind "drills"}}تمرین‌های پیش‌بینی{{else}}درس{{end}}</a>{{end}}
+    {{if eq .Status "succeeded"}}<a href="/topics/{{.TopicID}}{{if eq .Kind "exercises"}}/exercises{{else if eq .Kind "evaluate"}}/reports{{else if eq .Kind "qa"}}{{if .AttemptItemID}}/reports?item={{.AttemptItemID}}{{else}}#qa{{end}}{{else if eq .Kind "flashcards"}}#cards{{else if eq .Kind "drills"}}#drills{{end}}">✓ انجام شد — مشاهده {{if eq .Kind "exercises"}}تمرین‌ها{{else if eq .Kind "evaluate"}}گزارش{{else if eq .Kind "qa"}}پاسخ{{else if eq .Kind "flashcards"}}کارت‌ها{{else if eq .Kind "drills"}}تمرین‌های پیش‌بینی{{else}}درس{{end}}</a>{{end}}
     {{if .Active}}{{with .Phase}}<span>مرحله: {{jobPhase .}}</span>{{end}}{{end}}
     {{if .Total}}<progress aria-label="پیشرفت" value="{{.Done}}" max="{{.Total}}">{{fa .Done}}/{{fa .Total}}</progress>{{end}}
     {{if .Duration}}<span class="note">{{if .Active}}زمان سپری‌شده{{else}}مدت{{end}}: {{faDuration .Duration}}</span>{{end}}

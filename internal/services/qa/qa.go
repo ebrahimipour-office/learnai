@@ -1,5 +1,6 @@
 // Package qa is the lesson question job handler (T10.21): the learner asks about the current lesson,
-// the AI returns {answer_markdown} and this package stores it in lesson_qa. No file is written.
+// or about one exercise report (T18.4), the AI returns {answer_markdown} and this package stores it
+// in lesson_qa. No file is written.
 package qa
 
 import (
@@ -29,7 +30,8 @@ const MaxQuestion = 2000
 
 // Params is jobs.params for a qa job.
 type Params struct {
-	Question string `json:"question"`
+	Question      string `json:"question"`
+	AttemptItemID int64  `json:"attempt_item_id,omitempty"` // T18.4: a question about this item's report
 }
 
 // CheckQuestion trims q and rejects an empty or over-long question.
@@ -76,6 +78,20 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 		return err
 	}
 
+	var item sql.NullInt64
+	var exTitle, reportRel string
+	if p.AttemptItemID != 0 {
+		err = db.QueryRowContext(ctx, `SELECT i.id, e.title, f.rel_path FROM attempt_items i JOIN exercises e ON e.id = i.exercise_id
+			JOIN exercise_sets es ON es.id = e.set_id JOIN files f ON f.id = i.report_file WHERE i.id = ? AND es.topic_id = ?`,
+			p.AttemptItemID, j.TopicID).Scan(&item, &exTitle, &reportRel)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: attempt item %d has no report in topic %d", domain.ErrInvalidState, p.AttemptItemID, j.TopicID)
+		}
+		if err != nil {
+			return err
+		}
+	}
+
 	in := prompt.Input{JobID: j.ID, Task: ai.TaskQA, Files: map[string][]byte{"question.md": []byte(q)}}
 	for _, f := range []struct {
 		dst *[]byte
@@ -97,7 +113,15 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 			return err
 		}
 	}
-	if in.Files["task.json"], err = json.MarshalIndent(map[string]string{"topic": title, "language": s.Language}, "", "  "); err != nil {
+	task := map[string]string{"topic": title, "language": s.Language}
+	if item.Valid {
+		// The report already holds the raw answer, criteria, errors and corrected answer; the rubric stays out.
+		if in.Files["report.md"], err = prompt.ReadSource(s.Root, reportRel, s.MaxSource); err != nil {
+			return err
+		}
+		task["about"], task["exercise"] = "report", exTitle
+	}
+	if in.Files["task.json"], err = json.MarshalIndent(task, "", "  "); err != nil {
 		return err
 	}
 	req, err := (&prompt.Composer{Root: s.Root}).Compose(in)
@@ -130,8 +154,8 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 
 	return j.Commit(ctx, func(ctx context.Context) error {
 		return s.DB.WithTx(ctx, func(tx *sql.Tx) error {
-			res, err := tx.ExecContext(ctx, `INSERT INTO lesson_qa (topic_id, lesson_version_id, question, answer_md, job_id) VALUES (?, ?, ?, ?, ?)`,
-				j.TopicID, versionID, q, answer, j.ID)
+			res, err := tx.ExecContext(ctx, `INSERT INTO lesson_qa (topic_id, lesson_version_id, question, answer_md, job_id, attempt_item_id) VALUES (?, ?, ?, ?, ?, ?)`,
+				j.TopicID, versionID, q, answer, j.ID, item)
 			if err != nil {
 				return err
 			}

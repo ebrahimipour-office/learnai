@@ -373,3 +373,42 @@ func TestMigrate0017HintReveals(t *testing.T) {
 		}
 	}
 }
+
+// T18.4: lesson_qa.attempt_item_id ties a question to one exercise report; old questions stay lesson questions (NULL).
+func TestMigrate0018QAReportItem(t *testing.T) {
+	d := openAt(t, 17)
+	w := d.writer
+	mustExec(t, w, `INSERT INTO roadmaps (id, slug, title, select_rule) VALUES (1, 'r', 'R', '{}')`)
+	mustExec(t, w, `INSERT INTO topics (id, roadmap_id, stable_key, title, title_norm, ord, slug, dir_name) VALUES (7, 1, 'k', 'T', 't', 1, 't', '01-t')`)
+	for i, k := range []string{"lesson", "exercises_md", "manifest", "rubric", "answer", "result", "summary", "report"} {
+		mustExec(t, w, fmt.Sprintf(`INSERT INTO files (id, topic_id, kind, rel_path, sha256, size_bytes) VALUES (%d, 7, '%s', 'f%d', 'h', 1)`, 40+i, k, i))
+	}
+	mustExec(t, w, `INSERT INTO lesson_versions (id, topic_id, version, file_id, keywords, is_current) VALUES (5, 7, 1, 40, '[]', 1)`)
+	mustExec(t, w, `INSERT INTO jobs (id, kind, scope_key, topic_id, status) VALUES (1, 'qa', 'topic:7', 7, 'succeeded'), (2, 'qa', 'topic:7', 7, 'succeeded')`)
+	mustExec(t, w, `INSERT INTO lesson_qa (id, topic_id, lesson_version_id, question, answer_md, job_id) VALUES (1, 7, 5, 'q', 'a', 1)`)
+	mustExec(t, w, `INSERT INTO exercise_sets (id, topic_id, version, exercises_file, manifest_file, rubric_file, is_current) VALUES (3, 7, 1, 41, 42, 43, 1)`)
+	mustExec(t, w, `INSERT INTO exercises (id, set_id, ex_id, ord, title, type, difficulty, weight, answer_file_id, template_sha256) VALUES (9, 3, 'q01', 1, 'E', 'coding', 'easy', 1, 44, 't')`)
+	mustExec(t, w, `INSERT INTO attempts (id, set_id, attempt_no, mode, rubric_version, topic_score, answered_count, total_count, is_partial, result_file, summary_file, started_at, finished_at)
+		VALUES (2, 3, 1, 'full', 1, 50, 1, 1, 0, 45, 46, 'x', 'x')`)
+	mustExec(t, w, `INSERT INTO attempt_items (id, attempt_id, exercise_id, status, score, report_file) VALUES (8, 2, 9, 'evaluated', 50, 47)`)
+	if err := d.migrateTo(18); err != nil {
+		t.Fatalf("migrate to 18: %v", err)
+	}
+	var n int
+	if err := w.QueryRow(`SELECT COUNT(*) FROM lesson_qa WHERE id = 1 AND attempt_item_id IS NULL`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("old question = %d (%v), want a lesson question", n, err)
+	}
+	mustExec(t, w, `INSERT INTO lesson_qa (topic_id, lesson_version_id, question, answer_md, job_id, attempt_item_id) VALUES (7, 5, 'q', 'a', 2, 8)`)
+	rows, err := w.Query(`PRAGMA foreign_key_check`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows.Next() {
+		t.Error("foreign_key_check is not clean after 0018")
+	}
+	rows.Close()
+	mustExec(t, w, `INSERT INTO jobs (id, kind, scope_key, topic_id, status) VALUES (3, 'qa', 'topic:7', 7, 'succeeded')`)
+	if _, err := w.Exec(`INSERT INTO lesson_qa (topic_id, lesson_version_id, question, answer_md, job_id, attempt_item_id) VALUES (7, 5, 'q', 'a', 3, 99)`); err == nil {
+		t.Error("a missing attempt item must be rejected")
+	}
+}
