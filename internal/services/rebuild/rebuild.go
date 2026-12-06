@@ -4,7 +4,8 @@
 // with the choice in rev-NNN.choice.json (CR-19; deepest when missing). It only reads files and writes into
 // an empty database in one transaction. What exists only in the database is not recoverable and
 // gets a default: lesson keywords, suggestions, lesson questions (lesson_qa), review cards (flashcards),
-// output-prediction drills (drills, drill_answers), jobs and the audit log.
+// output-prediction drills (drills, drill_answers), revealed exercise hints (hint_reveals; the hint text stays
+// in the rubric), jobs and the audit log.
 package rebuild
 
 import (

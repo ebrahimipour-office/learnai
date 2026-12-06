@@ -305,7 +305,7 @@ func runRebuild(args []string) {
 	}
 	fmt.Printf("Rebuilt %s: %d roadmaps, %d topics, %d lessons, %d exercise sets, %d attempts, %d files.\n",
 		*dbPath, rep.Roadmaps, rep.Topics, rep.Lessons, rep.Sets, rep.Attempts, rep.Files)
-	fmt.Println("Not recoverable from files: roadmap selection rules (set to default), lesson keywords, suggestions, lesson questions, review cards, output-prediction drills, jobs, audit log.")
+	fmt.Println("Not recoverable from files: roadmap selection rules (set to default), lesson keywords, suggestions, lesson questions, review cards, output-prediction drills, revealed exercise hints, jobs, audit log.")
 	for _, w := range rep.Warnings {
 		fmt.Println("  [WARN] " + w)
 	}

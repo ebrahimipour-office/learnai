@@ -146,6 +146,9 @@ button.small { padding: .1rem .6rem; font-size: .85em; font-weight: 600; margin:
 .ex-list > li { padding: .35rem 0; border-bottom: 1px solid var(--line); }
 .ex-list > li > a { margin-inline-end: .5rem; }
 .ex-list .badge { margin-inline-end: .5rem; }
+.hints { margin-top: .4rem; }
+.hints ol { margin: .25rem 0; padding-inline-start: 1.5rem; }
+.hints li { padding: .3rem .5rem; margin-bottom: .25rem; background: var(--surface-2); border-radius: 4px; }
 
 /* topic tree = the book's table of contents: title, dotted leader, status and mark */
 .tree, .tree ul { list-style: none; margin: 0; padding-inline-start: 1.5rem; }

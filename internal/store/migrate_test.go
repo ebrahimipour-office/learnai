@@ -337,3 +337,39 @@ func TestMigrate0016Drills(t *testing.T) {
 		}
 	}
 }
+
+// T17.5: hint_reveals keeps one row per (exercise, level), level 1..3, and references a real exercise.
+func TestMigrate0017HintReveals(t *testing.T) {
+	d := openAt(t, 16)
+	w := d.writer
+	mustExec(t, w, `INSERT INTO roadmaps (id, slug, title, select_rule) VALUES (1, 'r', 'R', '{}')`)
+	mustExec(t, w, `INSERT INTO topics (id, roadmap_id, stable_key, title, title_norm, ord, slug, dir_name) VALUES (7, 1, 'k', 'T', 't', 1, 't', '01-t')`)
+	for i, k := range []string{"exercises_md", "manifest", "rubric", "answer"} {
+		mustExec(t, w, fmt.Sprintf(`INSERT INTO files (id, topic_id, kind, rel_path, sha256, size_bytes) VALUES (%d, 7, '%s', 'f%d', 'h', 1)`, 40+i, k, i))
+	}
+	mustExec(t, w, `INSERT INTO exercise_sets (id, topic_id, version, exercises_file, manifest_file, rubric_file, is_current) VALUES (3, 7, 1, 40, 41, 42, 1)`)
+	mustExec(t, w, `INSERT INTO exercises (id, set_id, ex_id, ord, title, type, difficulty, weight, answer_file_id, template_sha256) VALUES (9, 3, 'q01', 1, 'E', 'coding', 'easy', 1, 43, 't')`)
+	if err := d.migrateTo(17); err != nil {
+		t.Fatalf("migrate to 17: %v", err)
+	}
+	mustExec(t, w, `INSERT INTO hint_reveals (exercise_id, level) VALUES (9, 1)`)
+	mustExec(t, w, `INSERT INTO hint_reveals (exercise_id, level) VALUES (9, 3)`)
+	rows, err := w.Query(`PRAGMA foreign_key_check`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows.Next() {
+		t.Error("foreign_key_check is not clean after 0017")
+	}
+	rows.Close()
+	for _, bad := range []string{
+		`INSERT INTO hint_reveals (exercise_id, level) VALUES (9, 0)`,
+		`INSERT INTO hint_reveals (exercise_id, level) VALUES (9, 4)`,
+		`INSERT INTO hint_reveals (exercise_id, level) VALUES (9, 1)`,
+		`INSERT INTO hint_reveals (exercise_id, level) VALUES (99, 2)`,
+	} {
+		if _, err := w.Exec(bad); err == nil {
+			t.Errorf("must be rejected: %s", bad)
+		}
+	}
+}

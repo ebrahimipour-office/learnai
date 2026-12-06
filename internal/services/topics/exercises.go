@@ -17,10 +17,13 @@ type SetVersion struct {
 	Model        string
 	CreatedAt    string
 	ExercisesRel string // exercises.md
+	RubricRel    string // rubric-vN.json; read only by the server (hints, T17.5)
 }
 
 // Exercise is one exercise of a set with its answer file. The rubric is never part of it (.internal stays hidden).
 type Exercise struct {
+	ID                            int64
+	Revealed                      int // hints revealed so far (T17.5)
 	ExID, Title, Type, Difficulty string
 	Weight                        float64
 	AnswerFileID                  int64
@@ -57,8 +60,8 @@ func (x *Exercise) AnswerStatus(diskSHA string) string {
 // Sets returns the exercise sets of a topic, newest first.
 func (s *Service) Sets(ctx context.Context, topicID int64) ([]SetVersion, error) {
 	rows, err := s.db.Reader().QueryContext(ctx, `
-		SELECT x.id, x.version, x.is_current, COALESCE(x.model, ''), x.created_at, f.rel_path
-		FROM exercise_sets x JOIN files f ON f.id = x.exercises_file
+		SELECT x.id, x.version, x.is_current, COALESCE(x.model, ''), x.created_at, f.rel_path, r.rel_path
+		FROM exercise_sets x JOIN files f ON f.id = x.exercises_file JOIN files r ON r.id = x.rubric_file
 		WHERE x.topic_id = ? ORDER BY x.version DESC`, topicID)
 	if err != nil {
 		return nil, err
@@ -67,7 +70,7 @@ func (s *Service) Sets(ctx context.Context, topicID int64) ([]SetVersion, error)
 	var out []SetVersion
 	for rows.Next() {
 		var v SetVersion
-		if err := rows.Scan(&v.ID, &v.Version, &v.Current, &v.Model, &v.CreatedAt, &v.ExercisesRel); err != nil {
+		if err := rows.Scan(&v.ID, &v.Version, &v.Current, &v.Model, &v.CreatedAt, &v.ExercisesRel, &v.RubricRel); err != nil {
 			return nil, err
 		}
 		out = append(out, v)
@@ -78,7 +81,7 @@ func (s *Service) Sets(ctx context.Context, topicID int64) ([]SetVersion, error)
 // Exercises returns the exercises of a set in order.
 func (s *Service) Exercises(ctx context.Context, setID int64) ([]Exercise, error) {
 	rows, err := s.db.Reader().QueryContext(ctx, `
-		SELECT e.ex_id, e.title, e.type, e.difficulty, e.weight, f.id, f.rel_path, f.presence, e.template_sha256, COALESCE(e.template_norm_sha256, ''), e.external_deps,
+		SELECT e.id, (SELECT COUNT(*) FROM hint_reveals h WHERE h.exercise_id = e.id), e.ex_id, e.title, e.type, e.difficulty, e.weight, f.id, f.rel_path, f.presence, e.template_sha256, COALESCE(e.template_norm_sha256, ''), e.external_deps,
 			COALESCE((SELECT i.answer_sha256 FROM attempt_items i JOIN attempts a ON a.id = i.attempt_id
 				WHERE i.exercise_id = e.id AND i.status = 'evaluated' AND i.answer_sha256 IS NOT NULL
 				ORDER BY a.attempt_no DESC LIMIT 1), '')
@@ -92,7 +95,7 @@ func (s *Service) Exercises(ctx context.Context, setID int64) ([]Exercise, error
 	for rows.Next() {
 		var x Exercise
 		var deps string
-		if err := rows.Scan(&x.ExID, &x.Title, &x.Type, &x.Difficulty, &x.Weight, &x.AnswerFileID, &x.AnswerRel, &x.Presence,
+		if err := rows.Scan(&x.ID, &x.Revealed, &x.ExID, &x.Title, &x.Type, &x.Difficulty, &x.Weight, &x.AnswerFileID, &x.AnswerRel, &x.Presence,
 			&x.TemplateSHA, &x.TemplateNormSHA, &deps, &x.EvaluatedSHA); err != nil {
 			return nil, err
 		}

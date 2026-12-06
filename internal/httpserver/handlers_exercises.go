@@ -4,9 +4,11 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"html/template"
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path"
@@ -18,6 +20,8 @@ import (
 	"learninghub/internal/domain"
 	"learninghub/internal/fsx"
 	"learninghub/internal/jobs"
+	"learninghub/internal/render"
+	"learninghub/internal/schema"
 	"learninghub/internal/services/evaluation"
 	"learninghub/internal/services/topics"
 )
@@ -41,8 +45,11 @@ var difficultyLabels = map[string]string{"easy": "آسان", "medium": "متوس
 // exerciseRow is one exercise with the state of its answer file on disk.
 type exerciseRow struct {
 	topics.Exercise
-	Status   string
-	FullPath string // absolute path for the copy button
+	Status    string
+	FullPath  string          // absolute path for the copy button
+	Hints     []template.HTML // revealed hints, sanitized by render.Markdown (T17.5)
+	HintTotal int             // hints in the rubric; 0 = no button
+	NextHint  int             // level the button reveals; > HintTotal = all shown
 }
 
 // tabOf keeps the job area on the tab it was rendered for (forms and polls carry ?tab=).
@@ -112,8 +119,18 @@ func (a *app) fillSet(r *http.Request, d *pageData) error {
 		return err
 	}
 	d.CanOpen = a.settings.Editor != ""
+	var hints map[string][]string
+	if d.Tab == "exercises" && d.Set.Current {
+		hints = a.rubricHints(d.Set.RubricRel)
+	}
 	for _, x := range list {
 		row := exerciseRow{Exercise: x, FullPath: filepath.Join(a.root.BaseDir(), filepath.FromSlash(x.AnswerRel))}
+		h := hints[x.ExID]
+		row.HintTotal = len(h)
+		for _, t := range h[:min(x.Revealed, len(h))] {
+			row.Hints = append(row.Hints, render.Markdown([]byte(t)))
+		}
+		row.NextHint = len(row.Hints) + 1
 		if d.Tab == "answers" {
 			row.Status = a.answerStatus(&x)
 			if row.Status == topics.AnswerDone || row.Status == topics.AnswerChanged {
@@ -132,6 +149,54 @@ func (a *app) fillSet(r *http.Request, d *pageData) error {
 		d.ExercisesMD = m.HTML
 	}
 	return nil
+}
+
+// rubricHints reads the step hints per exercise id from a rubric (T17.5); a missing or broken rubric means no hints.
+func (a *app) rubricHints(rel string) map[string][]string {
+	b, err := a.root.ReadFile(rel)
+	var rb schema.Rubric
+	if err == nil {
+		err = json.Unmarshal(b, &rb)
+	}
+	if err != nil {
+		slog.Warn("reading rubric hints", "path", rel, "error", err)
+		return nil
+	}
+	out := make(map[string][]string, len(rb.Exercises))
+	for _, x := range rb.Exercises {
+		out[x.ID] = x.Hints
+	}
+	return out
+}
+
+// revealHint records the next hint of an exercise in the current set; level is the one the button showed,
+// so a repeated click adds nothing. No score penalty (TDD §15.4).
+func (a *app) revealHint(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	q := r.PathValue("q")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	level, err := strconv.Atoi(r.FormValue("level"))
+	if err != nil || level < 1 {
+		http.Error(w, "سطح راهنما نامعتبر است", http.StatusBadRequest)
+		return
+	}
+	ex, rubric, err := a.topics.CurrentExercise(r.Context(), id, q)
+	if errors.Is(err, domain.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err == nil {
+		err = a.topics.RevealHint(r.Context(), ex, level, len(a.rubricHints(rubric)[q]))
+	}
+	if err != nil {
+		slog.Error("revealing hint", "topic", id, "exercise", q, "error", err)
+		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/topics/"+strconv.FormatInt(id, 10)+"/exercises#hint-"+url.PathEscape(q), http.StatusSeeOther)
 }
 
 // answerStatus hashes the answer file only when it is within the evaluation size cap,

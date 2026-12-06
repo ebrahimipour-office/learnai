@@ -191,7 +191,13 @@
     <li><a href="#h-{{.ExID}}"><code>{{.ExID}}</code> <bdi>{{.Title}}</bdi></a>
       <span class="badge">{{exType .Type}}</span> <span class="badge">{{difficulty .Difficulty}}</span> <span class="note">وزن {{.Weight}}</span>
       {{if .External}}<span class="badge warn">دانش خارج از درس</span>
-      <ul class="note">{{range .External}}<li><bdi>{{.Topic}}</bdi> — <bdi>{{.Note}}</bdi></li>{{end}}</ul>{{end}}</li>{{end}}
+      <ul class="note">{{range .External}}<li><bdi>{{.Topic}}</bdi> — <bdi>{{.Note}}</bdi></li>{{end}}</ul>{{end}}
+      {{if .HintTotal}}<div class="hints" id="hint-{{.ExID}}">
+        {{with .Hints}}<ol>{{range .}}<li class="md" dir="auto">{{.}}</li>{{end}}</ol>{{end}}
+        {{if le .NextHint .HintTotal}}<form method="post" action="/topics/{{$.Panel.ID}}/exercises/{{.ExID}}/hints" class="inline">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="level" value="{{.NextHint}}">
+          <button type="submit" class="small">راهنمای بعدی ({{fa .NextHint}} از {{fa .HintTotal}})</button></form>{{end}}
+      </div>{{end}}</li>{{end}}
   </ol>
   <article class="md" dir="auto">{{.ExercisesMD}}</article>
   {{else}}
@@ -263,7 +269,7 @@
     <tbody>{{range .AttemptItems}}<tr>
       <td data-label="شناسه"><code>{{.ExID}}</code></td><td data-label="عنوان"><bdi>{{.Title}}</bdi>{{if .Flags}} <span class="badge warn">⚠ نیازمند بازبینی</span>{{end}}{{range .Flags}}{{if eq . "compile_failed"}} <span class="badge warn">کامپایل نشد</span>{{else if eq . "tests_failed"}} <span class="badge warn">آزمون‌ها رد شد</span>{{end}}{{end}}</td>
       <td data-label="وضعیت">{{if and .Flags (eq .Status "unanswered")}}نیازمند بازبینی دستی (ارسال نشد){{else}}{{itemStatus .Status}}{{end}}{{if .CarriedFrom}} (از تلاش {{.CarriedFrom}}){{end}}</td>
-      <td data-label="نمره" class="score" data-ex="{{.ExID}}">{{fa .Score}}</td>
+      <td data-label="نمره" class="score" data-ex="{{.ExID}}">{{fa .Score}}{{if .Hints}} <span class="note">با {{fa .Hints}} راهنما</span>{{end}}</td>
       <td data-label="گزارش">{{if .ReportRel}}<a href="/topics/{{$.Panel.ID}}/reports?v={{$.Set.Version}}&amp;attempt={{$.Attempt.No}}&amp;ex={{.ExID}}">گزارش</a>
         {{else if .CarriedFrom}}<a href="/topics/{{$.Panel.ID}}/reports?v={{$.Set.Version}}&amp;attempt={{.CarriedFrom}}&amp;ex={{.ExID}}">گزارش تلاش {{fa .CarriedFrom}}</a>{{end}}</td>
     </tr>{{end}}</tbody>
