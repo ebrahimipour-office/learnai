@@ -561,3 +561,19 @@ func TestDailyTokenBudget(t *testing.T) {
 		}
 	}
 }
+
+func TestBatchMax(t *testing.T) {
+	if n := config.DefaultConfig(t.TempDir()).Jobs.BatchMax; n != 20 {
+		t.Errorf("default batch_max = %d, want 20", n)
+	}
+	for toml, want := range map[string]int{"5": 5, "0": 20, "-3": 20} {
+		p := filepath.Join(t.TempDir(), "config.toml")
+		if err := os.WriteFile(p, []byte("[jobs]\nbatch_max = "+toml+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := config.Load(p, t.TempDir())
+		if err != nil || cfg.Jobs.BatchMax != want {
+			t.Errorf("batch_max = %s: got %v, %v; want %d", toml, cfg.Jobs.BatchMax, err, want)
+		}
+	}
+}

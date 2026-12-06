@@ -130,6 +130,7 @@ type pageData struct {
 	Backups             []maintenance.Backup // settings: newest first (T10.20)
 	BackupsOn           bool                 // settings: the backups section is shown
 	BackupNote          string               // settings: result of «پشتیبان‌گیری الان»
+	Batch               *batchView           // batch page (T17.3)
 }
 
 type ruleOption struct {
@@ -183,7 +184,7 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 		"scoreTrend":  scoreTrend,
 		"errorType":   func(s string) string { return cmp.Or(errorTypeLabels[s], s) },
 	}
-	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync"} {
+	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync", "batch"} {
 		a.pages[p] = template.Must(template.New(p).Funcs(funcs).ParseFS(ui.FS, "templates/layout.html", "templates/"+p+".html"))
 	}
 	var cal string

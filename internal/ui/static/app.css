@@ -183,6 +183,9 @@ ol.tree-rows .depth-5 { padding-inline-start: 5rem; }
 /* roadmap progress (T9.8) */
 .roadmap-progress { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin: -.25rem 0 .75rem; }
 .roadmap-progress progress { flex: 0 1 12rem; }
+/* T17.3: batch form on an open roadmap card */
+form.batch { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin: .25rem 0 .75rem; }
+form.batch label { margin: 0; }
 
 /* job card */
 #job-area { margin: 1rem 0; }

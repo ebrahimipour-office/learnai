@@ -102,6 +102,7 @@ type JobsConfig struct {
 	AutoRetry           int           `toml:"auto_retry"`         // T10.8: automatic retries of rate_limited/interrupted jobs; 0 = off
 	RetryDelay          time.Duration `toml:"retry_delay"`        // wait before each automatic retry
 	DailyTokenBudget    int64         `toml:"daily_token_budget"` // T17.2: tokens per local day before queued jobs wait; 0 = off
+	BatchMax            int           `toml:"batch_max"`          // T17.3: most jobs one batch request queues
 }
 
 type ExercisesConfig struct {
@@ -155,6 +156,7 @@ func DefaultConfig(defaultBaseDir string) Config {
 			StallTimeout:        6 * time.Minute, // agy sends nothing while writing a long final answer (B4); keep below lesson/exercises timeouts
 			AutoRetry:           2,
 			RetryDelay:          2 * time.Minute,
+			BatchMax:            20,
 		},
 		Evaluation: EvalConfig{CompileTimeout: 30 * time.Second, TestTimeout: time.Minute},
 		Exercises: ExercisesConfig{
@@ -379,6 +381,9 @@ func (c *Config) Validate() error {
 	}
 	c.Jobs.AutoRetry = max(c.Jobs.AutoRetry, 0)
 	c.Jobs.DailyTokenBudget = max(c.Jobs.DailyTokenBudget, 0)
+	if c.Jobs.BatchMax < 1 {
+		c.Jobs.BatchMax = 20
+	}
 	if c.Jobs.EvaluateParallelism < 1 {
 		c.Jobs.EvaluateParallelism = 1
 	}

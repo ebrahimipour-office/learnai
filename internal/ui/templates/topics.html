@@ -65,6 +65,13 @@
       {{if .NextID}}<a href="/topics/{{.NextID}}">ادامه یادگیری: <bdi>{{.NextTitle}}</bdi></a>{{end}}
     </p>{{end}}
     <details{{if $open}} open{{else}} data-roadmap="{{.ID}}"{{end}}><summary>فهرست موضوعات<span class="sr-only"> <bdi>{{.Title}}</bdi></span></summary>
+      {{/* T17.3: one lesson or exercises job per eligible topic; the button opens a preview, nothing is queued yet */}}
+      <form method="post" action="/roadmaps/{{.ID}}/jobs/batch" class="batch">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <label>تولید دسته‌ای برای <select name="group"><option value="">کل نقشه راه</option>{{range .Items}}{{if eq .Kind "group"}}<option value="{{.ID}}">{{.Title}}</option>{{end}}{{end}}</select></label>
+        <button type="submit" name="kind" value="lesson">درس‌ها</button>
+        <button type="submit" name="kind" value="exercises">تمرین‌ها</button>
+      </form>
       <ul class="tree">{{range .Items}}{{template "tnode" .}}{{end}}</ul>
     </details>
   </section>

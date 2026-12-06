@@ -146,6 +146,15 @@ func TokensSince(ctx context.Context, db *sql.DB, since time.Time) (int64, error
 	return n, err
 }
 
+// AvgTokens is the mean input+output tokens of the last 10 succeeded kind jobs that reported usage;
+// ok is false when none did (T17.3 batch estimate).
+func AvgTokens(ctx context.Context, db *sql.DB, kind domain.JobKind) (avg int64, ok bool, err error) {
+	var a sql.NullFloat64
+	err = db.QueryRowContext(ctx, `SELECT AVG(n) FROM (SELECT `+tokensIn+` + `+tokensOut+` AS n FROM jobs
+		WHERE kind = ? AND status = 'succeeded' AND `+tokensIn+` + `+tokensOut+` > 0 ORDER BY id DESC LIMIT 10)`, string(kind)).Scan(&a)
+	return int64(a.Float64 + 0.5), a.Valid, err
+}
+
 // DayStart is local midnight of t: the daily token budget resets then (T17.2).
 func DayStart(t time.Time) time.Time {
 	y, m, d := t.Date()

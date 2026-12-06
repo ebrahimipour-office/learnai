@@ -1,0 +1,33 @@
+{{define "content"}}
+{{with .Batch}}
+<h1>تولید دسته‌ای</h1>
+{{if .CancelDone}}
+<p class="note" role="status">{{fa .Canceled}} کار در صف لغو شد؛ کارهای در حال اجرا ادامه می‌یابند.</p>
+{{else}}
+<p><bdi>{{.Roadmap}}</bdi>{{with .Group}} — فصل <bdi>{{.}}</bdi>{{end}} · {{jobKind .Kind}}</p>
+{{if .Done}}
+<p class="note" role="status">{{fa .Queued}} کار در صف، {{fa .Skipped}} رد شد.{{if .Left}} {{fa .Left}} موضوع دیگر به سقف این دسته نرسید؛ پس از آن دوباره بزنید.{{end}}</p>
+{{if .BatchID}}<form method="post" action="/roadmaps/{{.RoadmapID}}/jobs/batch/{{.BatchID}}/cancel">
+  <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+  <button type="submit">لغو کارهای در صف این دسته</button>
+</form>{{end}}
+{{else}}
+<ul>
+  <li>موضوعات واجد شرایط: <strong>{{fa (len .IDs)}}</strong>{{if lt .Queue (len .IDs)}} (فقط {{fa .Queue}} تای اول در این دسته){{end}}</li>
+  <li>ردشده (بایگانی یا کار در جریان): <strong>{{fa .Skipped}}</strong></li>
+  <li>تخمین توکن: <strong>{{if .EstimateKnown}}{{fa .Estimate}}{{else}}نامعلوم{{end}}</strong></li>
+  {{if .BudgetOn}}<li>باقی‌مانده بودجه امروز: <strong>{{fa .BudgetLeft}}</strong> توکن</li>{{end}}
+</ul>
+{{if .Queue}}<form method="post" action="/roadmaps/{{.RoadmapID}}/jobs/batch">
+  <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+  <input type="hidden" name="kind" value="{{.Kind}}">
+  {{if .GroupID}}<input type="hidden" name="group" value="{{.GroupID}}">{{end}}
+  <input type="hidden" name="confirm" value="1">
+  <button type="submit" class="primary">{{fa .Queue}} کار در صف بگذار</button>
+</form>
+{{else}}<p class="note empty">موضوعی برای این کار نیست.</p>{{end}}
+{{end}}
+{{end}}
+<p><a href="/topics">بازگشت به موضوعات</a></p>
+{{end}}
+{{end}}
