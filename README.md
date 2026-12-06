@@ -34,6 +34,8 @@
 
 **Learning Hub** is an open-source, local-first platform that turns any programming or engineering syllabus into an end-to-end interactive learning environment. 
 
+> **Language note:** the web UI is **Persian-only** (right-to-left). The `language` setting changes only the language of AI-generated content; UI translation (i18n) is not implemented yet.
+
 Unlike conventional AI tools that unsafely mutate your disk files or execute arbitrary unconfined code, **Learning Hub enforces strict deterministic separation**:
 - **The AI acts exclusively as an inference engine** inside isolated, temporary sandboxes, returning strictly structured JSON schema.
 - **The Go core engine deterministically controls all disk I/O, database persistence, grading calculations, and file protection.**
@@ -412,4 +414,4 @@ Pushes to `main` and pull requests run on **Ubuntu Latest** (`gofmt`, `go vet`, 
 
 ## 📄 License
 
-No license file is included in this repository yet.
+Released under the [MIT License](LICENSE).
