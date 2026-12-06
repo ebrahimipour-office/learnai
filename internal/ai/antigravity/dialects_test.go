@@ -3,6 +3,8 @@ package antigravity
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -148,5 +150,37 @@ func TestDialectArgs(t *testing.T) {
 		if _, err := buildCodexArgs(argSpec{Prompt: "go", Extra: []string{bad}}); !errors.Is(err, ErrForbiddenArg) {
 			t.Errorf("codex accepted %q", bad)
 		}
+	}
+}
+
+// TestRealFixtures replays stdout captured from real `hub doctor --live` runs (TDD §15.5, T17.6),
+// sanitized of ids and paths. A failure here means the tool's output format moved: recapture with
+// `hub doctor --live` and copy events.ndjson from the printed raw log dir.
+func TestRealFixtures(t *testing.T) {
+	for _, c := range []struct {
+		file    string
+		dec     decoder
+		in, out int64
+	}{
+		{"agy-success.ndjson", &agyDecoder{}, 29812, 99},      // agy 1.5.22, gemini-4-hydrogen-low
+		{"claude-success.ndjson", &claudeDecoder{}, 6720, 53}, // claude 2.1.337, claude-haiku-5-5
+		// shortcut: no codex fixture, codex is not installed here; add codex-success.ndjson when it is.
+	} {
+		t.Run(c.file, func(t *testing.T) {
+			b, err := os.ReadFile(filepath.Join("testdata", c.file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, kinds := decode(t, c.dec, strings.Split(strings.TrimSpace(string(b)), "\n")...)
+			if res == nil || res.Status != "SUCCESS" || res.ConversationID == "" || !slices.Contains(kinds, "started") {
+				t.Fatalf("result %+v, events %v", res, kinds)
+			}
+			if s, err := res.structured(); err != nil || string(s) != `{"answer":"pong"}` {
+				t.Fatalf("structured: %s %v", s, err)
+			}
+			if u := res.Usage; u.InputTokens != c.in || u.OutputTokens != c.out || u.TotalTokens != c.in+c.out {
+				t.Fatalf("usage: %+v", u)
+			}
+		})
 	}
 }

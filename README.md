@@ -228,6 +228,7 @@ Commands:
 Flags:
   --config    Path to a custom config.toml (serve, doctor, migrate, rebuild)
   --json      Print doctor diagnostics as JSON (doctor only)
+  --live      Also send one real {"answer":"pong"} request to the selected AI tool; spends tokens (doctor only)
   --db        Database file to create; must be new or empty (rebuild only)
 ```
 

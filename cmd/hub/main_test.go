@@ -30,6 +30,9 @@ func TestMain(m *testing.M) {
 			fmt.Println(`{"loggedIn": true}`)
 			os.Exit(0)
 		}
+		if len(args) > 0 && args[0] == "-p" { // a real AI request: doctor without --live must never send one (T17.6)
+			_ = os.WriteFile(os.Getenv("HUB_MOCK_RUN_MARKER"), nil, 0o600)
+		}
 		os.Exit(0)
 	}
 	os.Exit(m.Run())
@@ -323,10 +326,14 @@ binary = %q
 		"HUB_TEST_DOCTOR_CLAUDE=1",
 		"HUB_MOCK_CLAUDE_PROBE=1",
 		"HUB_TEST_CONFIG="+cfg,
+		"HUB_MOCK_RUN_MARKER="+filepath.Join(dir, "ran"),
 	)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("expected doctor to succeed, got %v\n%s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ran")); err == nil {
+		t.Fatal("doctor without --live sent an AI request")
 	}
 
 	// 1. Verify doctor probed claude (version output contains marker from mock claude)

@@ -123,6 +123,7 @@ func runDoctor(args []string) {
 	fs := flag.NewFlagSet("doctor", flag.ExitOnError)
 	configPath := fs.String("config", "", "Path to config.toml (default: %APPDATA%\\LearningHub\\config.toml or ~/.config/learninghub/config.toml)")
 	asJSON := fs.Bool("json", false, "Print JSON")
+	live := fs.Bool("live", false, "Also send one real {\"answer\":\"pong\"} request to the selected AI tool (spends tokens)")
 	_ = fs.Parse(args)
 
 	cfg, err := loadConfig(*configPath)
@@ -193,6 +194,16 @@ func runDoctor(args []string) {
 			}
 		}
 		fmt.Println(map[bool]string{true: "[OK] ready", false: "[FAIL] not ready"}[ok])
+	}
+	if *live && ok {
+		// Logs under <base_dir>/.app/logs/jobs/0/ so the run can refresh a decoder fixture (TDD §15.5).
+		root, err := fsx.OpenRoot(cfg.BaseDir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "[FAIL] live: %v\n", err)
+			os.Exit(1)
+		}
+		ok = doctorLive(ctx, newAdapter(cfg, root, kind), root, os.Stderr)
+		root.Close()
 	}
 	if !ok {
 		os.Exit(1)
