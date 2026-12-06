@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. All items except CR-65 are completed.
+- **Status legend:** `- [ ]` pending, `- [x]` completed. All items are completed.
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -783,13 +783,14 @@ There are **no P0 tasks**.
 
 ---
 
-### - [ ] CR-65 — A racy drill can be keyed as a fixed output (found in the T16.7 browser check)
+### - [x] CR-65 — A racy drill can be keyed as a fixed output (found in the T16.7 browser check)
 - **Problem:** `RunProgram` calls a program `nondeterministic` only when its 5 runs differ. A real race that rarely shows up in 5 runs gets `kind = output`. Seen on «گوروتین‌ها»: `for … { go sendWelcomeEmail(u) }; fmt.Println("signup handler returned")` printed only the last line 5 times, so it was keyed `output`. The AI's own explanation says the goroutines may or may not print, so a learner who answers «خروجی ثابت نیست» is marked wrong, which teaches the opposite of the lesson.
 - **Affected files:** `internal/services/evaluation/run.go` (`RunProgram`), `internal/services/drills/drills.go`, `skills/output-predictor/SKILL.md`.
 - **Suggested implementation (pick the smallest that works):** vary the scheduler across runs (for example alternate `GOMAXPROCS=1` and `GOMAXPROCS=NumCPU`, and use more runs when the source has a `go` statement), and/or have the skill avoid programs whose output depends on goroutines racing with `main`'s exit, unless they are meant to be nondeterministic. The race detector is not an option, because it needs cgo.
 - **Acceptance criteria:**
-  - [ ] A unit test with a `go f()` plus no-wait program, run in a loop, is never keyed `output`, or is dropped.
-  - [ ] Existing `TestRunProgram` cases stay green and `-count=3` is stable.
+  - [x] A unit test with a `go f()` plus no-wait program, run in a loop, is never keyed `output`, or is dropped.
+  - [x] Existing `TestRunProgram` cases stay green and `-count=3` is stable.
+- **Done (2026-12-06):** when the source has a `go` statement, `RunProgram` builds one probe: the same `main.go` with `defer hubExitDelay();` inserted after main's brace (lines kept) plus a file that sleeps 1 s. If the probe's output (panic `+0x…` offsets stripped) or exit code differs from the plain runs, the kind is `nondeterministic`; a probe that fails to build or run proves nothing. `TestRunProgram` adds the unawaited-goroutine case (fails without the probe) and a WaitGroup-joined case that stays `output`. Skill `output-predictor` 1.0.1 warns against unawaited goroutines outside deliberately unstable drills. Limit: a goroutine that prints later than 1 s after main returns is still missed.
 
 ---
 

@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -38,7 +40,8 @@ type Run struct {
 // build gets an extra minute (a cold cache) and all runs share timeout.
 func RunProgram(ctx context.Context, root *fsx.Root, name string, src []byte, runs int, timeout time.Duration) Run {
 	reject := func(why string) Run { return Run{Kind: RunRejected, Output: why} }
-	f, perr := parser.ParseFile(token.NewFileSet(), "main.go", src, parser.ParseComments)
+	fset := token.NewFileSet()
+	f, perr := parser.ParseFile(fset, "main.go", src, parser.ParseComments)
 	// A syntax error is left to go build, which reports it as the compiler would and builds nothing.
 	if perr == nil {
 		if f.Name.Name != "main" {
@@ -102,5 +105,66 @@ func RunProgram(ctx context.Context, root *fsx.Root, name string, src []byte, ru
 			return first
 		}
 	}
+	if perr == nil && exitRaces(ctx, root, name, fset, f, src, timeout, first) {
+		first.Kind = RunNondeterministic
+	}
 	return first
+}
+
+// exitDelay is how long the probe of exitRaces holds main open; a goroutine printing within it races main's exit.
+const exitDelay = time.Second
+
+// tracePC is the +0x… offset in a panic trace, which the inserted defer shifts.
+var tracePC = regexp.MustCompile(`\+0x[0-9a-f]+`)
+
+// exitRaces reports whether a program with a go statement prints something else when main's return
+// is held back by exitDelay: a goroutine racing main's exit rarely shows in a few plain runs (CR-65).
+// The probe is the same main.go with `defer hubExitDelay();` added after main's brace (lines kept); a
+// probe that does not build or run in time proves nothing, so it reports false.
+func exitRaces(ctx context.Context, root *fsx.Root, name string, fset *token.FileSet, f *ast.File, src []byte, timeout time.Duration, first Run) bool {
+	hasGo, brace := false, -1
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.GoStmt:
+			hasGo = true
+		case *ast.FuncDecl:
+			if n.Name.Name == "main" && n.Recv == nil && n.Body != nil {
+				brace = fset.Position(n.Body.Lbrace).Offset
+			}
+		}
+		return true
+	})
+	if !hasGo || brace < 0 {
+		return false
+	}
+	probe := append(append(append([]byte{}, src[:brace+1]...), "defer hubExitDelay();"...), src[brace+1:]...)
+	s, done, skip := openSandbox(root, name+"-exit", map[string][]byte{
+		"main.go":          probe,
+		"zz_exit_delay.go": fmt.Appendf(nil, "package main\n\nimport \"time\"\n\nfunc hubExitDelay() { time.Sleep(%d) }\n", exitDelay),
+	})
+	defer done()
+	if skip != "" {
+		return false
+	}
+	pctx, cancel := context.WithTimeout(ctx, timeout+exitDelay+time.Minute)
+	defer cancel()
+	bin := filepath.Join(s.dir, "prog")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	if _, err := s.run(pctx, s.goBin, "mod", "init", "answer"); err != nil {
+		return false
+	}
+	if _, err := s.run(pctx, s.goBin, "build", "-trimpath", "-o", bin, "."); err != nil {
+		return false
+	}
+	out, err := s.run(pctx, bin)
+	code := 0
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		code = exit.ExitCode()
+	} else if err != nil || pctx.Err() != nil {
+		return false
+	}
+	return code != first.ExitCode || tracePC.ReplaceAllString(out, "") != tracePC.ReplaceAllString(first.Output, "")
 }

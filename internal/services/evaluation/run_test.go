@@ -70,6 +70,18 @@ func TestRunProgram(t *testing.T) {
 	if kind != evaluation.RunNondeterministic {
 		t.Errorf("racy program: got %s, want %s", kind, evaluation.RunNondeterministic)
 	}
+	// CR-65: goroutines nobody waits for race main's exit; plain runs nearly always agree, the probe does not.
+	noWait := "package main\n\nimport \"fmt\"\n\nfunc send(u string) { fmt.Println(\"sent to\", u) }\n\nfunc main() {\n\tfor _, u := range []string{\"a\", \"b\"} {\n\t\tgo send(u)\n\t}\n\tfmt.Println(\"handler returned\")\n}\n"
+	for i := range 3 {
+		if got := evaluation.RunProgram(context.Background(), root, "drill-nowait", []byte(noWait), 5, timeout); got.Kind == evaluation.RunOutput {
+			t.Fatalf("round %d: unawaited goroutines keyed as fixed output: %+v", i, got)
+		}
+	}
+	// A go statement whose goroutines are all awaited keeps a fixed output: the probe changes nothing.
+	joined := "package main\n\nimport (\n\t\"fmt\"\n\t\"sync\"\n)\n\nfunc main() {\n\tvar wg sync.WaitGroup\n\twg.Add(1)\n\tgo func() { defer wg.Done(); fmt.Println(\"done\") }()\n\twg.Wait()\n\tfmt.Println(\"end\")\n}\n"
+	if got := evaluation.RunProgram(context.Background(), root, "drill-joined", []byte(joined), 5, timeout); got.Kind != evaluation.RunOutput || got.Output != "done\nend\n" {
+		t.Errorf("joined goroutine: got %+v, want output", got)
+	}
 	if entries, _ := os.ReadDir(filepath.Join(root.BaseDir(), ".app", "work", "compile")); len(entries) != 0 {
 		t.Errorf("temp modules left behind: %v", entries)
 	}
