@@ -57,7 +57,7 @@ func buildArgs(s argSpec) ([]string, error) {
 	if strings.TrimSpace(s.Prompt) == "" {
 		return nil, errors.New("antigravity: empty prompt")
 	}
-	if s.Model == "" || strings.HasPrefix(s.Model, "-") {
+	if strings.HasPrefix(s.Model, "-") {
 		return nil, fmt.Errorf("antigravity: invalid model %q", s.Model)
 	}
 	if s.SkipPermissions && !s.Sandbox {
@@ -74,7 +74,9 @@ func buildArgs(s argSpec) ([]string, error) {
 	if s.HasSchema {
 		args = append(args, "--json-schema", filepath.Join(s.WorkDir, schemaFile))
 	}
-	args = append(args, "--model", s.Model)
+	if s.Model != "" { // "" leaves agy's own default, so a renamed model never breaks a fresh install
+		args = append(args, "--model", s.Model)
+	}
 	if s.Effort != "" {
 		args = append(args, "--effort", s.Effort)
 	}

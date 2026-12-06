@@ -10,11 +10,11 @@ Learning Hub یک فایل اجرایی تنهاست (`hub.exe` برای وین�
 
 1. `agy` را نصب کنید و `agy --version` اجرا شود (آزموده با 1.5.4).
 2. یک‌بار `agy` را باز کنید و `/login` بزنید. `agy models` باید فهرست مدل‌ها را چاپ کند؛ در غیر این صورت کارها با «نیاز به ورود» متوقف می‌شوند.
-3. مدل پیش‌فرض `gemini-3.8-flash-medium` است؛ اگر در `agy models` نیست، `[adapter] model` را عوض کنید.
+3. مدل پیش‌فرض، مدل خود agy است (`model = ""`)؛ برای مدل دیگر یکی از شناسه‌های `agy models` را در `[adapter] model` بگذارید.
 4. برنامه `agy` را این‌گونه اجرا می‌کند:
 
    ```
-   agy --dangerously-skip-permissions -p <prompt> --output-format stream-json --json-schema <work>/output.schema.json --model <model> --effort <effort> --print-timeout <t> --sandbox
+   agy --dangerously-skip-permissions -p <prompt> --output-format stream-json --json-schema <work>/output.schema.json [--model <model>] [--effort <effort>] --print-timeout <t> --sandbox
    ```
 
    - `--dangerously-skip-permissions` با `[adapter] skip_permissions` (پیش‌فرض `true`) می‌آید؛ بدون آن `agy` در حالت headless هر درخواست مجوز (مثلاً `read_file`) را رد می‌کند و نوبت **بدون خروجی** تمام می‌شود.
@@ -75,8 +75,8 @@ hub.exe serve
   [adapter]
   kind             = "antigravity"   # antigravity | claude | codex
   binary           = "agy"
-  model            = "gemini-3.8-flash-medium"
-  effort           = "medium"        # low | medium | high | xhigh | max
+  model            = ""              # خالی = مدل خود agy؛ یا یکی از `agy models`
+  effort           = ""              # خالی، یا low | medium | high | xhigh | max
   sandbox          = true
   skip_permissions = true            # فقط agy؛ نیازمند sandbox = true
   extra_args       = []

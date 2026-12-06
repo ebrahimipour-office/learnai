@@ -136,8 +136,6 @@ func DefaultConfig(defaultBaseDir string) Config {
 		Adapter: AdapterConfig{
 			Kind:            "antigravity",
 			Binary:          "agy",
-			Model:           "gemini-3.8-flash-medium",
-			Effort:          "medium",
 			Sandbox:         true,
 			SkipPermissions: true,
 			ExtraArgs:       nil,

@@ -577,3 +577,11 @@ func TestBatchMax(t *testing.T) {
 		}
 	}
 }
+
+// T18.1: agy's model and effort default to "", i.e. the tool's own default.
+func TestAgyDefaultsToToolModel(t *testing.T) {
+	a := config.DefaultConfig(t.TempDir()).Adapter
+	if a.Model != "" || a.Effort != "" {
+		t.Fatalf("adapter model/effort = %q/%q, want empty", a.Model, a.Effort)
+	}
+}

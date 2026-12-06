@@ -71,7 +71,6 @@ func TestBuildArgsRejects(t *testing.T) {
 	}
 	for name, s := range map[string]argSpec{
 		"empty prompt":         {Prompt: "  ", Model: "m"},
-		"no model":             {Prompt: "x"},
 		"flag model":           {Prompt: "x", Model: "--sandbox"},
 		"bad effort":           {Prompt: "x", Model: "m", Effort: "turbo"},
 		"skip without sandbox": {Prompt: "x", Model: "m", SkipPermissions: true},
@@ -93,5 +92,16 @@ func TestMask(t *testing.T) {
 	}
 	if !strings.Contains(out, `"total_tokens":42`) {
 		t.Errorf("over-masked usage counters: %q", out)
+	}
+}
+
+// T18.1: empty model/effort send neither flag, so agy picks its own default model.
+func TestBuildArgsToolDefaultModel(t *testing.T) {
+	got, err := buildArgs(argSpec{Prompt: "x", WorkDir: "/w"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(got, "--model") || slices.Contains(got, "--effort") {
+		t.Fatalf("empty model/effort must not send flags: %q", got)
 	}
 }

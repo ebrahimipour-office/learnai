@@ -29,8 +29,8 @@ draft_ttl = "24h"
 # Initial AI adapter: "antigravity" | "claude" | "codex" | "anthropic" (can also be switched in UI settings).
 kind = "antigravity"
 binary = "agy"
-model = "gemini-3.8-flash-medium"
-effort = "medium"        # low | medium | high | xhigh | max
+model = ""              # empty uses agy's own default; or any id from `agy models`
+effort = ""             # empty, or low | medium | high | xhigh | max (only if the model supports it)
 sandbox = true
 # skip_permissions passes --dangerously-skip-permissions to agy (requires sandbox = true).
 skip_permissions = true

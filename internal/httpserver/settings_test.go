@@ -16,6 +16,7 @@ import (
 
 	"learninghub/internal/ai"
 	"learninghub/internal/ai/fake"
+	"learninghub/internal/config"
 	"learninghub/internal/domain"
 	"learninghub/internal/httpserver"
 	"learninghub/internal/jobs"
@@ -507,5 +508,13 @@ func TestTokenBudgetOff(t *testing.T) {
 	e := newEnv(t)
 	if b := e.settingsPage(false); strings.Contains(b, "token-budget") {
 		t.Errorf("budget off: no budget line\n%s", b)
+	}
+}
+
+// T18.1: the default (empty) agy model is never reported as missing from `agy models`.
+func TestProbeAdapterDefaultModelNoWarn(t *testing.T) {
+	ad := &stubAdapterCR43{name: "antigravity", caps: ai.Capabilities{Authenticated: true, Models: []string{"gemini-4-hydrogen-medium"}}}
+	if d := httpserver.ProbeAdapter(context.Background(), httpserver.Settings{Adapter: ad, Model: config.DefaultConfig(t.TempDir()).Adapter.Model}); d.ModelWarn != "" {
+		t.Fatalf("unexpected ModelWarn %q", d.ModelWarn)
 	}
 }

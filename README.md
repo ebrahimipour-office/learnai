@@ -97,10 +97,10 @@ Learning Hub executes AI CLI tools in **headless mode**. At least **one** of the
 ### 1. Google Antigravity (`agy` — Default)
 - **Installation:** Install the Antigravity CLI and verify with `agy --version` (tested on v1.5+).
 - **Authentication:** Launch `agy` in your terminal and run `/login`. Verify that `agy models` lists available models.
-- **Default Model:** `gemini-3.8-flash-medium` (or any model listed in `agy models`).
+- **Default Model:** agy's own default (`model = ""`); set any model listed in `agy models` to override.
 - **Execution Flags:**
   ```bash
-  agy --dangerously-skip-permissions -p <prompt> --output-format stream-json --json-schema <work>/output.schema.json --model <model> --effort <effort> --print-timeout <t> --sandbox
+  agy --dangerously-skip-permissions -p <prompt> --output-format stream-json --json-schema <work>/output.schema.json [--model <model>] [--effort <effort>] --print-timeout <t> --sandbox
   ```
   *Note:* The `--dangerously-skip-permissions` flag is mandatory in headless mode so `agy` does not block on approval prompts.
 
@@ -266,8 +266,8 @@ draft_ttl = "24h"                  # Unconfirmed roadmap import preview lifetime
 [adapter]
 kind             = "antigravity"   # Active AI engine: "antigravity" | "claude" | "codex" (switchable in Settings)
 binary           = "agy"
-model            = "gemini-3.8-flash-medium"
-effort           = "medium"        # "low" | "medium" | "high" | "xhigh" | "max"
+model            = ""              # Empty uses agy's own default; or any id from `agy models`
+effort           = ""              # Empty, or "low" | "medium" | "high" | "xhigh" | "max"
 sandbox          = true
 skip_permissions = true            # Passes --dangerously-skip-permissions to agy; requires sandbox = true
 extra_args       = []              # Any argument containing "dangerously" is rejected
