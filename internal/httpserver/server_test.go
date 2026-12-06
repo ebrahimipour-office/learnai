@@ -48,6 +48,9 @@ type env struct {
 	ad     *fake.Adapter
 }
 
+// envRunner, when set, adjusts the next newEnv's runner before it starts (no test here runs in parallel).
+var envRunner func(*jobs.Runner)
+
 func newEnv(t *testing.T, opts ...func(*httpserver.Settings)) *env {
 	t.Helper()
 	base := t.TempDir()
@@ -78,6 +81,9 @@ func newEnv(t *testing.T, opts ...func(*httpserver.Settings)) *env {
 	svc := settings.Adapter // jobs run with the page's adapter, so a test can swap both (T18.2)
 	runner := jobs.New(db, 2)
 	runner.Poll, runner.Heartbeat, runner.Files = 20*time.Millisecond, time.Hour, root
+	if envRunner != nil {
+		envRunner(runner)
+	}
 	runner.Register(domain.JobKindLesson, (&lessons.Service{DB: db, Root: root, Adapter: svc, Model: "m1",
 		Language: "fa", Timeout: time.Minute, Stall: time.Minute, MaxSource: 204800}).Handle)
 	runner.Register(domain.JobKindExercises, (&exercises.Service{DB: db, Root: root, Adapter: svc, Model: "m1",

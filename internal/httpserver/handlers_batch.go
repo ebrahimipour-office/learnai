@@ -109,7 +109,12 @@ func (a *app) batchJobs(w http.ResponseWriter, r *http.Request) {
 			return
 		default:
 			v.Queued++
-			v.BatchID = cmp.Or(v.BatchID, jid)
+			if v.BatchID == 0 { // mark the first job too, so its auto-retry (same params) is in the batch (CR-67)
+				v.BatchID = jid
+				if _, err := a.settings.DB.Writer().ExecContext(r.Context(), `UPDATE jobs SET params = json_set(params, '$.batch', ?1) WHERE id = ?1`, jid); err != nil {
+					slog.Error("marking batch job", "job", jid, "error", err) // only cancel batch of its auto-retry is lost
+				}
+			}
 		}
 	}
 	a.render(w, http.StatusOK, "batch", "layout", &pageData{Title: "تولید دسته‌ای", Batch: v})
@@ -131,12 +136,11 @@ func (a *app) cancelBatch(w http.ResponseWriter, r *http.Request) {
 	}
 	v := &batchView{RoadmapID: rid, CancelDone: true}
 	for _, id := range ids {
-		// shortcut: a job claimed between BatchQueued and Cancel gets a cancel request too; a queued-only cancel in jobs would close it.
-		switch _, err := a.runner.Cancel(r.Context(), id); {
-		case err == nil:
-			v.Canceled++
-		case !errors.Is(err, domain.ErrInvalidState): // started or finished meanwhile: not ours to stop
+		switch ok, err := a.runner.CancelQueued(r.Context(), id); { // started meanwhile: not ours to stop
+		case err != nil:
 			slog.Error("canceling batch job", "job", id, "error", err)
+		case ok:
+			v.Canceled++
 		}
 	}
 	a.render(w, http.StatusOK, "batch", "layout", &pageData{Title: "تولید دسته‌ای", Batch: v})

@@ -289,6 +289,21 @@ func TestAttemptsAndAttemptItems(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// CR-68: q02 is evaluated by attempt 2 itself; a hint of each exercise is revealed between the attempts.
+	res, err = w.Exec(`INSERT INTO exercises (set_id, ex_id, ord, title, type, difficulty, weight, answer_file_id, template_sha256, external_deps)
+		VALUES (?, 'q02', 2, 'تست ۲', 'coding', 'easy', 1.0, 401, 's', '[]')`, setID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ex2ID, _ := res.LastInsertId()
+	if _, err := w.Exec(`INSERT INTO attempt_items (attempt_id, exercise_id, status, score, answer_sha256, flags)
+		VALUES (?, ?, 'evaluated', 50, 's-ans2', '[]')`, att2ID, ex2ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Exec(`INSERT INTO hint_reveals (exercise_id, level, created_at) VALUES (?, 1, '2026-11-15T12:07:00.000Z'), (?, 1, '2026-11-15T12:07:00.000Z')`, exID, ex2ID); err != nil {
+		t.Fatal(err)
+	}
+
 	// Verify Attempts (ordered by attempt_no DESC -> att2 then att1)
 	atts, err = s.Attempts(ctx, setID)
 	if err != nil {
@@ -309,8 +324,11 @@ func TestAttemptsAndAttemptItems(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 1 {
-		t.Fatalf("expected 1 item, got %d", len(items))
+	if len(items) != 2 {
+		t.Fatalf("expected 2 items, got %d", len(items))
+	}
+	if items[0].Hints != 0 || items[1].Hints != 1 {
+		t.Fatalf("hints: carried q01 %d (want 0, its score is from attempt 1), evaluated q02 %d (want 1)", items[0].Hints, items[1].Hints)
 	}
 	it := items[0]
 	if it.ExID != "q01" || it.Title != "تست ۱" || it.Status != "evaluated" || it.Score != 90 {

@@ -182,7 +182,7 @@ func (a *app) rubricHints(rel string) map[string][]string {
 	}
 	out := make(map[string][]string, len(rb.Exercises))
 	for _, x := range rb.Exercises {
-		out[x.ID] = x.Hints
+		out[x.ID] = x.Hints[:min(len(x.Hints), 3)] // hint_reveals.level is 1..3; only a hand-edited rubric has more
 	}
 	return out
 }

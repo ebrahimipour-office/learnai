@@ -70,7 +70,7 @@ func (s *Service) BatchTopics(ctx context.Context, roadmapID, groupID int64, kin
 }
 
 // BatchQueued returns the still-queued jobs of batch (its first job's id) on roadmapID's topics.
-// The first job carries no "batch" key: its id was unknown when it was queued.
+// The first job gets its "batch" key just after it is queued; j.id also matches batches queued before CR-67.
 func (s *Service) BatchQueued(ctx context.Context, roadmapID, batch int64) ([]int64, error) {
 	rows, err := s.db.Reader().QueryContext(ctx, `SELECT j.id FROM jobs j JOIN topics t ON t.id = j.topic_id
 		WHERE t.roadmap_id = ? AND j.status = 'queued' AND (j.id = ?2 OR json_extract(j.params, '$.batch') = ?2)

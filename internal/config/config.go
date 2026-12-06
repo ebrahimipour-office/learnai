@@ -28,7 +28,7 @@ type Config struct {
 	BaseDir          string          `toml:"base_dir"`
 	BaseDirSet       bool            `toml:"-"` // base_dir came from a config file, not the fallback
 	Listen           string          `toml:"listen"`
-	Language         string          `toml:"language"`
+	Language         string          `toml:"language"` // language of AI output (task.json); the UI is Persian only (CR-70)
 	LogRetentionDays int             `toml:"log_retention_days"`
 	BackupKeep       int             `toml:"backup_keep"` // daily DB backups kept in .app/backup
 	DraftTTL         time.Duration   `toml:"draft_ttl"`   // how long an unconfirmed import preview lives

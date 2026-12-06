@@ -258,7 +258,7 @@ With no file, built-in defaults apply and the current directory is the base dire
 ```toml
 # base_dir = "/abs/path"           # Base directory (absolute); default: OS data folder (~/.local/share/learninghub, %LOCALAPPDATA%\LearningHub)
 listen = "127.0.0.1:8787"          # Must be a loopback address (127.0.0.1, ::1 or localhost)
-language = "fa"                    # UI and prompt language
+language = "fa"                    # language of AI output; the UI is Persian only
 log_retention_days = 30            # Days to keep job logs
 backup_keep = 7                    # Daily database backups kept in .app/backup
 draft_ttl = "24h"                  # Unconfirmed roadmap import preview lifetime

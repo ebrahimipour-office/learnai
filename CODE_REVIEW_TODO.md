@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-65 are completed; CR-66 … CR-70 (phase 18 review, 2026-12-06) are pending and are done in T18.6.
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-70 are completed (CR-66 … CR-70 in T18.6, 2026-12-06).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -15,7 +15,7 @@ There are **no P0 tasks**.
 | P1 | CR-01, CR-02, CR-03, CR-04 |
 | P2 | CR-05 … CR-21 |
 | P3 | CR-22 … CR-58 |
-| Phase 18 review (pending) | CR-66 … CR-70 |
+| Phase 18 review (done in T18.6) | CR-66 … CR-70 |
 | INFO (optional) | CR-I1 … CR-I14 |
 
 ---
@@ -799,36 +799,36 @@ There are **no P0 tasks**.
 
 Fix these in **T18.6** (`PROGRESS.md`); design notes are in TDD §16.5. All five were found by reading the code, and none was reproduced at runtime.
 
-### - [ ] CR-66 — Batch cancel can cancel a job that has just started
+### - [x] CR-66 — Batch cancel can cancel a job that has just started
 - **Problem:** `cancelBatch` (`internal/httpserver/handlers_batch.go`) lists queued ids with `topics.BatchQueued` and then calls `Runner.Cancel` for each one. `Cancel` also cancels **running** jobs (`internal/jobs/runner.go:245`). A job claimed between the SELECT and its `Cancel` is killed, even though the page says running jobs are left alone. The code carries a `shortcut:` comment that admits this.
 - **Fix:** `Runner.CancelQueued(ctx, id) (canceled bool, err error)` does `UPDATE jobs SET status = 'canceled', cancel_requested = 1, finished_at = … WHERE id = ? AND status = 'queued'`. `cancelBatch` uses it, and the `shortcut:` comment is removed.
 - **Acceptance criteria:**
-  - [ ] A unit test: `CancelQueued` on a running job returns `false` and leaves `cancel_requested = 0` with its context alive; on a queued job it returns `true`.
-  - [ ] `TestBatchJobs` cancel cases stay green.
+  - [x] A unit test: `CancelQueued` on a running job returns `false` and leaves `cancel_requested = 0` with its context alive; on a queued job it returns `true`.
+  - [x] `TestBatchJobs` cancel cases stay green.
 
-### - [ ] CR-67 — The auto-retry of a batch's first job escapes "cancel batch"
+### - [x] CR-67 — The auto-retry of a batch's first job escapes "cancel batch"
 - **Problem:** the first batch job is the batch id and has no `"batch"` key in `params`. `BatchQueued` matches it only by `j.id = batch` (`internal/services/topics/batch.go:76`). When that job ends `rate_limited` or `interrupted`, `autoRetry` queues a new job with a new id and the **same params**, which still have no key, so cancel batch skips it.
 - **Fix:** right after enqueueing the first job, run `UPDATE jobs SET params = json_set(params, '$.batch', id) WHERE id = ?`. `autoRetry` copies params from the row, and the lesson and exercises handlers ignore unknown keys. TDD §15.3 ("the first job has no `batch` key") is updated.
 - **Acceptance criteria:**
-  - [ ] An HTTP/runner test: the first batch job fails `rate_limited`, the auto-retry is queued, and cancel batch cancels the retry.
+  - [x] An HTTP/runner test: the first batch job fails `rate_limited`, the auto-retry is queued, and cancel batch cancels the retry.
 
-### - [ ] CR-68 — "With N hints" on a carried-over item counts hints revealed after its score
+### - [x] CR-68 — "With N hints" on a carried-over item counts hints revealed after its score
 - **Problem:** `AttemptItems` (`internal/services/topics/attempts.go:55`) counts `hint_reveals` with `created_at <= a.started_at` of the **current** attempt. A `carried_over` item keeps the score of the attempt that evaluated it, so hints revealed between that attempt and this one are shown as if they had been used for the score.
 - **Fix:** compare with `COALESCE(c.started_at, a.started_at)`. `c` (the carried-from attempt) is already joined there.
 - **Acceptance criteria:**
-  - [ ] A test: attempt 1 evaluates q01 with 0 hints, one hint is revealed, attempt 2 carries q01 over, and attempt 2 shows q01 with 0 hints. A newly evaluated item still counts the hints revealed before its own attempt.
+  - [x] A test: attempt 1 evaluates q01 with 0 hints, one hint is revealed, attempt 2 carries q01 over, and attempt 2 shows q01 with 0 hints. A newly evaluated item still counts the hints revealed before its own attempt.
 
-### - [ ] CR-69 — A hand-edited rubric with more than 3 hints gives a 500 on the fourth reveal
+### - [x] CR-69 — A hand-edited rubric with more than 3 hints gives a 500 on the fourth reveal
 - **Problem:** `revealHint` passes `n = len(hints)` from the rubric on disk to `RevealHint`, but `hint_reveals` has `CHECK (level BETWEEN 1 AND 3)`. Generated rubrics are capped at 3 by the schema, so only a manual edit triggers this.
 - **Fix:** `n = min(len(hints), 3)` where `n` is read (`internal/services/topics/hints.go`). The button then shows "k of 3".
 - **Acceptance criteria:**
-  - [ ] A test with a 4-hint rubric: three reveals succeed, the fourth changes nothing (303, no row), and there is no 500.
+  - [x] A test with a 4-hint rubric: three reveals succeed, the fourth changes nothing (303, no row), and there is no 500.
 
-### - [ ] CR-70 — `language` is documented as "UI and prompt language", but the UI is Persian only
+### - [x] CR-70 — `language` is documented as "UI and prompt language", but the UI is Persian only
 - **Problem:** `config.example.toml:16` and the README say `language` sets the UI and the prompt language. Every template is hard-coded Persian. `language` only reaches the AI `task.json`, so `language = "en"` gives English lessons in a Persian RTL UI.
 - **Fix (documentation only):** describe it as "the language of AI output; the UI is Persian only" in `config.go` (comment), `config.example.toml` and the README config section.
 - **Acceptance criteria:**
-  - [ ] The three places agree. No code change.
+  - [x] The three places agree. No code change.
 
 ---
 

@@ -13,7 +13,7 @@
 # Loopback listen address (must strictly bind to 127.0.0.1 or [::1]).
 listen = "127.0.0.1:8787"
 
-# UI and prompt language (default: "fa").
+# Language of AI output (lessons, exercises, reports); the UI is Persian only (default: "fa").
 language = "fa"
 
 # Log retention in days (minimum 1, default 30).

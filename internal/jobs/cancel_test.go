@@ -355,3 +355,38 @@ func TestRecoverReplayFailureKeepsAutoRetry(t *testing.T) {
 		t.Fatalf("retry attempt %d", attempt)
 	}
 }
+
+// CR-66: CancelQueued leaves a running job alone (no flag, context alive) and cancels a queued one.
+func TestCancelQueuedOnly(t *testing.T) {
+	r, db := newRunner(t)
+	release := make(chan struct{})
+	ctxErr := make(chan error, 1)
+	r.Register(domain.JobKindLesson, func(ctx context.Context, j jobs.Job) error {
+		<-release
+		ctxErr <- ctx.Err()
+		return nil
+	})
+	first := enqueue(t, r, "topic:1")
+	second := enqueue(t, r, "topic:2")
+	start(t, r)
+	waitStatus(t, db, first, domain.JobStatusRunning)
+
+	if ok, err := r.CancelQueued(context.Background(), first); err != nil || ok {
+		t.Fatalf("running job: canceled=%v err=%v, want false", ok, err)
+	}
+	var flag int
+	if err := db.Writer().QueryRow(`SELECT cancel_requested FROM jobs WHERE id = ?`, first).Scan(&flag); err != nil || flag != 0 {
+		t.Fatalf("running job: cancel_requested=%d err=%v, want 0", flag, err)
+	}
+	if ok, err := r.CancelQueued(context.Background(), second); err != nil || !ok {
+		t.Fatalf("queued job: canceled=%v err=%v, want true", ok, err)
+	}
+	if got := get(t, db, second); got.status != "canceled" || !got.finished {
+		t.Fatalf("queued job: got %+v", got)
+	}
+	close(release)
+	waitStatus(t, db, first, domain.JobStatusSucceeded)
+	if err := <-ctxErr; err != nil {
+		t.Errorf("running job's context was canceled: %v", err)
+	}
+}

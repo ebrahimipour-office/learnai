@@ -53,7 +53,7 @@ func (s *Service) Attempts(ctx context.Context, setID int64) ([]Attempt, error) 
 func (s *Service) AttemptItems(ctx context.Context, attemptID int64) ([]AttemptItem, error) {
 	rows, err := s.db.Reader().QueryContext(ctx, `
 		SELECT i.id, e.ex_id, e.title, i.status, i.score, COALESCE(c.attempt_no, 0), COALESCE(f.id, 0), COALESCE(f.rel_path, ''), i.flags,
-			(SELECT COUNT(*) FROM hint_reveals h WHERE h.exercise_id = i.exercise_id AND h.created_at <= a.started_at)
+			(SELECT COUNT(*) FROM hint_reveals h WHERE h.exercise_id = i.exercise_id AND h.created_at <= COALESCE(c.started_at, a.started_at))
 		FROM attempt_items i JOIN exercises e ON e.id = i.exercise_id JOIN attempts a ON a.id = i.attempt_id
 			LEFT JOIN attempts c ON c.id = i.carried_from_attempt
 			LEFT JOIN files f ON f.id = i.report_file

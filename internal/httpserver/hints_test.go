@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -97,5 +99,45 @@ func TestExerciseHints(t *testing.T) {
 	}
 	if page := e.get("/topics/1/reports").Body.String(); !strings.Contains(page, `data-ex="q01">۷۰ <span class="note">با ۲ راهنما</span>`) {
 		t.Fatal("report: same score as without hints, with the hint count")
+	}
+}
+
+// CR-69: a hand-edited rubric with 4 hints stops at 3 (hint_reveals.level is 1..3) instead of a 500.
+func TestExerciseHintsCapAtThree(t *testing.T) {
+	e := newEnv(t)
+	e.exerciseSet()
+	var rel string
+	if err := e.db.Writer().QueryRow(`SELECT f.rel_path FROM exercise_sets s JOIN files f ON f.id = s.rubric_file WHERE s.is_current = 1`).Scan(&rel); err != nil {
+		t.Fatal(err)
+	}
+	abs := filepath.Join(e.base, filepath.FromSlash(rel))
+	b, err := os.ReadFile(abs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rb map[string]any
+	if err := json.Unmarshal(b, &rb); err != nil {
+		t.Fatal(err)
+	}
+	rb["exercises"].([]any)[0].(map[string]any)["hints"] = []string{"h1", "h2", "h3", "h4"}
+	b, _ = json.Marshal(rb)
+	if err := os.WriteFile(abs, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if page := e.get("/topics/1/exercises").Body.String(); !strings.Contains(page, "راهنمای بعدی (۱ از ۳)") {
+		t.Fatal("a 4-hint rubric must show 1 of 3")
+	}
+	for level := 1; level <= 4; level++ {
+		if c := e.post("/topics/1/exercises/q01/hints", url.Values{"level": {strconv.Itoa(level)}}, false).Code; c != http.StatusSeeOther {
+			t.Fatalf("level %d: want 303, got %d", level, c)
+		}
+	}
+	var n int
+	_ = e.db.Writer().QueryRow(`SELECT COUNT(*) FROM hint_reveals`).Scan(&n)
+	if n != 3 {
+		t.Fatalf("%d reveals, want 3", n)
+	}
+	if page := e.get("/topics/1/exercises").Body.String(); strings.Contains(page, "راهنمای بعدی") || strings.Contains(page, "h4") {
+		t.Fatal("after 3 reveals: no button and hint 4 never shown")
 	}
 }

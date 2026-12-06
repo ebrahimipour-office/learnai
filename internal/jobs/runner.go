@@ -275,6 +275,18 @@ func (r *Runner) Cancel(ctx context.Context, id int64) (late bool, err error) {
 	return phase.String == "commit", nil
 }
 
+// CancelQueued cancels job id only while it is still queued (CR-66); a job that has started or finished
+// is left alone and canceled is false.
+func (r *Runner) CancelQueued(ctx context.Context, id int64) (canceled bool, err error) {
+	res, err := r.db.Writer().ExecContext(ctx, `UPDATE jobs SET status = 'canceled', cancel_requested = 1, finished_at = `+nowSQL+`
+		WHERE id = ? AND status = 'queued'`, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
 // Recover marks jobs left running by a previous process as failed/interrupted; queued jobs stay queued.
 // Then, when Files is set, it replays the commit journal of every job that did not succeed (CR-03).
 func (r *Runner) Recover(ctx context.Context) (int64, error) {

@@ -6,8 +6,11 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
+	"learninghub/internal/ai/fake"
 	"learninghub/internal/httpserver"
+	"learninghub/internal/jobs"
 )
 
 // T17.3: batch lesson/exercises jobs for a roadmap or chapter: preview, confirm, cancel.
@@ -127,8 +130,8 @@ func TestBatchJobs(t *testing.T) {
 		ids, topicIDs, batchOf = append(ids, id), append(topicIDs, tid), append(batchOf, b)
 	}
 	rows.Close()
-	if len(ids) != 2 || topicIDs[0] != 2 || topicIDs[1] != 1 || batchOf[0] != 0 || batchOf[1] != ids[0] {
-		t.Fatalf("batch jobs: ids %v topics %v batch %v; want topics [2 1], second marked with the first id", ids, topicIDs, batchOf)
+	if len(ids) != 2 || topicIDs[0] != 2 || topicIDs[1] != 1 || batchOf[0] != ids[0] || batchOf[1] != ids[0] {
+		t.Fatalf("batch jobs: ids %v topics %v batch %v; want topics [2 1], both marked with the first id (CR-67)", ids, topicIDs, batchOf)
 	}
 	if !strings.Contains(page, "/roadmaps/1/jobs/batch/"+itoa(ids[0])+"/cancel") {
 		t.Errorf("result must offer the batch cancel\n%s", page)
@@ -158,5 +161,30 @@ func TestBatchJobs(t *testing.T) {
 		if !strings.Contains(page, want) {
 			t.Errorf("/topics missing %q", want)
 		}
+	}
+}
+
+// CR-67: the auto-retry of a batch's first job is still found by cancel batch.
+func TestBatchCancelsFirstJobRetry(t *testing.T) {
+	envRunner = func(r *jobs.Runner) { r.AutoRetry, r.RetryDelay = 1, time.Hour }
+	t.Cleanup(func() { envRunner = nil })
+	e := newEnv(t, func(s *httpserver.Settings) { s.BatchMax = 1 })
+	e.seedTopics()
+	e.ad.Scenario = fake.RateLimited
+	e.post("/roadmaps/1/jobs/batch", url.Values{"kind": {"lesson"}, "confirm": {"1"}}, false)
+	first, _ := e.lastJob()
+	var retry int64
+	for deadline := time.Now().Add(5 * time.Second); retry == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("no auto-retry queued within 5s")
+		}
+		_ = e.db.Writer().QueryRow(`SELECT id FROM jobs WHERE retry_of = ? AND status = 'queued'`, first).Scan(&retry)
+	}
+	if page := e.post("/roadmaps/1/jobs/batch/"+itoa(first)+"/cancel", nil, false).Body.String(); !strings.Contains(page, "۱ کار در صف لغو شد") {
+		t.Errorf("cancel result\n%s", page)
+	}
+	var status string
+	if err := e.db.Writer().QueryRow(`SELECT status FROM jobs WHERE id = ?`, retry).Scan(&status); err != nil || status != "canceled" {
+		t.Fatalf("retry %d: %s, %v; want canceled", retry, status, err)
 	}
 }
