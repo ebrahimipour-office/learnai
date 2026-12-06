@@ -462,3 +462,50 @@ func TestJobUsageShown(t *testing.T) {
 		}
 	}
 }
+
+// T17.2: a spent daily budget keeps a new job queued, says so on its card and on /settings.
+func TestTokenBudget(t *testing.T) {
+	e := newEnv(t, func(s *httpserver.Settings) { s.TokenBudget = 1000 })
+	e.seedTopics()
+	if b := e.settingsPage(false); !strings.Contains(b, "امروز ۰ از ۱۰۰۰ توکن") || strings.Contains(b, "بودجه امروز تمام شده") {
+		t.Errorf("settings: want «امروز ۰ از ۱۰۰۰ توکن»\n%s", b)
+	}
+	res, err := e.db.Writer().Exec(`INSERT INTO jobs (kind, scope_key, status, params, usage, finished_at)
+		VALUES ('lesson', 'spent', 'succeeded', '{}', '{"input_tokens":900,"output_tokens":100}', strftime('%Y-%m-%dT%H:%M:%fZ','now'))`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spent, _ := res.LastInsertId()
+	if b := e.settingsPage(false); !strings.Contains(b, "امروز ۱۰۰۰ از ۱۰۰۰ توکن — بودجه امروز تمام شده") {
+		t.Errorf("settings: want spent budget line\n%s", b)
+	}
+
+	e.ad.Output = lessonOutput("درس")
+	e.post("/topics/1/jobs/lesson", nil, true)
+	id, _ := e.lastJob()
+	time.Sleep(200 * time.Millisecond) // ten runner polls
+	if i, err := e.runner.Get(context.Background(), id); err != nil || i.Status != "queued" {
+		t.Fatalf("over budget: job = %+v, %v; want queued", i, err)
+	}
+	if page := e.get("/topics/1").Body.String(); !strings.Contains(page, "بودجه توکن امروز تمام شده؛ این کار فردا شروع می‌شود") {
+		t.Errorf("queued card must explain the wait\n%s", page)
+	}
+
+	// Usage from yesterday does not count: the job runs.
+	if _, err := e.db.Writer().Exec(`UPDATE jobs SET finished_at = ? WHERE id = ?`,
+		jobs.DayStart(time.Now()).Add(-time.Minute).UTC().Format("2006-01-02T15:04:05.000Z"), spent); err != nil {
+		t.Fatal(err)
+	}
+	e.pollUntilDone(id)
+	if page := e.get("/topics/1").Body.String(); strings.Contains(page, "بودجه توکن امروز") {
+		t.Errorf("finished card must not mention the budget\n%s", page)
+	}
+}
+
+// T17.2: budget 0 (off) shows no budget line.
+func TestTokenBudgetOff(t *testing.T) {
+	e := newEnv(t)
+	if b := e.settingsPage(false); strings.Contains(b, "token-budget") {
+		t.Errorf("budget off: no budget line\n%s", b)
+	}
+}

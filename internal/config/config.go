@@ -99,8 +99,9 @@ type JobsConfig struct {
 	TimeoutEvaluate     time.Duration `toml:"timeout_evaluate"` // whole evaluation job (TDD §6.5)
 	TimeoutAnalyze      time.Duration `toml:"timeout_analyze"`
 	StallTimeout        time.Duration `toml:"stall_timeout"`
-	AutoRetry           int           `toml:"auto_retry"`  // T10.8: automatic retries of rate_limited/interrupted jobs; 0 = off
-	RetryDelay          time.Duration `toml:"retry_delay"` // wait before each automatic retry
+	AutoRetry           int           `toml:"auto_retry"`         // T10.8: automatic retries of rate_limited/interrupted jobs; 0 = off
+	RetryDelay          time.Duration `toml:"retry_delay"`        // wait before each automatic retry
+	DailyTokenBudget    int64         `toml:"daily_token_budget"` // T17.2: tokens per local day before queued jobs wait; 0 = off
 }
 
 type ExercisesConfig struct {
@@ -377,6 +378,7 @@ func (c *Config) Validate() error {
 		c.Jobs.MaxConcurrent = 1
 	}
 	c.Jobs.AutoRetry = max(c.Jobs.AutoRetry, 0)
+	c.Jobs.DailyTokenBudget = max(c.Jobs.DailyTokenBudget, 0)
 	if c.Jobs.EvaluateParallelism < 1 {
 		c.Jobs.EvaluateParallelism = 1
 	}

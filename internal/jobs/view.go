@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"time"
 
 	"learninghub/internal/domain"
@@ -20,6 +21,7 @@ type Info struct {
 	AutoAttempt, AutoMax              int    // T10.8: automatic retry n of AutoMax; 0 = started by the user
 	NotBefore                         string // a queued automatic retry waits until then
 	InputTokens, OutputTokens         int64  // T10.19: from jobs.usage; both 0 = the tool reported nothing
+	OverBudget                        bool   // T17.2: queued while today's token budget is spent
 }
 
 // Waiting is how long a queued automatic retry still waits, rounded to seconds; 0 if it may run now.
@@ -83,6 +85,9 @@ func (r *Runner) scanInfo(ctx context.Context, where string, args ...any) (*Info
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, domain.ErrNotFound
 	}
+	if err == nil && i.Status == string(domain.JobStatusQueued) && r.OverBudget != nil {
+		i.OverBudget = r.OverBudget(ctx)
+	}
 	if err == nil && i.Status == string(domain.JobStatusRunning) {
 		r.mu.Lock()
 		if f, ok := r.finals[i.ID]; ok { // CR-38: the result is known but could not be written
@@ -131,4 +136,33 @@ func UsageSince(ctx context.Context, db *sql.DB, since time.Time) ([]UsageRow, e
 		out = append(out, u)
 	}
 	return out, rows.Err()
+}
+
+// TokensSince sums input and output tokens of jobs finished at or after since; missing usage counts 0 (T17.2).
+func TokensSince(ctx context.Context, db *sql.DB, since time.Time) (int64, error) {
+	var n int64
+	err := db.QueryRowContext(ctx, `SELECT COALESCE(SUM(`+tokensIn+` + `+tokensOut+`), 0) FROM jobs WHERE finished_at >= ?`,
+		since.UTC().Format(sqlTime)).Scan(&n)
+	return n, err
+}
+
+// DayStart is local midnight of t: the daily token budget resets then (T17.2).
+func DayStart(t time.Time) time.Time {
+	y, m, d := t.Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, t.Location())
+}
+
+// DailyBudget returns a Runner.OverBudget that reports today's usage at or over limit; limit <= 0 ⇒ nil (off).
+func DailyBudget(db *sql.DB, limit int64) func(context.Context) bool {
+	if limit <= 0 {
+		return nil
+	}
+	return func(ctx context.Context) bool {
+		n, err := TokensSince(ctx, db, DayStart(time.Now()))
+		if err != nil {
+			slog.Error("Summing today's token usage failed", "error", err)
+			return false // a failed check must not stop every job
+		}
+		return n >= limit
+	}
 }

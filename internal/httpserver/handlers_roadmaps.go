@@ -125,9 +125,11 @@ type pageData struct {
 	NeedAck             bool                    // settings: reached via the first-run gate (T9.7)
 	SkillUpdates        []skills.Update         // settings: installed skills older than the embedded ones (§13.2)
 	Usage               []jobs.UsageRow         // settings: token totals of the last 30 days by job kind and tool (T10.19)
-	Backups             []maintenance.Backup    // settings: newest first (T10.20)
-	BackupsOn           bool                    // settings: the backups section is shown
-	BackupNote          string                  // settings: result of «پشتیبان‌گیری الان»
+	TokensToday         int64                   // settings: tokens since local midnight, shown when TokenBudget > 0 (T17.2)
+	TokenBudget         int64
+	Backups             []maintenance.Backup // settings: newest first (T10.20)
+	BackupsOn           bool                 // settings: the backups section is shown
+	BackupNote          string               // settings: result of «پشتیبان‌گیری الان»
 }
 
 type ruleOption struct {

@@ -544,3 +544,20 @@ func TestResolveBaseDir(t *testing.T) {
 		t.Fatalf("LOCALAPPDATA: got %q", dir)
 	}
 }
+
+// T17.2: daily_token_budget is read from TOML, defaults to 0 (off) and a negative value means off.
+func TestDailyTokenBudget(t *testing.T) {
+	if b := config.DefaultConfig(t.TempDir()).Jobs.DailyTokenBudget; b != 0 {
+		t.Errorf("default budget = %d, want 0", b)
+	}
+	for toml, want := range map[string]int64{"500000": 500000, "-5": 0} {
+		p := filepath.Join(t.TempDir(), "config.toml")
+		if err := os.WriteFile(p, []byte("[jobs]\ndaily_token_budget = "+toml+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := config.Load(p, t.TempDir())
+		if err != nil || cfg.Jobs.DailyTokenBudget != want {
+			t.Errorf("daily_token_budget = %s: got %v, %v; want %d", toml, cfg, err, want)
+		}
+	}
+}

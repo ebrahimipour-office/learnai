@@ -39,6 +39,7 @@ type Settings struct {
 	Maintenance    *maintenance.Service   // backups on /settings (T10.20); nil hides the section
 	CompileCheck   bool                   // evaluation.compile_check or run_tests: doctor also reports `go version` (T11.4, T12.4)
 	RunTests       bool                   // evaluation.run_tests: the only setting under which drills are built (T16.5)
+	TokenBudget    int64                  // jobs.daily_token_budget; 0 hides «امروز X از Y توکن» (T17.2)
 }
 
 // Doctor is one Probe result as shown on the settings page.
@@ -147,6 +148,14 @@ func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int,
 		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
 		return
 	}
+	var today int64
+	if a.settings.TokenBudget > 0 {
+		if today, err = jobs.TokensSince(r.Context(), a.settings.DB.Reader(), jobs.DayStart(time.Now())); err != nil {
+			slog.Error("summing today's token usage", "error", err)
+			http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+			return
+		}
+	}
 	var backups []maintenance.Backup
 	if a.settings.Maintenance != nil {
 		if backups, err = a.settings.Maintenance.Backups(); err != nil {
@@ -159,6 +168,7 @@ func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int,
 		Backups: backups, BackupsOn: a.settings.Maintenance != nil, BackupNote: backupNotes[r.URL.Query().Get("backup")],
 		Model: ai.ModelFor(a.settings.Adapter, a.settings.Model), Adapter: a.settings.Adapter.Name(), SkipPermissions: a.settings.SkipPermissions,
 		Adapters: a.adapterNames(), PrivacyAck: ack, Jalali: a.jalali.Load(), Privacy: PrivacyNotice, SkillUpdates: ups, Usage: usage,
+		TokensToday: today, TokenBudget: a.settings.TokenBudget,
 		NeedAck: r.URL.Query().Has("need_ack")})
 }
 

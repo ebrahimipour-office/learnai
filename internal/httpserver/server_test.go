@@ -86,15 +86,16 @@ func newEnv(t *testing.T, opts ...func(*httpserver.Settings)) *env {
 	analyzer := &roadmaps.Analyzer{Drafts: drafts, Adapter: ad, Model: "m1", Timeout: time.Minute, Stall: time.Minute}
 	runner.Register(domain.JobKindRoadmapAnalyze, analyzer.Handle)
 	runner.Register(domain.JobKindChapterDetect, analyzer.DetectChapters)
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { defer close(done); runner.Run(ctx) }()
-	t.Cleanup(func() { cancel(); <-done })
 	settings := httpserver.Settings{DB: db, Adapter: ad, Model: "m1", Exercises: exCfg, MaxAnswerBytes: 1024,
 		Maintenance: &maintenance.Service{DB: db, Root: root}}
 	for _, o := range opts {
 		o(&settings)
 	}
+	runner.OverBudget = jobs.DailyBudget(db.Reader(), settings.TokenBudget) // as hub serve does (T17.2)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); runner.Run(ctx) }()
+	t.Cleanup(func() { cancel(); <-done })
 	// Most tests are past first run; TestFirstRunGate removes the ack.
 	if _, err := db.Writer().Exec(`INSERT INTO meta (key, value) VALUES ('privacy_ack', '2026-01-01T00:00:00Z')`); err != nil {
 		t.Fatal(err)

@@ -2,9 +2,11 @@ package jobs_test
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"learninghub/internal/domain"
 	"learninghub/internal/jobs"
 )
 
@@ -57,5 +59,59 @@ func TestUsage(t *testing.T) {
 	}
 	if i, err := r.Get(ctx, 5); err != nil || i.InputTokens != 0 || i.OutputTokens != 0 {
 		t.Errorf("Get(5) malformed usage = %+v, %v", i, err)
+	}
+}
+
+func TestTokensSince(t *testing.T) {
+	r, db := newRunner(t)
+	ctx := context.Background()
+	day := jobs.DayStart(time.Now())
+	for k, c := range []struct {
+		usage    any
+		finished time.Time
+	}{
+		{`{"input_tokens":100,"output_tokens":20}`, day.Add(time.Minute)},
+		{`{"output_tokens":3}`, day},                                        // at the boundary: counted
+		{`{"input_tokens":500,"output_tokens":500}`, day.Add(-time.Minute)}, // yesterday
+		{`not json`, day.Add(time.Minute)},                                  // malformed ⇒ 0
+		{nil, day.Add(time.Minute)},                                         // no usage ⇒ 0
+	} {
+		id := enqueue(t, r, "s"+string(rune('a'+k)))
+		if _, err := db.Writer().ExecContext(ctx, `UPDATE jobs SET status = 'succeeded', usage = ?, finished_at = ? WHERE id = ?`,
+			c.usage, c.finished.UTC().Format("2006-01-02T15:04:05.000Z"), id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := jobs.TokensSince(ctx, db.Reader(), day); err != nil || n != 123 {
+		t.Errorf("TokensSince = %d, %v; want 123", n, err)
+	}
+	if jobs.DailyBudget(db.Reader(), 0) != nil {
+		t.Error("DailyBudget(0) must be nil (off)")
+	}
+	if !jobs.DailyBudget(db.Reader(), 123)(ctx) || jobs.DailyBudget(db.Reader(), 124)(ctx) {
+		t.Error("DailyBudget: want over at 123, not over at 124")
+	}
+}
+
+func TestOverBudgetKeepsJobsQueued(t *testing.T) {
+	r, db := newRunner(t)
+	ctx := context.Background()
+	var over atomic.Bool
+	over.Store(true)
+	r.OverBudget = func(context.Context) bool { return over.Load() }
+	r.Register(domain.JobKindLesson, func(context.Context, jobs.Job) error { return nil })
+	start(t, r)
+	id := enqueue(t, r, "topic:1")
+	time.Sleep(10 * r.Poll)
+	if got := get(t, db, id); got.status != string(domain.JobStatusQueued) || got.started {
+		t.Fatalf("over budget: job is %+v, want queued and not started", got)
+	}
+	if i, err := r.Get(ctx, id); err != nil || !i.OverBudget {
+		t.Errorf("Get over budget = %+v, %v; want OverBudget", i, err)
+	}
+	over.Store(false)
+	waitStatus(t, db, id, domain.JobStatusSucceeded)
+	if i, err := r.Get(ctx, id); err != nil || i.OverBudget {
+		t.Errorf("finished job OverBudget = %+v, %v", i, err)
 	}
 }

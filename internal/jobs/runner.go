@@ -102,6 +102,8 @@ type Runner struct {
 	// queued again by itself, each RetryDelay after the failure (T10.8). 0 disables it.
 	AutoRetry  int
 	RetryDelay time.Duration
+	// OverBudget, when set, is asked before each claim (cached for one Poll); true leaves jobs queued (T17.2).
+	OverBudget func(ctx context.Context) bool
 }
 
 // autoRetryCodes are the failures that usually pass by waiting (T10.8); others need the user.
@@ -338,13 +340,22 @@ func (r *Runner) Run(ctx context.Context) error {
 	defer wg.Wait()
 	tick := time.NewTicker(r.Poll)
 	defer tick.Stop()
+	var over bool
+	var overAt time.Time
 	for {
 		select {
 		case sem <- struct{}{}:
 		case <-ctx.Done():
 			return nil
 		}
-		j, err := r.claim(ctx)
+		if r.OverBudget != nil && time.Since(overAt) >= r.Poll {
+			over, overAt = r.OverBudget(ctx), time.Now()
+		}
+		var j *Job
+		var err error
+		if !over {
+			j, err = r.claim(ctx)
+		}
 		if j == nil {
 			<-sem
 			if err != nil && ctx.Err() == nil {

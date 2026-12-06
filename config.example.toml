@@ -74,6 +74,10 @@ stall_timeout = "6m"
 auto_retry = 2
 # Wait before each automatic retry (default "2m", minimum "1s").
 retry_delay = "2m"
+# Daily token budget (input + output) of all jobs since local midnight (default 0 = off). Once spent,
+# queued jobs wait until tomorrow. Soft: a running job is never stopped and may go past it. Jobs of a
+# tool that reports no usage count as 0.
+daily_token_budget = 0
 
 [evaluation]
 # Type-check Go answers with `go vet` before the AI evaluates them (default false). The code is
