@@ -45,6 +45,8 @@ type app struct {
 	settings  Settings
 	probeMu   sync.Mutex
 	lastProbe *Doctor
+	lastLive  *Live       // also under probeMu
+	liveMu    sync.Mutex  // one live check at a time (TryLock)
 	jalali    atomic.Bool // meta.calendar == "jalali" (O7); cached so localTime never queries per render
 }
 
@@ -117,6 +119,9 @@ type pageData struct {
 
 	Doctor              *Doctor
 	Adapter, Model      string
+	ModelChoices        []string // the current tool's models from the last doctor; nil hides the picker (T18.2)
+	ModelPicked         bool     // the model comes from meta (settings page), not config.toml
+	Live                *Live
 	SkipPermissions     bool                    // settings: agy runs with --dangerously-skip-permissions
 	Adapters            []string                // selectable AI tools on the settings page
 	Privacy, PrivacyAck string                  // notice text; RFC3339 time of acknowledgement or ""

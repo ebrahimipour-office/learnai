@@ -46,6 +46,7 @@ type Config struct {
 type Adapter struct {
 	cfg     Config
 	version atomic.Pointer[string] // last version seen by Probe, for meta.json
+	model   atomic.Pointer[string] // model picked on the settings page; nil = cfg.Model (T18.2)
 }
 
 var _ ai.Adapter = (*Adapter)(nil)
@@ -62,8 +63,22 @@ func New(cfg Config) *Adapter {
 
 func (a *Adapter) Name() string { return a.cfg.Kind }
 
-// Model is the configured model ("" = the tool's default); jobs record it (ai.Modeler).
-func (a *Adapter) Model() string { return a.cfg.Model }
+// Model is the picked or configured model ("" = the tool's default); jobs record it (ai.Modeler).
+func (a *Adapter) Model() string {
+	if m := a.model.Load(); m != nil {
+		return *m
+	}
+	return a.cfg.Model
+}
+
+// SetModel overrides config.toml's model for later runs; "" restores it (ai.ModelSetter).
+func (a *Adapter) SetModel(m string) {
+	if m == "" {
+		a.model.Store(nil)
+		return
+	}
+	a.model.Store(&m)
+}
 
 func (a *Adapter) lookPath() (string, error) {
 	bin, err := exec.LookPath(a.cfg.Binary)
@@ -166,7 +181,7 @@ func (a *Adapter) Run(ctx context.Context, req ai.Request, events chan<- ai.Even
 		Prompt:          req.Prompt,
 		WorkDir:         req.WorkDir,
 		HasSchema:       len(req.OutputSchema) > 0,
-		Model:           cmp.Or(req.Model, a.cfg.Model),
+		Model:           cmp.Or(req.Model, a.Model()),
 		Effort:          cmp.Or(req.Effort, a.cfg.Effort),
 		Timeout:         req.Timeout,
 		Sandbox:         a.cfg.Sandbox,

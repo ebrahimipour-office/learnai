@@ -652,3 +652,17 @@ func TestEventLineCutKeepsMasking(t *testing.T) {
 		t.Errorf("secret fragment logged: %q", b[len(b)-20:])
 	}
 }
+
+// T18.2: the settings page overrides config.toml's model; "" gives it back.
+func TestSetModel(t *testing.T) {
+	a := New(Config{Model: "cfg"})
+	var _ ai.ModelSetter = a
+	a.SetModel("picked")
+	if a.Model() != "picked" {
+		t.Fatalf("Model() = %q, want picked", a.Model())
+	}
+	a.SetModel("")
+	if a.Model() != "cfg" {
+		t.Fatalf("Model() = %q after reset, want cfg", a.Model())
+	}
+}

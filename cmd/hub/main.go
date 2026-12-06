@@ -148,13 +148,16 @@ func runDoctor(args []string) {
 	defer cancel()
 
 	kind := cfg.Adapter.Kind
+	var models map[string]string // picked on the settings page; wins over config.toml (T18.2)
 	dbPath := dbFile(cfg)
 	if db, err := store.OpenReadOnly(dbPath); err == nil {
 		kind = httpserver.SavedAdapter(ctx, db, cfg.Adapter.Kind)
+		models = httpserver.SavedModels(ctx, db)
 		db.Close()
 	}
 
 	adapter := newAdapter(cfg, nil, kind)
+	httpserver.ApplyModels(adapter, models)
 	d := httpserver.ProbeAdapter(ctx, httpserver.Settings{Adapter: adapter, Model: adapter.Model(), CompileCheck: cfg.Evaluation.CompileCheck || cfg.Evaluation.RunTests})
 	ok := writeErr == "" && d.Ready()
 
@@ -202,7 +205,9 @@ func runDoctor(args []string) {
 			fmt.Fprintf(os.Stderr, "[FAIL] live: %v\n", err)
 			os.Exit(1)
 		}
-		ok = doctorLive(ctx, newAdapter(cfg, root, kind), root, os.Stderr)
+		live := newAdapter(cfg, root, kind)
+		httpserver.ApplyModels(live, models)
+		ok = doctorLive(ctx, live, root, os.Stderr)
 		root.Close()
 	}
 	if !ok {
@@ -411,6 +416,7 @@ func runServe(args []string) error {
 		slog.Info("Installed default AGENTS.md, profile and skills", "files", n)
 	}
 	adapter := newAdapter(cfg, root, httpserver.SavedAdapter(ctx, db, cfg.Adapter.Kind))
+	httpserver.ApplyModels(adapter, httpserver.SavedModels(ctx, db))
 	runner := jobs.New(db, cfg.Jobs.MaxConcurrent)
 	runner.Files = root
 	runner.AutoRetry, runner.RetryDelay = cfg.Jobs.AutoRetry, cfg.Jobs.RetryDelay

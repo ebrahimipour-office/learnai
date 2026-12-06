@@ -9,6 +9,9 @@ import (
 // Modeler is implemented by adapters that know which model they run with ("" = the tool's default).
 type Modeler interface{ Model() string }
 
+// ModelSetter is implemented by adapters whose model can be picked on the settings page; "" restores config.toml's.
+type ModelSetter interface{ SetModel(string) }
+
 // ModelFor is the model a job records: the adapter's own when it knows it, else fallback.
 func ModelFor(a Adapter, fallback string) string {
 	if m, ok := a.(Modeler); ok {

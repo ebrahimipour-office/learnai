@@ -69,28 +69,29 @@ func newEnv(t *testing.T, opts ...func(*httpserver.Settings)) *env {
 		t.Fatal(err)
 	}
 	ad := &fake.Adapter{Scenario: fake.OK}
-	runner := jobs.New(db, 2)
-	runner.Poll, runner.Heartbeat, runner.Files = 20*time.Millisecond, time.Hour, root
-	runner.Register(domain.JobKindLesson, (&lessons.Service{DB: db, Root: root, Adapter: ad, Model: "m1",
-		Language: "fa", Timeout: time.Minute, Stall: time.Minute, MaxSource: 204800}).Handle)
 	exCfg := config.DefaultConfig(base).Exercises
-	runner.Register(domain.JobKindExercises, (&exercises.Service{DB: db, Root: root, Adapter: ad, Model: "m1",
-		Language: "fa", Timeout: time.Minute, Stall: time.Minute, Config: exCfg, MaxSource: 204800}).Handle)
-	runner.Register(domain.JobKindEvaluate, (&evaluation.Service{DB: db, Root: root, Adapter: ad, Model: "m1",
-		Language: "fa", Timeout: time.Minute, Stall: time.Minute, MaxAnswerBytes: 1024, MaxSource: 204800}).Handle)
-	runner.Register(domain.JobKindQA, (&qa.Service{DB: db, Root: root, Adapter: ad, Model: "m1",
-		Language: "fa", Timeout: time.Minute, Stall: time.Minute, MaxSource: 204800}).Handle)
-	runner.Register(domain.JobKindFlashcards, (&flashcards.Service{DB: db, Root: root, Adapter: ad, Model: "m1",
-		Language: "fa", Timeout: time.Minute, Stall: time.Minute, MaxSource: 204800}).Handle)
-	drafts := roadmaps.NewService(db, root)
-	analyzer := &roadmaps.Analyzer{Drafts: drafts, Adapter: ad, Model: "m1", Timeout: time.Minute, Stall: time.Minute}
-	runner.Register(domain.JobKindRoadmapAnalyze, analyzer.Handle)
-	runner.Register(domain.JobKindChapterDetect, analyzer.DetectChapters)
 	settings := httpserver.Settings{DB: db, Adapter: ad, Model: "m1", Exercises: exCfg, MaxAnswerBytes: 1024,
 		Maintenance: &maintenance.Service{DB: db, Root: root}}
 	for _, o := range opts {
 		o(&settings)
 	}
+	svc := settings.Adapter // jobs run with the page's adapter, so a test can swap both (T18.2)
+	runner := jobs.New(db, 2)
+	runner.Poll, runner.Heartbeat, runner.Files = 20*time.Millisecond, time.Hour, root
+	runner.Register(domain.JobKindLesson, (&lessons.Service{DB: db, Root: root, Adapter: svc, Model: "m1",
+		Language: "fa", Timeout: time.Minute, Stall: time.Minute, MaxSource: 204800}).Handle)
+	runner.Register(domain.JobKindExercises, (&exercises.Service{DB: db, Root: root, Adapter: svc, Model: "m1",
+		Language: "fa", Timeout: time.Minute, Stall: time.Minute, Config: exCfg, MaxSource: 204800}).Handle)
+	runner.Register(domain.JobKindEvaluate, (&evaluation.Service{DB: db, Root: root, Adapter: svc, Model: "m1",
+		Language: "fa", Timeout: time.Minute, Stall: time.Minute, MaxAnswerBytes: 1024, MaxSource: 204800}).Handle)
+	runner.Register(domain.JobKindQA, (&qa.Service{DB: db, Root: root, Adapter: svc, Model: "m1",
+		Language: "fa", Timeout: time.Minute, Stall: time.Minute, MaxSource: 204800}).Handle)
+	runner.Register(domain.JobKindFlashcards, (&flashcards.Service{DB: db, Root: root, Adapter: svc, Model: "m1",
+		Language: "fa", Timeout: time.Minute, Stall: time.Minute, MaxSource: 204800}).Handle)
+	drafts := roadmaps.NewService(db, root)
+	analyzer := &roadmaps.Analyzer{Drafts: drafts, Adapter: svc, Model: "m1", Timeout: time.Minute, Stall: time.Minute}
+	runner.Register(domain.JobKindRoadmapAnalyze, analyzer.Handle)
+	runner.Register(domain.JobKindChapterDetect, analyzer.DetectChapters)
 	runner.OverBudget = jobs.DailyBudget(db.Reader(), settings.TokenBudget) // as hub serve does (T17.2)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

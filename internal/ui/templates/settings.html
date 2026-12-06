@@ -98,6 +98,19 @@
 <ul class="note config-keys"><li><code>[adapter]</code> — agy</li><li><code>[adapter.claude]</code> — claude</li><li><code>[adapter.codex]</code> — codex</li><li><code>[adapter.anthropic]</code> — Anthropic API (کلید فقط از متغیر محیطی <code>ANTHROPIC_API_KEY</code>)</li></ul>
 {{if eq $.Adapter "codex"}}<p class="error" role="alert"><strong>هشدار امنیتی:</strong> ساندباکس Codex در حالت read-only دسترسی خواندن به تمام دیسک دارد و ایزولاسیون آن به پوشه کار محدود نمی‌شود.</p>{{end}}
 {{end}}
+{{if .ModelChoices}}
+<form method="post" action="/settings/model" class="adapter-form">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <label for="model">مدل <bdi>{{.Adapter}}</bdi>
+    <select id="model" name="model">
+      <option value=""{{if not .ModelPicked}} selected{{end}}>پیش‌فرض ابزار (یا مقدار config.toml)</option>
+      {{range .ModelChoices}}<option value="{{.}}"{{if and $.ModelPicked (eq . $.Model)}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+  </label>
+  <button type="submit">ذخیره</button>
+</form>
+{{else if not .Doctor}}<p class="note">برای دیدن و انتخاب مدل‌ها، Doctor را اجرا کنید.</p>
+{{end}}
 {{with .Doctor}}
 {{if .Hint}}<p class="error" role="alert">{{.Hint}}</p>{{else}}<p>آماده است.</p>{{end}}
 {{with .ModelWarn}}<p class="error" role="alert">{{.}}</p>{{end}}
@@ -108,7 +121,7 @@
   <dt>خروجی JSON بدون رابط</dt><dd>{{if .Caps.HeadlessJSON}}بله{{else}}خیر{{end}}</dd>
   <dt>خروجی ساختاریافته (<bdi><code>--json-schema</code></bdi>)</dt><dd>{{if .Caps.StructuredOutput}}بله{{else}}خیر{{end}}</dd>
   {{if eq $.Adapter "antigravity"}}<dt>رد نشدن مجوزها (<bdi><code>--dangerously-skip-permissions</code></bdi>، <bdi><code>adapter.skip_permissions</code></bdi>)</dt><dd>{{if $.SkipPermissions}}فعال (فقط همراه <bdi><code>--sandbox</code></bdi>){{else}}غیرفعال{{end}}</dd>{{end}}
-  <dt>مدل پیکربندی‌شده</dt><dd><bdi>{{or $.Model "پیش‌فرض ابزار"}}</bdi></dd>
+  <dt>مدل</dt><dd><bdi>{{or $.Model "پیش‌فرض ابزار"}}</bdi> <span class="note">({{if $.ModelPicked}}از تنظیمات{{else}}از config.toml{{end}})</span></dd>
   {{with .Go}}<dt>ابزار Go برای بررسی کامپایل/آزمون (<bdi><code>evaluation.compile_check</code></bdi>، <bdi><code>run_tests</code></bdi>)</dt><dd><bdi>{{.}}</bdi></dd>{{end}}
   <dt>مدل‌های در دسترس</dt><dd>{{range .Caps.Models}}<bdi><code>{{.}}</code></bdi> {{else}}—{{end}}</dd>
 </dl>
@@ -123,5 +136,19 @@
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <button type="submit">{{if .Doctor}}بررسی دوباره{{else}}بررسی ابزار{{end}}</button>
 </form>
+<div id="live">
+<h3>آزمون زنده</h3>
+{{with .Live}}
+{{if .OK}}<p role="status">{{.OK}} — <bdi>{{.Adapter}}</bdi></p>
+{{else}}<p class="error" role="alert">{{.Err}}</p>
+<details><summary>جزئیات فنی</summary><pre>{{.Detail}}</pre></details>{{end}}
+{{with .RawLogDir}}<p class="note">لاگ خام: <bdi dir="ltr"><code>{{.}}</code></bdi></p>{{end}}
+<p class="note">زمان آزمون: <bdi>{{.At.Format "2006-01-02 15:04:05"}}</bdi></p>
+{{end}}
+<form method="post" action="/settings/doctor/live">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <button type="submit">آزمون زنده (یک درخواست کوچک، توکن مصرف می‌کند)</button>
+</form>
+</div>
 </section>
 {{end}}

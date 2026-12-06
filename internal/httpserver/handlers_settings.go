@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -46,6 +47,7 @@ type Settings struct {
 // Doctor is one Probe result as shown on the settings page.
 type Doctor struct {
 	At        time.Time
+	Adapter   string // the tool that was probed; the model picker only trusts its own list
 	Caps      ai.Capabilities
 	Err       string // raw error, for "technical details"
 	Hint      string // actionable Persian message; "" = ready
@@ -63,7 +65,7 @@ const PrivacyNotice = "پاسخ‌ها و محتوای آموزشی برای پ�
 func ProbeAdapter(ctx context.Context, s Settings) Doctor {
 	caps, err := s.Adapter.Probe(ctx)
 	model := ai.ModelFor(s.Adapter, s.Model)
-	d := Doctor{At: time.Now(), Caps: caps}
+	d := Doctor{At: time.Now(), Adapter: s.Adapter.Name(), Caps: caps}
 	if s.CompileCheck {
 		out, err := exec.CommandContext(ctx, "go", "version").Output()
 		d.Go = strings.TrimSpace(string(out))
@@ -78,7 +80,7 @@ func ProbeAdapter(ctx context.Context, s Settings) Doctor {
 		d.Hint = ai.Message("auth_required")
 	case model != "" && len(caps.Models) > 0 && !slices.Contains(caps.Models, model):
 		tool, tomlKey := adapterModelInfo(s.Adapter.Name())
-		d.ModelWarn = fmt.Sprintf("مدل «%s» در فهرست `%s` نیست؛ مقدار `%s` را در config.toml اصلاح کنید.", model, tool, tomlKey)
+		d.ModelWarn = fmt.Sprintf("مدل «%s» در فهرست `%s` نیست؛ مدل دیگری را در همین صفحه انتخاب یا مقدار `%s` را در config.toml اصلاح کنید.", model, tool, tomlKey)
 	}
 	return d
 }
@@ -165,12 +167,30 @@ func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int,
 			return
 		}
 	}
-	a.render(w, status, "settings", "layout", &pageData{Title: "تنظیمات", Error: msg, Doctor: a.doctor(), BaseDir: a.root.BaseDir(), DBPath: filepath.Join(a.root.BaseDir(), "app.db"),
+	doc := a.doctor()
+	cur := a.current()
+	var choices []string
+	if _, ok := cur.(ai.ModelSetter); ok && doc != nil && doc.Adapter == cur.Name() {
+		choices = doc.Caps.Models
+	}
+	picked := SavedModels(r.Context(), a.settings.DB)[cur.Name()] != ""
+	a.probeMu.Lock()
+	live := a.lastLive
+	a.probeMu.Unlock()
+	a.render(w, status, "settings", "layout", &pageData{Title: "تنظیمات", Error: msg, Doctor: doc, ModelChoices: choices, ModelPicked: picked, Live: live, BaseDir: a.root.BaseDir(), DBPath: filepath.Join(a.root.BaseDir(), "app.db"),
 		Backups: backups, BackupsOn: a.settings.Maintenance != nil, BackupNote: backupNotes[r.URL.Query().Get("backup")],
 		Model: ai.ModelFor(a.settings.Adapter, a.settings.Model), Adapter: a.settings.Adapter.Name(), SkipPermissions: a.settings.SkipPermissions,
 		Adapters: a.adapterNames(), PrivacyAck: ack, Jalali: a.jalali.Load(), Privacy: PrivacyNotice, SkillUpdates: ups, Usage: usage,
 		TokensToday: today, TokenBudget: a.settings.TokenBudget,
 		NeedAck: r.URL.Query().Has("need_ack")})
+}
+
+// current is the tool new jobs run with.
+func (a *app) current() ai.Adapter {
+	if a.settings.Switch != nil {
+		return a.settings.Switch.Current()
+	}
+	return a.settings.Adapter
 }
 
 func (a *app) adapterNames() []string {
@@ -192,6 +212,51 @@ func SavedAdapter(ctx context.Context, db *store.DB, fallback string) string {
 	return v
 }
 
+const modelKeyPrefix = "adapter_model:"
+
+// SavedModels is the model picked per tool on the settings page (meta adapter_model:<name>); it wins over config.toml.
+func SavedModels(ctx context.Context, db *store.DB) map[string]string {
+	m := map[string]string{}
+	rows, err := db.Reader().QueryContext(ctx, `SELECT key, value FROM meta WHERE key LIKE 'adapter_model:%'`)
+	if err != nil {
+		slog.Error("reading adapter_model", "error", err)
+		return m
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k, v string
+		if rows.Scan(&k, &v) == nil {
+			m[strings.TrimPrefix(k, modelKeyPrefix)] = v
+		}
+	}
+	return m
+}
+
+// ApplyModels sets each saved model on its tool in sw (hub serve and hub doctor, after SavedModels).
+func ApplyModels(sw *ai.Switch, models map[string]string) {
+	for name, m := range models {
+		if s, ok := sw.Get(name).(ai.ModelSetter); ok {
+			s.SetModel(m)
+		}
+	}
+}
+
+// whenIdle runs fn only while no job is queued or running, serialised against Enqueue (CR-42);
+// otherwise it returns domain.ErrScopeBusy.
+func (a *app) whenIdle(ctx context.Context, fn func() error) error {
+	if a.runner != nil {
+		return a.runner.WithIdle(ctx, fn)
+	}
+	var busy int
+	if err := a.settings.DB.Writer().QueryRowContext(ctx, `SELECT COUNT(*) FROM jobs WHERE status IN ('queued','running')`).Scan(&busy); err != nil {
+		return err
+	}
+	if busy > 0 {
+		return domain.ErrScopeBusy
+	}
+	return fn()
+}
+
 // selectAdapter switches the AI tool for new jobs. It is refused while any job is queued or
 // running (using Runner.WithIdle to serialise against Enqueue; CR-42), because a job reads
 // the adapter's name, model and Run at different moments.
@@ -210,24 +275,7 @@ func (a *app) selectAdapter(w http.ResponseWriter, r *http.Request) {
 		return a.settings.Switch.Set(name) // validated above
 	}
 
-	var err error
-	if a.runner != nil {
-		err = a.runner.WithIdle(r.Context(), saveAndSwitch)
-	} else {
-		var busy int
-		if queryErr := a.settings.DB.Writer().QueryRowContext(r.Context(),
-			`SELECT COUNT(*) FROM jobs WHERE status IN ('queued','running')`).Scan(&busy); queryErr != nil {
-			slog.Error("counting active jobs", "error", queryErr)
-			http.Error(w, "خطای داخلی", http.StatusInternalServerError)
-			return
-		}
-		if busy > 0 {
-			err = domain.ErrScopeBusy
-		} else {
-			err = saveAndSwitch()
-		}
-	}
-
+	err := a.whenIdle(r.Context(), saveAndSwitch)
 	if errors.Is(err, domain.ErrScopeBusy) {
 		a.renderSettings(w, r, http.StatusConflict, "تا پایان کارهای در حال اجرا نمی‌توان ابزار هوش مصنوعی را عوض کرد.")
 		return
@@ -239,10 +287,92 @@ func (a *app) selectAdapter(w http.ResponseWriter, r *http.Request) {
 	}
 
 	a.probeMu.Lock()
-	a.lastProbe = nil // the doctor result belonged to the previous tool
+	a.lastProbe, a.lastLive = nil, nil // both belonged to the previous tool
 	a.probeMu.Unlock()
 	slog.Info("AI tool selected", "adapter", name)
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+}
+
+var errBadModel = errors.New("model not in the last doctor's list")
+
+// selectModel picks the current tool's model (T18.2): "" (tool default) or one id the last doctor
+// of that same tool listed. Saved as meta adapter_model:<name>; "" deletes it so config.toml applies again.
+func (a *app) selectModel(w http.ResponseWriter, r *http.Request) {
+	m := r.FormValue("model")
+	err := a.whenIdle(r.Context(), func() error {
+		cur := a.current()
+		s, ok := cur.(ai.ModelSetter)
+		d := a.doctor()
+		if !ok || m != "" && (d == nil || d.Adapter != cur.Name() || !slices.Contains(d.Caps.Models, m)) {
+			return errBadModel
+		}
+		var err error
+		if m == "" {
+			_, err = a.settings.DB.Writer().ExecContext(r.Context(), `DELETE FROM meta WHERE key = ?`, modelKeyPrefix+cur.Name())
+		} else {
+			_, err = a.settings.DB.Writer().ExecContext(r.Context(),
+				`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, modelKeyPrefix+cur.Name(), m)
+		}
+		if err == nil {
+			s.SetModel(m)
+		}
+		return err
+	})
+	switch {
+	case errors.Is(err, errBadModel):
+		a.renderSettings(w, r, http.StatusUnprocessableEntity, "مدل نامعتبر است؛ Doctor را اجرا کنید و از فهرست همان ابزار انتخاب کنید.")
+	case errors.Is(err, domain.ErrScopeBusy):
+		a.renderSettings(w, r, http.StatusConflict, "تا پایان کارهای در حال اجرا نمی‌توان مدل را عوض کرد.")
+	case err != nil:
+		slog.Error("saving adapter_model", "error", err)
+		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+	default:
+		a.probeMu.Lock()
+		a.lastLive = nil // it measured the previous model
+		a.probeMu.Unlock()
+		slog.Info("AI model selected", "adapter", a.current().Name(), "model", m)
+		http.Redirect(w, r, "/settings", http.StatusSeeOther)
+	}
+}
+
+// Live is the last live check shown on /settings.
+type Live struct {
+	At        time.Time
+	Adapter   string
+	OK        string // «✓ پاسخ در X ثانیه، Y توکن»; "" = failed
+	Err       string // ai.Message of the failure
+	Detail    string // raw error
+	RawLogDir string
+}
+
+// liveTimeout bounds one live check from /settings.
+const liveTimeout = 2 * time.Minute
+
+// runLive sends one real pong request (T18.2; spends tokens, so behind requireAck). It runs inside
+// the request, one at a time; a second click meanwhile gets 409.
+func (a *app) runLive(w http.ResponseWriter, r *http.Request) {
+	if !a.liveMu.TryLock() {
+		a.renderSettings(w, r, http.StatusConflict, "یک آزمون زنده در حال اجراست؛ کمی بعد دوباره امتحان کنید.")
+		return
+	}
+	defer a.liveMu.Unlock()
+	ctx, cancel := context.WithTimeout(r.Context(), liveTimeout)
+	defer cancel()
+	res, err := ai.LiveCheck(ctx, a.settings.Adapter, a.root)
+	if r.Context().Err() != nil { // client went away; don't cache a canceled result
+		return
+	}
+	l := &Live{At: time.Now(), Adapter: res.Adapter, RawLogDir: res.RawLogDir}
+	if err != nil {
+		l.Err, l.Detail = ai.Message(ai.Code(err)), err.Error()
+	} else {
+		tokens := cmp.Or(res.Usage.TotalTokens, res.Usage.InputTokens+res.Usage.OutputTokens)
+		l.OK = fmt.Sprintf("✓ پاسخ در %.1f ثانیه، %d توکن", res.Duration.Seconds(), tokens)
+	}
+	a.probeMu.Lock()
+	a.lastLive = l
+	a.probeMu.Unlock()
+	http.Redirect(w, r, "/settings#live", http.StatusSeeOther)
 }
 
 // upgradeSkill replaces an outdated installed skill with the embedded one after a backup copy (§13.2).
