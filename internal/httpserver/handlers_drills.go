@@ -44,11 +44,15 @@ func (a *app) fillDrills(r *http.Request, d *pageData) {
 		}
 		return
 	}
+	d.Reveal = newReveal(ans)
+}
+
+func newReveal(ans *topics.DrillAnswer) *drillReveal {
 	rv := &drillReveal{DrillAnswer: ans, Explanation: render.Markdown([]byte(ans.Explanation))}
 	if ans.Choice == "output" && ans.Kind == "output" {
 		rv.DiffLine = topics.DiffLine(ans.Prediction, ans.Expected)
 	}
-	d.Reveal = rv
+	return rv
 }
 
 // buildDrills queues a drills job on the current lesson (T16.5); it runs AI code, so only with run_tests on.
@@ -105,7 +109,12 @@ func (a *app) answerDrill(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	to := "/topics/" + strconv.FormatInt(id, 10) + "#drills"
-	if ans > 0 {
+	switch review := r.FormValue("return") == "review"; { // only this exact value: no open redirect
+	case review && ans > 0:
+		to = "/review?topic=" + strconv.FormatInt(id, 10) + "&answer=" + strconv.FormatInt(ans, 10) + "#drill-result"
+	case review:
+		to = "/review"
+	case ans > 0:
 		to = "/topics/" + strconv.FormatInt(id, 10) + "?answer=" + strconv.FormatInt(ans, 10) + "#drill-result"
 	}
 	http.Redirect(w, r, to, http.StatusSeeOther)

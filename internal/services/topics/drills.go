@@ -75,9 +75,7 @@ func (s *Service) Drills(ctx context.Context, topicID int64, now time.Time) (*Dr
 
 // DueDrills lists active topics with drills due at now, most due first.
 func (s *Service) DueDrills(ctx context.Context, now time.Time) ([]DueTopic, error) {
-	return s.dueTopics(ctx, `SELECT t.id, t.title, COUNT(*) FROM drills d
-		JOIN topics t ON t.id = d.topic_id AND t.state = 'active'
-		WHERE d.due_at <= ? GROUP BY t.id ORDER BY COUNT(*) DESC, t.id`, now)
+	return s.dueTopics(ctx, `SELECT t.id, t.title, COUNT(*)`+dueDrillsFrom+` GROUP BY t.id ORDER BY COUNT(*) DESC, t.id`, now)
 }
 
 // DrillChoices are the answers a prediction picks from; the same values as drills.kind.

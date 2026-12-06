@@ -82,6 +82,11 @@ type pageData struct {
 	Review              *topics.Review    // T10.17: «برای مرور»; nil = nothing evaluated yet
 	DueCards            []topics.DueTopic // T11.3: topics with due review cards
 	DueDrills           []topics.DueTopic // T16.6: topics with due drills; nil with run_tests off
+	DueTotal            int               // T18.3: due cards + drills, for «شروع مرور (N)»
+	Next                *topics.DueItem   // T18.3: /review's current item; nil = done
+	NextCard            *cardRow          // Next's card, rendered
+	Left                topics.DueCounts  // due items left, Next included
+	RevealTopic         int64             // topic of the drill answer /review reveals
 
 	Panel     *topics.Panel
 	Viewing   *topics.LessonVersion // lesson version shown; nil = none
@@ -188,9 +193,12 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 		"fileKind":    func(s string) string { return fileKindLabels[s] },
 		"scoreTrend":  scoreTrend,
 		"errorType":   func(s string) string { return cmp.Or(errorTypeLabels[s], s) },
+		"item": func(topicID int64, csrf, ret string, x any) itemData {
+			return itemData{TopicID: topicID, CSRF: csrf, Return: ret, X: x}
+		},
 	}
-	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync", "batch"} {
-		a.pages[p] = template.Must(template.New(p).Funcs(funcs).ParseFS(ui.FS, "templates/layout.html", "templates/"+p+".html"))
+	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync", "batch", "review"} {
+		a.pages[p] = template.Must(template.New(p).Funcs(funcs).ParseFS(ui.FS, "templates/layout.html", "templates/items.html", "templates/"+p+".html"))
 	}
 	var cal string
 	if err := settings.DB.Reader().QueryRow(`SELECT value FROM meta WHERE key = 'calendar'`).Scan(&cal); err != nil && !errors.Is(err, sql.ErrNoRows) {

@@ -70,6 +70,9 @@ func (a *app) listTopics(w http.ResponseWriter, r *http.Request) {
 			slog.Error("loading due drills", "error", err)
 		}
 	}
+	for _, d := range append(data.DueCards, data.DueDrills...) {
+		data.DueTotal += d.N
+	}
 	a.render(w, http.StatusOK, "topics", "layout", data)
 }
 

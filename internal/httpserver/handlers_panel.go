@@ -336,7 +336,11 @@ func (a *app) gradeCard(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, "/topics/"+strconv.FormatInt(id, 10)+"#cards", http.StatusSeeOther)
+	to := "/topics/" + strconv.FormatInt(id, 10) + "#cards"
+	if r.FormValue("return") == "review" { // only this exact value: no open redirect
+		to = "/review"
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
 func (a *app) afterEnqueue(w http.ResponseWriter, r *http.Request, topicID int64, err error) {

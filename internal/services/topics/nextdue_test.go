@@ -1,0 +1,68 @@
+package topics_test
+
+import (
+	"context"
+	"testing"
+	"time"
+)
+
+// T18.3: /review takes cards first, then drills; oldest due first; only active topics and current lessons.
+func TestNextDue(t *testing.T) {
+	s, db := setup(t, md)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	w := db.Writer()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := w.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	topic := func(title string) (id int64) {
+		t.Helper()
+		if err := w.QueryRow(`SELECT id FROM topics WHERE title = ?`, title).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	ts := func(d time.Duration) string { return now.Add(d).Format("2006-01-02T15:04:05.000Z") }
+	a, b, c := topic("نوع‌ها"), topic("کتابخانه استاندارد"), topic("گوروتین")
+	exec(`INSERT INTO jobs (id, kind, scope_key, topic_id, adapter, status) VALUES (900, 'flashcards', 'x', ?, 'fake', 'succeeded')`, a)
+	for i, x := range []struct {
+		topic   int64
+		version int
+		current int
+	}{{a, 1, 0}, {a, 2, 1}, {b, 1, 1}, {c, 1, 1}} {
+		id := 900 + i
+		exec(`INSERT INTO files (id, topic_id, rel_path, kind, sha256, size_bytes) VALUES (?, ?, ?, 'lesson', 's', 1)`, id, x.topic, "topics/x/"+string(rune('a'+i)))
+		exec(`INSERT INTO lesson_versions (id, topic_id, version, file_id, keywords, is_current, model) VALUES (?, ?, ?, ?, '[]', ?, 'm')`, id, x.topic, x.version, id, x.current)
+	}
+	card := func(id, topicID, version int64, due string) {
+		exec(`INSERT INTO flashcards (id, topic_id, lesson_version_id, front, back, due_at, job_id) VALUES (?, ?, ?, 'f', 'b', ?, 900)`, id, topicID, version, due)
+	}
+	card(1, a, 900, ts(-5*time.Hour)) // old lesson version: out
+	card(2, a, 901, ts(-time.Hour))
+	card(3, b, 902, ts(-2*time.Hour)) // oldest current card
+	card(4, b, 902, ts(time.Hour))    // not due
+	card(5, c, 903, ts(-9*time.Hour)) // archived topic: out
+	drill := func(id, topicID int64, due string) {
+		exec(`INSERT INTO drills (id, topic_id, lesson_version_id, concept, program, kind, expected, explanation_md, due_at, job_id)
+			VALUES (?, ?, 901, 'c', 'p', 'output', 'x', 'e', ?, 900)`, id, topicID, due)
+	}
+	drill(1, a, ts(-time.Hour))
+	drill(2, b, ts(-3*time.Hour)) // oldest drill
+	drill(3, c, ts(-9*time.Hour)) // archived
+	exec(`UPDATE topics SET state = 'archived' WHERE id = ?`, c)
+
+	it, n, err := s.NextDue(ctx, now, true)
+	if err != nil || it == nil || it.Kind != "card" || it.Card.ID != 3 || it.TopicID != b || it.TopicTitle != "کتابخانه استاندارد" || n.Cards != 2 || n.Drills != 2 {
+		t.Fatalf("first: %+v %+v %v, want card 3 of b, 2 cards and 2 drills", it, n, err)
+	}
+	exec(`UPDATE flashcards SET due_at = ? WHERE id IN (2, 3)`, ts(time.Hour))
+	if it, n, err = s.NextDue(ctx, now, true); err != nil || it == nil || it.Kind != "drill" || it.Drill.ID != 2 || it.TopicID != b || n != (struct{ Cards, Drills int }{0, 2}) {
+		t.Fatalf("after cards: %+v %+v %v, want drill 2", it, n, err)
+	}
+	if it, n, err = s.NextDue(ctx, now, false); err != nil || it != nil || n.Drills != 0 {
+		t.Fatalf("drills off: %+v %+v %v, want nothing", it, n, err)
+	}
+}

@@ -17,18 +17,10 @@
 </section>{{end}}
 {{if or .Review .DueCards .DueDrills}}<section class="resume review" aria-labelledby="review-h">
   <h2 id="review-h">برای مرور</h2>
+  {{if .DueTotal}}<p><a href="/review" class="button primary">شروع مرور ({{fa .DueTotal}})</a></p>{{end}}
   {{with .DueCards}}<p class="status-counts">کارت‌های سررسید: {{range .}}<span><a href="/topics/{{.ID}}#cards"><bdi>{{.Title}}</bdi></a> <strong>{{fa .N}}</strong></span> {{end}}</p>{{end}}
   {{with .DueDrills}}<p class="status-counts">تمرین‌های پیش‌بینی سررسید: {{range .}}<span><a href="/topics/{{.ID}}#drills"><bdi>{{.Title}}</bdi></a> <strong>{{fa .N}}</strong></span> {{end}}</p>{{end}}
-  {{with .Review}}
-  {{if .Errors}}<p class="status-counts">پرتکرارترین خطاها: {{range .Errors}}<span>{{errorType .Type}} <strong>{{fa .N}}</strong></span> {{end}}</p>{{end}}
-  {{if .Topics}}<ul>{{range .Topics}}
-    <li><a href="/topics/{{.ID}}/reports"><bdi>{{.Title}}</bdi></a>
-      {{if .Low}}<span class="badge warn">نمره {{num .Score}}</span>{{end}}
-      {{if .Stale}}<span class="badge">آخرین ارزیابی: {{localTime .FinishedAt}}</span>{{end}}
-      {{with .Errors}}<small class="hint">— {{range $i, $e := .}}{{if $i}}، {{end}}{{errorType $e.Type}} ({{fa $e.N}}){{end}}</small>{{end}}</li>
-  {{end}}</ul>
-  {{else}}<p class="note">موضوعی با نمره پایین یا ارزیابی قدیمی نیست.</p>{{end}}
-  {{end}}
+  {{with .Review}}{{template "weak-topics" .}}{{end}}
 </section>{{end}}
 <form method="get" action="/topics" role="search"
       hx-get="/topics" hx-trigger="input delay:300ms" hx-target="#topic-results" hx-swap="outerHTML" hx-push-url="true">

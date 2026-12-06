@@ -1,0 +1,58 @@
+{{/* T18.3: review items shared by the topic page and /review. item gives TopicID, CSRF, Return ("" or "review") and X, the card or drill. */}}
+{{define "card-item"}}<div class="card-item">
+      <div class="md" dir="auto">{{.X.Front}}</div>
+      <details><summary>نمایش پاسخ <span class="note">· جعبه {{fa .X.Box}}</span></summary>
+        <div class="md" dir="auto">{{.X.Back}}</div>
+        <form method="post" action="/topics/{{.TopicID}}/cards/{{.X.ID}}" class="grade">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+          {{with .Return}}<input type="hidden" name="return" value="{{.}}">{{end}}
+          <input type="hidden" name="box" value="{{.X.Box}}">
+          <button type="submit" name="knew" value="1">بلد بودم</button>
+          <button type="submit" name="knew" value="0">بلد نبودم</button>
+        </form>
+      </details>
+    </div>{{end}}
+
+{{define "drill-item"}}<div class="card-item">
+      <p><bdi>{{.X.Concept}}</bdi> <span class="note">· جعبه {{fa .X.Box}}</span></p>
+      <div class="md" dir="ltr"><pre><code>{{.X.Program}}</code></pre></div>
+      <form method="post" action="/topics/{{.TopicID}}/drills/{{.X.ID}}" class="drill">
+        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+        {{with .Return}}<input type="hidden" name="return" value="{{.}}">{{end}}
+        <fieldset><legend>این برنامه چه چاپ می‌کند؟</legend>
+          <label><input type="radio" name="choice" value="output" checked> خروجی این است:</label>
+          <textarea name="prediction" rows="4" dir="ltr" maxlength="8192" aria-label="خروجی پیش‌بینی‌شده"></textarea>
+          <label><input type="radio" name="choice" value="nondeterministic"> خروجی ثابت نیست (هر اجرا ممکن است فرق کند)</label>
+          <label><input type="radio" name="choice" value="compile_error"> کامپایل نمی‌شود</label>
+        </fieldset>
+        <fieldset><legend>چقدر مطمئنی؟</legend>
+          <label><input type="radio" name="confidence" value="1" required> کم</label>
+          <label><input type="radio" name="confidence" value="2"> متوسط</label>
+          <label><input type="radio" name="confidence" value="3"> زیاد</label>
+        </fieldset>
+        <button type="submit">ثبت پیش‌بینی</button>
+      </form>
+    </div>{{end}}
+
+{{define "drill-reveal"}}<div id="drill-result" class="card-item drill-result" role="status">
+      <p><strong>{{if .Correct}}✓ درست پیش‌بینی کردی.{{else}}✗ پیش‌بینی درست نبود.{{end}}</strong>
+        <span class="note">· <bdi>{{.Concept}}</bdi> · اطمینان {{if eq .Confidence 3}}زیاد{{else if eq .Confidence 2}}متوسط{{else}}کم{{end}} · جعبه بعدی {{fa .Box}}</span></p>
+      <p>{{if eq .Kind "nondeterministic"}}خروجی این برنامه ثابت نیست؛ یک نمونه از اجرای واقعی:{{else if eq .Kind "compile_error"}}این برنامه کامپایل نمی‌شود؛ پیام کامپایلر:{{else}}خروجی واقعی:{{end}}</p>
+      <pre dir="ltr"><code>{{.Expected}}</code></pre>
+      {{if eq .Choice "output"}}<p>پیش‌بینی تو{{if .DiffLine}} (اولین تفاوت در خط {{fa .DiffLine}}){{end}}:</p>
+      <pre dir="ltr"><code>{{.Prediction}}</code></pre>
+      {{else}}<p>پیش‌بینی تو: {{if eq .Choice "nondeterministic"}}خروجی ثابت نیست{{else}}کامپایل نمی‌شود{{end}}</p>{{end}}
+      <div class="md" dir="auto">{{.Explanation}}</div>
+    </div>{{end}}
+
+{{/* «برای مرور» weak topics of a *topics.Review, on /topics and when /review is done. */}}
+{{define "weak-topics"}}
+  {{if .Errors}}<p class="status-counts">پرتکرارترین خطاها: {{range .Errors}}<span>{{errorType .Type}} <strong>{{fa .N}}</strong></span> {{end}}</p>{{end}}
+  {{if .Topics}}<ul>{{range .Topics}}
+    <li><a href="/topics/{{.ID}}/reports"><bdi>{{.Title}}</bdi></a>
+      {{if .Low}}<span class="badge warn">نمره {{num .Score}}</span>{{end}}
+      {{if .Stale}}<span class="badge">آخرین ارزیابی: {{localTime .FinishedAt}}</span>{{end}}
+      {{with .Errors}}<small class="hint">— {{range $i, $e := .}}{{if $i}}، {{end}}{{errorType $e.Type}} ({{fa $e.N}}){{end}}</small>{{end}}</li>
+  {{end}}</ul>
+  {{else}}<p class="note">موضوعی با نمره پایین یا ارزیابی قدیمی نیست.</p>{{end}}
+{{end}}
