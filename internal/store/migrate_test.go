@@ -412,3 +412,34 @@ func TestMigrate0018QAReportItem(t *testing.T) {
 		t.Error("a missing attempt item must be rejected")
 	}
 }
+
+// T19.2: 0019 rebuilds jobs for kind 'project'; old rows and the five jobs indexes survive; projects
+// keeps one row per topic version.
+func TestMigrate0019Projects(t *testing.T) {
+	d := openAt(t, 18)
+	w := d.writer
+	mustExec(t, w, `INSERT INTO roadmaps (id, slug, title, select_rule) VALUES (1, 'r', 'R', '{}')`)
+	mustExec(t, w, `INSERT INTO topics (id, roadmap_id, stable_key, title, title_norm, ord, slug, dir_name) VALUES (7, 1, 'k', 'T', 't', 1, 't', '01-t')`)
+	mustExec(t, w, `INSERT INTO files (id, topic_id, kind, rel_path, sha256, size_bytes) VALUES (40, 7, 'rubric', 'topics/01-t/.internal/project-v1.json', 'h', 3)`)
+	mustExec(t, w, `INSERT INTO jobs (id, kind, scope_key, topic_id, status) VALUES (90, 'drills', 'topic:7', 7, 'succeeded')`)
+	if err := d.migrateTo(19); err != nil {
+		t.Fatalf("migrate to 19: %v", err)
+	}
+	var n int
+	if err := w.QueryRow(`SELECT COUNT(*) FROM jobs WHERE id = 90`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("old jobs = %d (%v), want 1", n, err)
+	}
+	mustExec(t, w, `INSERT INTO jobs (id, kind, scope_key, topic_id, status) VALUES (91, 'project', 'topic:7', 7, 'running')`)
+	if err := w.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND tbl_name = 'jobs' AND name IN ('uq_jobs_active_scope','idx_jobs_queue','idx_jobs_topic','idx_jobs_scope','idx_jobs_finished')`).Scan(&n); err != nil || n != 5 {
+		t.Errorf("jobs indexes = %d (%v), want 5", n, err)
+	}
+	mustExec(t, w, `INSERT INTO projects (topic_id, version, spec_file, job_id) VALUES (7, 1, 40, 91)`)
+	for _, bad := range []string{
+		`INSERT INTO projects (topic_id, version, spec_file, job_id) VALUES (7, 1, 40, 91)`,
+		`INSERT INTO projects (topic_id, version, spec_file, job_id) VALUES (7, 0, 40, 91)`,
+	} {
+		if _, err := w.Exec(bad); err == nil {
+			t.Errorf("must be rejected: %s", bad)
+		}
+	}
+}

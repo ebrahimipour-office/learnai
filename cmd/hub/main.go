@@ -31,6 +31,7 @@ import (
 	"learninghub/internal/services/flashcards"
 	"learninghub/internal/services/lessons"
 	"learninghub/internal/services/maintenance"
+	"learninghub/internal/services/projects"
 	"learninghub/internal/services/qa"
 	"learninghub/internal/services/rebuild"
 	"learninghub/internal/services/roadmaps"
@@ -450,6 +451,10 @@ func runServe(args []string) error {
 		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
 		Timeout: cfg.Jobs.TimeoutLesson, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
 		RunTests: cfg.Evaluation.RunTests, RunTimeout: cfg.Evaluation.TestTimeout,
+	}).Handle)
+	runner.Register(domain.JobKindProject, (&projects.Service{
+		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
+		Timeout: cfg.Jobs.TimeoutExercises, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
 	}).Handle)
 	analyzer := &roadmaps.Analyzer{
 		Drafts: drafts, Adapter: adapter, Model: cfg.Adapter.Model, Timeout: cfg.Jobs.TimeoutAnalyze, Stall: cfg.Jobs.StallTimeout,
