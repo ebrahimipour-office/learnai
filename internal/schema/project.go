@@ -94,3 +94,50 @@ func ValidateAIProjectOutput(data []byte) (Project, error) {
 	}
 	return p, nil
 }
+
+// ProjectEvaluation is the AI's grade of a chapter project's criteria (T19.3); the tests are the app's.
+type ProjectEvaluation struct {
+	CriteriaScores []ProjectCriterionScore `json:"criteria_scores"`
+	Errors         []json.RawMessage       `json:"errors"`
+	Strengths      []string                `json:"strengths"`
+	TeachingNotes  string                  `json:"teaching_notes_markdown"`
+}
+
+type ProjectCriterionScore struct {
+	CriterionID string `json:"criterion_id"`
+	Awarded     int    `json:"awarded"`
+	Comment     string `json:"comment"`
+}
+
+// ValidateAIProjectEvaluation checks the AI grade against its schema and the project's criteria:
+// each criterion scored exactly once and never above its max_points.
+func ValidateAIProjectEvaluation(data []byte, criteria []Criterion) (ProjectEvaluation, error) {
+	var e ProjectEvaluation
+	if err := ensureInitialized(); err != nil {
+		return e, err
+	}
+	if err := validateData(aiProjectEvalSchema, data); err != nil {
+		return e, err
+	}
+	if err := json.Unmarshal(data, &e); err != nil {
+		return e, err
+	}
+	left := map[string]int{}
+	for _, c := range criteria {
+		left[c.ID] = c.MaxPoints
+	}
+	for _, s := range e.CriteriaScores {
+		m, ok := left[s.CriterionID]
+		if !ok {
+			return e, fmt.Errorf("criterion %q is not in the project or scored twice", s.CriterionID)
+		}
+		if s.Awarded > m {
+			return e, fmt.Errorf("criterion %s: awarded %d over max %d", s.CriterionID, s.Awarded, m)
+		}
+		delete(left, s.CriterionID)
+	}
+	if len(left) > 0 {
+		return e, fmt.Errorf("%d criteria not scored", len(left))
+	}
+	return e, nil
+}

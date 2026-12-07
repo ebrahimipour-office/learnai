@@ -54,3 +54,25 @@ func TestValidateAIProjectOutput(t *testing.T) {
 		}
 	}
 }
+
+// T19.3: the AI grade must score every project criterion once, within its max.
+func TestValidateAIProjectEvaluation(t *testing.T) {
+	crit := []schema.Criterion{{ID: "c1", MaxPoints: 60}, {ID: "c2", MaxPoints: 40}}
+	grade := func(scores string) []byte {
+		return []byte(`{"criteria_scores":[` + scores + `],"errors":[],"strengths":["s"],"teaching_notes_markdown":"n"}`)
+	}
+	ok := `{"criterion_id":"c1","awarded":60,"comment":""},{"criterion_id":"c2","awarded":10,"comment":""}`
+	if e, err := schema.ValidateAIProjectEvaluation(grade(ok), crit); err != nil || len(e.CriteriaScores) != 2 {
+		t.Fatalf("valid grade: %v %+v", err, e)
+	}
+	for name, scores := range map[string]string{
+		"over max": `{"criterion_id":"c1","awarded":61,"comment":""},{"criterion_id":"c2","awarded":0,"comment":""}`,
+		"missing":  `{"criterion_id":"c1","awarded":1,"comment":""}`,
+		"twice":    `{"criterion_id":"c1","awarded":1,"comment":""},{"criterion_id":"c1","awarded":1,"comment":""},{"criterion_id":"c2","awarded":0,"comment":""}`,
+		"unknown":  `{"criterion_id":"c9","awarded":1,"comment":""},{"criterion_id":"c1","awarded":1,"comment":""},{"criterion_id":"c2","awarded":0,"comment":""}`,
+	} {
+		if _, err := schema.ValidateAIProjectEvaluation(grade(scores), crit); err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+	}
+}

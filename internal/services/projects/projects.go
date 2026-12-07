@@ -41,6 +41,9 @@ type Service struct {
 	Timeout   time.Duration // config jobs.timeout_exercises
 	Stall     time.Duration // config jobs.stall_timeout
 	MaxSource int64         // config limits.max_source_bytes; caps lesson.md and source.md
+
+	RunTests    bool          // config evaluation.run_tests: Evaluate runs the reference tests (T19.3)
+	TestTimeout time.Duration // config evaluation.test_timeout; 0 = 60s
 }
 
 // ProjectRel is the folder the learner works in; SpecRel is the reference copy used for grading.
@@ -89,16 +92,8 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 		return ErrNotChapter
 	}
 
-	in := prompt.Input{JobID: j.ID, Task: ai.TaskProject, Files: map[string][]byte{}}
-	for _, f := range []struct {
-		dst *[]byte
-		rel string
-	}{{&in.Agents, "AGENTS.md"}, {&in.Profile, "profile.md"}, {&in.Skill, skills.SkillRel(skillName)}} {
-		if *f.dst, err = s.Root.ReadFile(f.rel); err != nil {
-			return fmt.Errorf("reading %s: %w", f.rel, err)
-		}
-	}
-	if in.Schema, err = schema.GetSchemaBytes("ai-project-output.schema.json"); err != nil {
+	in, err := s.input(j.ID, ai.TaskProject, skillName, "ai-project-output.schema.json")
+	if err != nil {
 		return err
 	}
 	for name, rel := range map[string]string{"lesson.md": lessonRel, "source.md": sourceRel} {
@@ -113,6 +108,35 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 		"max_files": schema.ProjectMaxFiles, "max_bytes": schema.ProjectMaxBytes}, "", "  "); err != nil {
 		return err
 	}
+	var p schema.Project
+	if err := s.ask(ctx, j.ID, in, func(raw json.RawMessage) (err error) {
+		p, err = schema.ValidateAIProjectOutput(raw)
+		return err
+	}); err != nil {
+		return err
+	}
+	return j.Commit(ctx, func(ctx context.Context) error { return s.commit(ctx, j, dir, version, p) })
+}
+
+// input reads AGENTS.md, profile.md, the skill and the output schema every AI call of this package sends.
+func (s *Service) input(jobID int64, task ai.Task, skill, schemaFile string) (prompt.Input, error) {
+	in := prompt.Input{JobID: jobID, Task: task, Files: map[string][]byte{}}
+	var err error
+	for _, f := range []struct {
+		dst *[]byte
+		rel string
+	}{{&in.Agents, "AGENTS.md"}, {&in.Profile, "profile.md"}, {&in.Skill, skills.SkillRel(skill)}} {
+		if *f.dst, err = s.Root.ReadFile(f.rel); err != nil {
+			return in, fmt.Errorf("reading %s: %w", f.rel, err)
+		}
+	}
+	in.Schema, err = schema.GetSchemaBytes(schemaFile)
+	return in, err
+}
+
+// ask runs one AI call with in and records it on the job; check validates the output (one retry on invalid).
+func (s *Service) ask(ctx context.Context, jobID int64, in prompt.Input, check func(json.RawMessage) error) error {
+	db := s.DB.Writer()
 	req, err := (&prompt.Composer{Root: s.Root}).Compose(in)
 	if err != nil {
 		return err
@@ -121,13 +145,11 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 	req.Model, req.Timeout, req.StallTimeout = model, s.Timeout, s.Stall
 	inputs, _ := json.Marshal(in.Files)
 	if _, err := db.ExecContext(ctx, `UPDATE jobs SET phase = 'ai', inputs_fingerprint = ?, adapter = ?, model = ?, skill = ?, skill_version = ? WHERE id = ?`,
-		fsx.HashBytes(inputs), s.Adapter.Name(), model, req.Skill.Name, req.Skill.Version, j.ID); err != nil {
+		fsx.HashBytes(inputs), s.Adapter.Name(), model, req.Skill.Name, req.Skill.Version, jobID); err != nil {
 		return err
 	}
-
-	var p schema.Project
-	resp, err := ai.WatchValid(ctx, s.Adapter, req, nil, func(raw json.RawMessage) (err error) {
-		if p, err = schema.ValidateAIProjectOutput(raw); err != nil {
+	resp, err := ai.WatchValid(ctx, s.Adapter, req, nil, func(raw json.RawMessage) error {
+		if err := check(raw); err != nil {
 			return fmt.Errorf("%w: %v", ai.ErrInvalidOutput, err)
 		}
 		return nil
@@ -135,14 +157,11 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 	if resp != nil {
 		usage, _ := json.Marshal(resp.Usage)
 		if _, uerr := db.ExecContext(context.WithoutCancel(ctx), `UPDATE jobs SET usage = ?, log_dir = ? WHERE id = ?`,
-			string(usage), resp.RawLogDir, j.ID); uerr != nil {
+			string(usage), resp.RawLogDir, jobID); uerr != nil {
 			return errors.Join(err, uerr)
 		}
 	}
-	if err != nil {
-		return err
-	}
-	return j.Commit(ctx, func(ctx context.Context) error { return s.commit(ctx, j, dir, version, p) })
+	return err
 }
 
 type file struct {

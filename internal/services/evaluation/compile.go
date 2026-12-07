@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"io"
 	"os"
 	"os/exec"
 	"path"
@@ -67,6 +68,9 @@ func openSandbox(root *fsx.Root, name string, files map[string][]byte) (s sandbo
 		return s, done, err.Error()
 	}
 	for n, b := range files {
+		if err := root.MkdirAll(path.Dir(path.Join(rel, n)), 0o755); err != nil {
+			return s, done, err.Error()
+		}
 		if err := root.WriteNew(path.Join(rel, n), b, 0o644); err != nil {
 			return s, done, err.Error()
 		}
@@ -88,21 +92,31 @@ func openSandbox(root *fsx.Root, name string, files map[string][]byte) (s sandbo
 // stdout+stderr with the module path stripped, capped at maxVetOutput.
 func (s sandbox) run(ctx context.Context, bin string, args ...string) (string, error) {
 	var out capWriter
+	err := s.exec(ctx, &out, bin, args...)
+	return s.strip(out.String(), maxVetOutput), err
+}
+
+// exec is run with the output going to w.
+func (s sandbox) exec(ctx context.Context, w io.Writer, bin string, args ...string) error {
 	c := exec.CommandContext(ctx, bin, args...)
-	c.Dir, c.Env, c.Stdout, c.Stderr = s.dir, s.env, &out, &out
+	c.Dir, c.Env, c.Stdout, c.Stderr = s.dir, s.env, w, w
 	c.WaitDelay = 5 * time.Second
 	g, err := procgroup.Start(c)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer g.Close()
-	err = c.Wait()
-	text := strings.ReplaceAll(out.String(), s.dir+string(filepath.Separator), "")
+	return c.Wait()
+}
+
+// strip removes the sandbox path from text and caps it at limit bytes.
+func (s sandbox) strip(text string, limit int) string {
+	text = strings.ReplaceAll(text, s.dir+string(filepath.Separator), "")
 	text = strings.ReplaceAll(text, s.dir, ".")
-	if len(text) > maxVetOutput {
-		text = text[:maxVetOutput] + "\n…"
+	if len(text) > limit {
+		text = text[:limit] + "\n…"
 	}
-	return text, err
+	return text
 }
 
 // runGo runs `go mod init answer` then cmd in a sandbox, all within timeout.

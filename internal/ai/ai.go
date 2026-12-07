@@ -13,15 +13,16 @@ import (
 type Task string
 
 const (
-	TaskLesson         Task = "lesson"
-	TaskExercises      Task = "exercises"
-	TaskEvaluate       Task = "evaluate"
-	TaskRoadmapAnalyze Task = "roadmap_analyze"
-	TaskChapterDetect  Task = "chapter_detect"
-	TaskQA             Task = "qa"
-	TaskFlashcards     Task = "flashcards"
-	TaskDrills         Task = "drills"
-	TaskProject        Task = "project"
+	TaskLesson          Task = "lesson"
+	TaskExercises       Task = "exercises"
+	TaskEvaluate        Task = "evaluate"
+	TaskRoadmapAnalyze  Task = "roadmap_analyze"
+	TaskChapterDetect   Task = "chapter_detect"
+	TaskQA              Task = "qa"
+	TaskFlashcards      Task = "flashcards"
+	TaskDrills          Task = "drills"
+	TaskProject         Task = "project"
+	TaskProjectEvaluate Task = "project_evaluate"
 )
 
 type Adapter interface {

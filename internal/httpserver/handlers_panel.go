@@ -26,7 +26,7 @@ var jobPhaseLabels = map[string]string{
 }
 
 var jobKindLabels = map[string]string{
-	"lesson": "تولید درس", "exercises": "تولید تمرین", "evaluate": "ارزیابی", "roadmap_analyze": "تحلیل نقشه راه", "chapter_detect": "تشخیص فصل‌ها", "qa": "پرسش درباره درس", "flashcards": "ساخت کارت‌های مرور", "drills": "ساخت تمرین پیش‌بینی خروجی", "project": "ساخت پروژه فصل",
+	"lesson": "تولید درس", "exercises": "تولید تمرین", "evaluate": "ارزیابی", "roadmap_analyze": "تحلیل نقشه راه", "chapter_detect": "تشخیص فصل‌ها", "qa": "پرسش درباره درس", "flashcards": "ساخت کارت‌های مرور", "drills": "ساخت تمرین پیش‌بینی خروجی", "project": "ساخت پروژه فصل", "project_evaluate": "ارزیابی پروژه فصل",
 }
 
 func pathID(r *http.Request) (int64, bool) {

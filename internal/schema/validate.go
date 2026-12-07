@@ -17,18 +17,19 @@ var (
 	initOnce sync.Once
 	initErr  error
 
-	manifestSchema     *jsonschema.Schema
-	rubricSchema       *jsonschema.Schema
-	resultSchema       *jsonschema.Schema
-	aiLessonSchema     *jsonschema.Schema
-	aiExercisesSchema  *jsonschema.Schema
-	aiEvaluationSchema *jsonschema.Schema
-	aiAnalyzeSchema    *jsonschema.Schema
-	aiChaptersSchema   *jsonschema.Schema
-	aiQASchema         *jsonschema.Schema
-	aiFlashcardsSchema *jsonschema.Schema
-	aiDrillsSchema     *jsonschema.Schema
-	aiProjectSchema    *jsonschema.Schema
+	manifestSchema      *jsonschema.Schema
+	rubricSchema        *jsonschema.Schema
+	resultSchema        *jsonschema.Schema
+	aiLessonSchema      *jsonschema.Schema
+	aiExercisesSchema   *jsonschema.Schema
+	aiEvaluationSchema  *jsonschema.Schema
+	aiAnalyzeSchema     *jsonschema.Schema
+	aiChaptersSchema    *jsonschema.Schema
+	aiQASchema          *jsonschema.Schema
+	aiFlashcardsSchema  *jsonschema.Schema
+	aiDrillsSchema      *jsonschema.Schema
+	aiProjectSchema     *jsonschema.Schema
+	aiProjectEvalSchema *jsonschema.Schema
 )
 
 func initSchemas() error {
@@ -51,6 +52,7 @@ func initSchemas() error {
 		{"https://learninghub.local/schemas/ai-flashcards-output-1.json", "ai-flashcards-output.schema.json", &aiFlashcardsSchema},
 		{"https://learninghub.local/schemas/ai-drills-output-1.json", "ai-drills-output.schema.json", &aiDrillsSchema},
 		{"https://learninghub.local/schemas/ai-project-output-1.json", "ai-project-output.schema.json", &aiProjectSchema},
+		{"https://learninghub.local/schemas/ai-project-evaluation-output-1.json", "ai-project-evaluation-output.schema.json", &aiProjectEvalSchema},
 	}
 
 	// 1. Add all resources to compiler so cross-references resolve

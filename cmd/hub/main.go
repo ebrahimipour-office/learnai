@@ -452,10 +452,13 @@ func runServe(args []string) error {
 		Timeout: cfg.Jobs.TimeoutLesson, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
 		RunTests: cfg.Evaluation.RunTests, RunTimeout: cfg.Evaluation.TestTimeout,
 	}).Handle)
-	runner.Register(domain.JobKindProject, (&projects.Service{
+	projectSvc := &projects.Service{
 		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
 		Timeout: cfg.Jobs.TimeoutExercises, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
-	}).Handle)
+		RunTests: cfg.Evaluation.RunTests, TestTimeout: cfg.Evaluation.TestTimeout,
+	}
+	runner.Register(domain.JobKindProject, projectSvc.Handle)
+	runner.Register(domain.JobKindProjectEvaluate, projectSvc.Evaluate)
 	analyzer := &roadmaps.Analyzer{
 		Drafts: drafts, Adapter: adapter, Model: cfg.Adapter.Model, Timeout: cfg.Jobs.TimeoutAnalyze, Stall: cfg.Jobs.StallTimeout,
 	}

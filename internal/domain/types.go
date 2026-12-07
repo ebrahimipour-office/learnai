@@ -86,15 +86,16 @@ const (
 type JobKind string
 
 const (
-	JobKindLesson         JobKind = "lesson"
-	JobKindExercises      JobKind = "exercises"
-	JobKindEvaluate       JobKind = "evaluate"
-	JobKindRoadmapAnalyze JobKind = "roadmap_analyze"
-	JobKindChapterDetect  JobKind = "chapter_detect"
-	JobKindQA             JobKind = "qa"
-	JobKindFlashcards     JobKind = "flashcards"
-	JobKindDrills         JobKind = "drills"
-	JobKindProject        JobKind = "project"
+	JobKindLesson          JobKind = "lesson"
+	JobKindExercises       JobKind = "exercises"
+	JobKindEvaluate        JobKind = "evaluate"
+	JobKindRoadmapAnalyze  JobKind = "roadmap_analyze"
+	JobKindChapterDetect   JobKind = "chapter_detect"
+	JobKindQA              JobKind = "qa"
+	JobKindFlashcards      JobKind = "flashcards"
+	JobKindDrills          JobKind = "drills"
+	JobKindProject         JobKind = "project"
+	JobKindProjectEvaluate JobKind = "project_evaluate"
 )
 
 // JobStatus tracks the lifecycle state of a background job (R4).

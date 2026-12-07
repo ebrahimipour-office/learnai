@@ -6,6 +6,8 @@ import (
 	"go/ast"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // TestImports is all a generated test may import: no file system, network, process or unsafe access,
@@ -53,10 +55,18 @@ func HasDirective(f *ast.File) bool {
 }
 
 // HasTest reports a func TestXxx(t *testing.T) in the test file: without one go test passes vacuously.
-func HasTest(f *ast.File) bool {
+func HasTest(f *ast.File) bool { return len(TestNames(f)) > 0 }
+
+// TestNames lists the file's top-level func TestXxx(t *testing.T) in order: the tests go test runs.
+func TestNames(f *ast.File) []string {
+	var names []string
 	for _, d := range f.Decls {
 		fn, ok := d.(*ast.FuncDecl)
 		if !ok || fn.Recv != nil || !strings.HasPrefix(fn.Name.Name, "Test") || len(fn.Type.Params.List) != 1 {
+			continue
+		}
+		// go test skips Testing and the like: the rune after Test must not be lower-case.
+		if r, _ := utf8.DecodeRuneInString(fn.Name.Name[4:]); unicode.IsLower(r) {
 			continue
 		}
 		star, ok := fn.Type.Params.List[0].Type.(*ast.StarExpr)
@@ -65,9 +75,9 @@ func HasTest(f *ast.File) bool {
 		}
 		if sel, ok := star.X.(*ast.SelectorExpr); ok && sel.Sel.Name == "T" {
 			if id, ok := sel.X.(*ast.Ident); ok && id.Name == "testing" && len(fn.Type.Params.List[0].Names) <= 1 {
-				return true
+				names = append(names, fn.Name.Name)
 			}
 		}
 	}
-	return false
+	return names
 }

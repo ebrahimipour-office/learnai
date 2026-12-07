@@ -6,7 +6,8 @@
 // gets a default: lesson keywords, suggestions, lesson questions (lesson_qa), review cards (flashcards),
 // output-prediction drills (drills, drill_answers), revealed exercise hints (hint_reveals; the hint text stays
 // in the rubric), jobs and the audit log. Chapter projects (projects) are not re-registered either: their files
-// under answers/vN/project/ and .internal/project-vN.json stay on disk and the next sync lists them as new.
+// under answers/vN/project/ and .internal/project-vN.json stay on disk and the next sync lists them as new;
+// project gradings (project_evaluations) likewise, their reports/project-vN/attempt-K.json stay on disk.
 package rebuild
 
 import (

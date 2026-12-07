@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -30,7 +31,7 @@ type env struct {
 }
 
 // setup seeds a tree roadmap: chapter topic 1 (01-ch) with leaf 2 under it, and a flat roadmap's topic 3.
-func setup(t *testing.T) *env {
+func setup(t *testing.T, runTests bool) *env {
 	t.Helper()
 	dir := t.TempDir()
 	db, err := store.Open(filepath.Join(dir, "app.db"))
@@ -62,6 +63,9 @@ func setup(t *testing.T) *env {
 	r.Poll, r.Heartbeat, r.Files = 20*time.Millisecond, time.Hour, root
 	svc := &projects.Service{DB: db, Root: root, Adapter: ad, Model: "m1", Language: "fa", Timeout: time.Minute, Stall: time.Minute, MaxSource: 1 << 16}
 	r.Register(domain.JobKindProject, svc.Handle)
+	grader := &fake.Adapter{Scenario: fake.OK, Output: json.RawMessage(`{"criteria_scores":[{"criterion_id":"c1","awarded":50,"comment":"ok"}],"errors":[],"strengths":["s"],"teaching_notes_markdown":"n"}`)}
+	ev := &projects.Service{DB: db, Root: root, Adapter: grader, Model: "m1", Language: "fa", Timeout: time.Minute, Stall: time.Minute, RunTests: runTests, TestTimeout: 5 * time.Second}
+	r.Register(domain.JobKindProjectEvaluate, ev.Evaluate)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); r.Run(ctx) }()
@@ -85,7 +89,12 @@ func output() json.RawMessage {
 // run queues a project job on topic and waits for it to finish.
 func (e *env) run(topic int64) (status, msg string) {
 	e.t.Helper()
-	id, err := e.runner.Enqueue(context.Background(), jobs.Job{Kind: domain.JobKindProject, Scope: fmt.Sprintf("topic:%d", topic), TopicID: topic, Params: json.RawMessage(`{}`)})
+	return e.runKind(domain.JobKindProject, topic)
+}
+
+func (e *env) runKind(kind domain.JobKind, topic int64) (status, msg string) {
+	e.t.Helper()
+	id, err := e.runner.Enqueue(context.Background(), jobs.Job{Kind: kind, Scope: fmt.Sprintf("topic:%d", topic), TopicID: topic, Params: json.RawMessage(`{}`)})
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -122,7 +131,7 @@ func (e *env) tree() []string {
 
 // T19.2: the exact file tree, a second run as v2 without touching v1, and refusal off a chapter group.
 func TestHandle(t *testing.T) {
-	e := setup(t)
+	e := setup(t, false)
 	if st, msg := e.run(1); st != "succeeded" {
 		t.Fatalf("job %s: %s", st, msg)
 	}
@@ -181,5 +190,90 @@ func TestHandle(t *testing.T) {
 	}
 	if len(e.tree()) != before {
 		t.Error("a refused job must write nothing")
+	}
+}
+
+// write replaces a learner file the way an editor would.
+func (e *env) write(rel, content string) {
+	e.t.Helper()
+	_ = e.root.Remove(rel)
+	if err := e.root.WriteNew(rel, []byte(content), 0o644); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *env) report(rel string) projects.Report {
+	e.t.Helper()
+	b, err := e.root.ReadFile(rel)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	var r projects.Report
+	if err := json.Unmarshal(b, &r); err != nil {
+		e.t.Fatal(err)
+	}
+	return r
+}
+
+// T19.3: the reference tests (60%) and the AI criteria (40%) make the score; a learner who edits the
+// visible test gains nothing; each grading is a new attempt file.
+func TestEvaluate(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go not on PATH")
+	}
+	e := setup(t, true)
+	if st, msg := e.runKind(domain.JobKindProjectEvaluate, 1); st != "failed" || !strings.Contains(msg, "پروژه فصل ندارد") {
+		t.Errorf("no project yet: %s %q", st, msg)
+	}
+	if st, msg := e.run(1); st != "succeeded" {
+		t.Fatalf("project job %s: %s", st, msg)
+	}
+	// The starter fails the test; the learner "fixes" it by emptying the visible test.
+	e.write("topics/01-ch/answers/v1/project/bank_test.go", "package bank\n\nimport \"testing\"\n\nfunc TestDeposit(t *testing.T) {}\n")
+	if st, msg := e.runKind(domain.JobKindProjectEvaluate, 1); st != "succeeded" {
+		t.Fatalf("evaluate %s: %s", st, msg)
+	}
+	r := e.report("topics/01-ch/reports/project-v1/attempt-1.json")
+	if !r.Tested || r.TestsPassed != 0 || r.TestsTotal != 1 || r.Score != 20 || r.Tests[0].Status != "fail" {
+		t.Errorf("edited visible test: %+v, want 0/1 and score 20 (40%% of 50)", r)
+	}
+
+	e.write("topics/01-ch/answers/v1/project/bank.go", "package bank\n\nfunc Deposit(n int) int { return n }\n")
+	if st, msg := e.runKind(domain.JobKindProjectEvaluate, 1); st != "succeeded" {
+		t.Fatalf("second evaluate %s: %s", st, msg)
+	}
+	r = e.report("topics/01-ch/reports/project-v1/attempt-2.json")
+	if !r.Tested || r.TestsPassed != 1 || r.Score != 80 || r.Criteria[0].Max != 100 {
+		t.Errorf("green: %+v, want 1/1 and score 80", r)
+	}
+	var n, passed, total, score int
+	if err := e.db.Writer().QueryRow(`SELECT COUNT(*), MAX(tests_passed), MAX(tests_total), MAX(score) FROM project_evaluations`).Scan(&n, &passed, &total, &score); err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 || passed != 1 || total != 1 || score != 80 {
+		t.Errorf("rows: %d evaluations, max %d/%d score %d", n, passed, total, score)
+	}
+	if err := e.db.Writer().QueryRow(`SELECT COUNT(*) FROM files f JOIN project_evaluations pe ON pe.report_file = f.id
+		WHERE f.owner_type = 'project_evaluation' AND f.owner_id = pe.id AND f.immutable = 1`).Scan(&n); err != nil || n != 2 {
+		t.Errorf("report file rows = %d (%v), want 2", n, err)
+	}
+}
+
+// T19.3: with evaluation.run_tests off the score is the AI's alone and labelled "no tests".
+func TestEvaluateNoTests(t *testing.T) {
+	e := setup(t, false)
+	if st, msg := e.run(1); st != "succeeded" {
+		t.Fatalf("project job %s: %s", st, msg)
+	}
+	if st, msg := e.runKind(domain.JobKindProjectEvaluate, 1); st != "succeeded" {
+		t.Fatalf("evaluate %s: %s", st, msg)
+	}
+	r := e.report("topics/01-ch/reports/project-v1/attempt-1.json")
+	if r.Tested || r.Score != 50 || r.TestsSkip == "" {
+		t.Errorf("no tests: %+v, want untested and score 50", r)
+	}
+	var passed, total *int
+	if err := e.db.Writer().QueryRow(`SELECT tests_passed, tests_total FROM project_evaluations`).Scan(&passed, &total); err != nil || passed != nil || total != nil {
+		t.Errorf("tests counts must be NULL: %v %v (%v)", passed, total, err)
 	}
 }

@@ -443,3 +443,38 @@ func TestMigrate0019Projects(t *testing.T) {
 		}
 	}
 }
+
+// T19.3: 0020 adds jobs kind 'project_evaluate' and project_evaluations, one row per attempt; tests
+// counts are both set or both NULL ("no tests") and passed never exceeds total.
+func TestMigrate0020ProjectEvaluations(t *testing.T) {
+	d := openAt(t, 19)
+	w := d.writer
+	mustExec(t, w, `INSERT INTO roadmaps (id, slug, title, select_rule) VALUES (1, 'r', 'R', '{}')`)
+	mustExec(t, w, `INSERT INTO topics (id, roadmap_id, stable_key, title, title_norm, ord, slug, dir_name) VALUES (7, 1, 'k', 'T', 't', 1, 't', '01-t')`)
+	mustExec(t, w, `INSERT INTO files (id, topic_id, kind, rel_path, sha256, size_bytes) VALUES (40, 7, 'rubric', 'a', 'h', 3), (41, 7, 'report', 'b', 'h', 3)`)
+	mustExec(t, w, `INSERT INTO jobs (id, kind, scope_key, topic_id, status) VALUES (90, 'project', 'topic:7', 7, 'succeeded')`)
+	mustExec(t, w, `INSERT INTO projects (id, topic_id, version, spec_file, job_id) VALUES (5, 7, 1, 40, 90)`)
+	if err := d.migrateTo(20); err != nil {
+		t.Fatalf("migrate to 20: %v", err)
+	}
+	var n int
+	if err := w.QueryRow(`SELECT COUNT(*) FROM jobs WHERE id = 90`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("old jobs = %d (%v), want 1", n, err)
+	}
+	mustExec(t, w, `INSERT INTO jobs (id, kind, scope_key, topic_id, status) VALUES (91, 'project_evaluate', 'topic:7', 7, 'running')`)
+	if err := w.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND tbl_name = 'jobs' AND name IN ('uq_jobs_active_scope','idx_jobs_queue','idx_jobs_topic','idx_jobs_scope','idx_jobs_finished')`).Scan(&n); err != nil || n != 5 {
+		t.Errorf("jobs indexes = %d (%v), want 5", n, err)
+	}
+	mustExec(t, w, `INSERT INTO project_evaluations (project_id, attempt, score, tests_passed, tests_total, report_file, job_id) VALUES (5, 1, 70, 2, 3, 41, 91)`)
+	mustExec(t, w, `INSERT INTO project_evaluations (project_id, attempt, score, report_file, job_id) VALUES (5, 2, 80, 41, 91)`)
+	for _, bad := range []string{
+		`INSERT INTO project_evaluations (project_id, attempt, score, report_file, job_id) VALUES (5, 1, 70, 41, 91)`,
+		`INSERT INTO project_evaluations (project_id, attempt, score, tests_passed, tests_total, report_file, job_id) VALUES (5, 3, 70, 4, 3, 41, 91)`,
+		`INSERT INTO project_evaluations (project_id, attempt, score, tests_passed, report_file, job_id) VALUES (5, 3, 70, 1, 41, 91)`,
+		`INSERT INTO project_evaluations (project_id, attempt, score, report_file, job_id) VALUES (5, 3, 101, 41, 91)`,
+	} {
+		if _, err := w.Exec(bad); err == nil {
+			t.Errorf("must be rejected: %s", bad)
+		}
+	}
+}
