@@ -37,14 +37,15 @@ func pathID(r *http.Request) (int64, bool) {
 // tabJobKind is the one job kind whose card a tab shows (B7); suggestions has none.
 var tabJobKind = map[string]domain.JobKind{
 	"": domain.JobKindLesson, "exercises": domain.JobKindExercises, "answers": domain.JobKindExercises, "reports": domain.JobKindEvaluate,
+	"project": domain.JobKindProject,
 }
 
 // tabTitles names each tab in the page <title> so browser tabs and history tell them apart (T10.3).
 var tabTitles = map[string]string{
-	"": "درس", "source": "متن فصل", "exercises": "تمرین‌ها", "answers": "فایل‌های پاسخ", "reports": "گزارش‌ها", "suggestions": "پیشنهادها",
+	"": "درس", "source": "متن فصل", "exercises": "تمرین‌ها", "answers": "فایل‌های پاسخ", "reports": "گزارش‌ها", "suggestions": "پیشنهادها", "project": "پروژه فصل",
 }
 
-var lessonTabKinds = map[string][]domain.JobKind{"": {domain.JobKindQA, domain.JobKindFlashcards, domain.JobKindDrills}, "reports": {domain.JobKindQA}}
+var lessonTabKinds = map[string][]domain.JobKind{"": {domain.JobKindQA, domain.JobKindFlashcards, domain.JobKindDrills}, "reports": {domain.JobKindQA}, "project": {domain.JobKindProjectEvaluate}}
 
 // panelData loads the topic and its tab's latest job; job overrides the latest one when non-nil.
 func (a *app) panelData(r *http.Request, id int64, tab string, job *jobs.Info) (*pageData, error) {
@@ -202,7 +203,11 @@ func (a *app) respond(w http.ResponseWriter, r *http.Request, status int, topicI
 		return
 	}
 	d.Error = notice
-	if d.Tab == "suggestions" {
+	if d.Tab == "project" {
+		if err := a.fillProject(r, d); err != nil {
+			slog.Error("loading chapter project", "topic", topicID, "error", err)
+		}
+	} else if d.Tab == "suggestions" {
 		if d.Suggestions, err = a.topics.Suggestions(r.Context(), topicID); err != nil {
 			slog.Error("loading suggestions", "topic", topicID, "error", err)
 		}

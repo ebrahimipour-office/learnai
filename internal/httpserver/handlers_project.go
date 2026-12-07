@@ -1,12 +1,21 @@
 package httpserver
 
 import (
+	"database/sql"
+	"encoding/json"
 	"errors"
+	"html/template"
 	"log/slog"
 	"net/http"
+	"path"
+	"path/filepath"
+	"strings"
 
 	"learninghub/internal/domain"
 	"learninghub/internal/jobs"
+	"learninghub/internal/render"
+	"learninghub/internal/schema"
+	"learninghub/internal/services/projects"
 	"learninghub/internal/services/topics"
 )
 
@@ -58,4 +67,136 @@ func (a *app) evaluateProject(w http.ResponseWriter, r *http.Request) {
 	}
 	_, err := a.runner.Enqueue(r.Context(), jobs.Job{Kind: domain.JobKindProjectEvaluate, Scope: topics.Scope(id), TopicID: id, Params: []byte("{}")})
 	a.afterEnqueue(w, r, id, err)
+}
+
+// projectView is the chapter project tab (T19.4): the latest version, its files and its latest grading.
+type projectView struct {
+	Version  int
+	Dir      string        // absolute folder the learner works in
+	Brief    template.HTML // sanitized by render.Markdown
+	Files    []projectFile // go.mod, starter files and visible tests
+	Report   *projects.Report
+	Notes    template.HTML // the report's teaching notes, sanitized
+	Errors   []projectError
+	AIPoints [2]int // awarded, max over the AI criteria
+}
+
+type projectFile struct {
+	ID   int64
+	Name string
+}
+
+type projectError struct{ Severity, Description, Location string }
+
+func (a *app) showProject(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	d, err := a.panelData(r, id, "project", nil)
+	if err == nil {
+		err = a.fillProject(r, d)
+	}
+	if errors.Is(err, domain.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		slog.Error("loading chapter project", "topic", id, "error", err)
+		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		return
+	}
+	a.render(w, http.StatusOK, "topic", "layout", d)
+}
+
+// fillProject loads the latest project of d's topic; none leaves d.Project nil. A missing or edited
+// spec or report file is the user's business: it shows as d.Error and the rest of the tab still renders.
+func (a *app) fillProject(r *http.Request, d *pageData) error {
+	db := a.settings.DB.Reader()
+	ctx := r.Context()
+	var pid int64
+	var specRel string
+	p := &projectView{}
+	err := db.QueryRowContext(ctx, `SELECT p.id, p.version, f.rel_path FROM projects p JOIN files f ON f.id = p.spec_file
+		WHERE p.topic_id = ? ORDER BY p.version DESC LIMIT 1`, d.Panel.ID).Scan(&pid, &p.Version, &specRel)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	d.Project = p
+	rows, err := db.QueryContext(ctx, `SELECT id, rel_path FROM files WHERE owner_type = 'project' AND owner_id = ? AND kind = 'answer' ORDER BY rel_path`, pid)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var rels []string
+	for rows.Next() {
+		var f projectFile
+		if err := rows.Scan(&f.ID, &f.Name); err != nil {
+			return err
+		}
+		rels = append(rels, f.Name)
+		p.Files = append(p.Files, f)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(rels) > 0 {
+		dir := path.Dir(rels[0])
+		for _, rel := range rels { // go.mod sits at the project root; a starter file may be one folder down
+			if path.Base(rel) == "go.mod" {
+				dir = path.Dir(rel)
+			}
+		}
+		p.Dir = filepath.Join(a.root.BaseDir(), filepath.FromSlash(dir))
+		for i := range p.Files {
+			p.Files[i].Name = strings.TrimPrefix(p.Files[i].Name, dir+"/")
+		}
+	}
+	var spec schema.Project
+	if b, err := a.root.ReadFile(specRel); err != nil {
+		slog.Warn("reading project spec", "path", specRel, "error", err)
+		d.Error = fileError(err, "فایل شرح پروژه روی دیسک پیدا نشد: ", specRel)
+	} else if err := json.Unmarshal(b, &spec); err != nil {
+		slog.Warn("parsing project spec", "path", specRel, "error", err)
+		d.Error = "فایل شرح پروژه خوانا نیست: " + specRel
+	} else {
+		p.Brief = render.Markdown([]byte(spec.Brief))
+	}
+
+	var repRel string
+	err = db.QueryRowContext(ctx, `SELECT f.rel_path FROM project_evaluations e JOIN files f ON f.id = e.report_file
+		WHERE e.project_id = ? ORDER BY e.attempt DESC LIMIT 1`, pid).Scan(&repRel)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var rep projects.Report
+	if b, err := a.root.ReadFile(repRel); err != nil {
+		slog.Warn("reading project report", "path", repRel, "error", err)
+		d.Error = fileError(err, "فایل گزارش پروژه روی دیسک پیدا نشد: ", repRel)
+		return nil
+	} else if err := json.Unmarshal(b, &rep); err != nil {
+		slog.Warn("parsing project report", "path", repRel, "error", err)
+		d.Error = "فایل گزارش پروژه خوانا نیست: " + repRel
+		return nil
+	}
+	p.Report = &rep
+	p.Notes = render.Markdown([]byte(rep.TeachingNotes))
+	for _, c := range rep.Criteria {
+		p.AIPoints[0] += c.Awarded
+		p.AIPoints[1] += c.Max
+	}
+	for _, raw := range rep.Errors {
+		var e projectError
+		if json.Unmarshal(raw, &e) == nil {
+			p.Errors = append(p.Errors, e)
+		}
+	}
+	return nil
 }

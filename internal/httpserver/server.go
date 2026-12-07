@@ -48,6 +48,7 @@ func NewServer(addr string, sm *SecurityManager, drafts *roadmaps.Service, topic
 	mux.HandleFunc("GET /review", a.requireAck(a.showReview))
 	mux.HandleFunc("POST /topics/{id}/jobs/drills", a.requireAck(a.buildDrills))
 	mux.HandleFunc("POST /topics/{id}/drills/{drill}", a.answerDrill)
+	mux.HandleFunc("GET /topics/{id}/project", a.showProject)
 	mux.HandleFunc("POST /topics/{id}/jobs/project", a.requireAck(a.buildProject))
 	mux.HandleFunc("POST /topics/{id}/jobs/project-evaluate", a.requireAck(a.evaluateProject))
 	mux.HandleFunc("GET /topics/{id}/exercises", a.showExercises)

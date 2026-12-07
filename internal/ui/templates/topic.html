@@ -27,6 +27,7 @@
   <a href="/topics/{{.Panel.ID}}/answers"{{if eq .Tab "answers"}} aria-current="page"{{end}}>فایل‌های پاسخ</a>
   <a href="/topics/{{.Panel.ID}}/reports"{{if eq .Tab "reports"}} aria-current="page"{{end}}>گزارش‌ها</a>
   <a href="/topics/{{.Panel.ID}}/suggestions"{{if eq .Tab "suggestions"}} aria-current="page"{{end}}>پیشنهادها</a>
+  {{if .Panel.Children}}<a href="/topics/{{.Panel.ID}}/project"{{if eq .Tab "project"}} aria-current="page"{{end}}>پروژه فصل</a>{{end}}
 </nav>
 {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 {{if eq .Tab "source"}}{{with .Panel.Source}}
@@ -36,7 +37,7 @@
 </section>
 {{end}}{{else}}
 {{if .Tab}}{{template "job-area" .}}{{end}}
-{{if eq .Tab "suggestions"}}{{template "suggestions" .}}{{else if .Tab}}{{template "set-tab" .}}{{else}}
+{{if eq .Tab "suggestions"}}{{template "suggestions" .}}{{else if eq .Tab "project"}}{{template "project" .}}{{else if .Tab}}{{template "set-tab" .}}{{else}}
 <section class="lesson">
 {{/* T10.10: regenerate, versions and TOC share one tool row */}}
 <div class="tools">{{template "job-area" .}}
@@ -178,6 +179,50 @@
 </section>
 {{end}}
 
+{{/* project (T19.4, TDD §16.7): forms sit outside job-area, like the drills ones, so a job poll keeps them. */}}
+{{define "project"}}<section id="project" class="qa" aria-labelledby="project-title">
+  <h2 id="project-title">پروژه فصل</h2>
+  <form method="post" action="/topics/{{.Panel.ID}}/jobs/project" hx-post="/topics/{{.Panel.ID}}/jobs/project" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="tab" value="project">
+    <button type="submit"{{if .Panel.Busy}} disabled{{end}}{{if not .Project}} class="primary"{{end}}>{{if .Project}}نسخه تازه پروژه{{else}}ساخت پروژه فصل{{end}}</button>
+    <span class="hint">{{if .Project}}نسخه تازه در پوشه جدا ساخته می‌شود؛ کد فعلی‌ات دست‌نخورده می‌ماند.{{else}}هوش مصنوعی یک پروژه چندفایلی Go با آزمون‌ها از زیرموضوع‌های این فصل می‌سازد.{{end}}</span>
+  </form>
+  {{with .Project}}{{$p := .}}
+  <p class="note">نسخه {{fa .Version}}{{with .Dir}} · پوشه: <code dir="ltr">{{.}}</code>{{end}}</p>
+  {{with .Brief}}<article class="md" dir="auto">{{.}}</article>{{end}}
+  <h3>فایل‌ها</h3>
+  <ul>{{range .Files}}<li><a href="/files/{{.ID}}"><bdi dir="ltr">{{.Name}}</bdi></a></li>{{end}}</ul>
+  <p class="hint">کد را در همین پوشه بنویس و <code dir="ltr">go test</code> را اجرا کن تا آزمون‌ها سبز شوند. ارزیابی با نسخه مرجع آزمون‌هاست؛ تغییر فایل‌های <code dir="ltr">_test.go</code> نمره را عوض نمی‌کند.</p>
+  <form method="post" action="/topics/{{$.Panel.ID}}/jobs/project-evaluate" hx-post="/topics/{{$.Panel.ID}}/jobs/project-evaluate" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="tab" value="project">
+    <button type="submit" class="primary"{{if $.Panel.Busy}} disabled{{end}}>ارزیابی پروژه</button>
+  </form>
+  {{with .Report}}<section class="project-report" aria-labelledby="project-report-title">
+    <h3 id="project-report-title">نتیجه ارزیابی <span class="note">(تلاش {{fa .Attempt}})</span></h3>
+    <p><strong>نمره: {{fa .Score}} از ۱۰۰</strong>{{if not .Tested}} <span class="badge">بدون آزمون</span>{{end}}</p>
+    <dl>
+      <dt>آزمون‌ها (۶۰٪ نمره)</dt>
+      <dd>{{if .Tested}}<meter min="0" max="{{.TestsTotal}}" value="{{.TestsPassed}}" aria-hidden="true"></meter> {{fa .TestsPassed}} از {{fa .TestsTotal}} سبز
+        {{else}}نامعلوم؛ آزمون‌ها اجرا نشدند و نمره فقط از معیارهای هوش مصنوعی است.{{with .TestsSkip}} <bdi>{{.}}</bdi>{{end}}{{end}}</dd>
+      <dt>معیارهای هوش مصنوعی ({{if .Tested}}۴۰٪ نمره{{else}}کل نمره{{end}})</dt>
+      <dd>{{fa (index $p.AIPoints 0)}} از {{fa (index $p.AIPoints 1)}} امتیاز</dd>
+    </dl>
+    {{if .Tests}}<table class="grid"><caption>نتیجه هر آزمون</caption><thead><tr><th>آزمون</th><th>نتیجه</th></tr></thead><tbody>
+      {{range .Tests}}<tr><td><bdi dir="ltr">{{.Name}}</bdi></td>
+        <td>{{if eq .Status "pass"}}✓ سبز{{else if eq .Status "fail"}}✗ قرمز{{else if eq .Status "skip"}}رد شده{{else}}اجرا نشد{{end}}
+          {{with .Output}}<details><summary>خروجی</summary><pre dir="ltr">{{.}}</pre></details>{{end}}</td></tr>{{end}}
+    </tbody></table>{{end}}
+    {{with .TestsOutput}}<details><summary>خروجی go test</summary><pre dir="ltr">{{.}}</pre></details>{{end}}
+    {{if .Criteria}}<table class="grid"><caption>معیارها</caption><thead><tr><th>معیار</th><th>امتیاز</th><th>توضیح</th></tr></thead><tbody>
+      {{range .Criteria}}<tr><td><bdi>{{.ID}}</bdi></td><td>{{fa .Awarded}} از {{fa .Max}}</td><td dir="auto">{{.Comment}}</td></tr>{{end}}
+    </tbody></table>{{end}}
+    {{with $p.Errors}}<h4>اشکال‌ها</h4><ul>{{range .}}<li dir="auto"><span class="badge">{{if eq .Severity "critical"}}بحرانی{{else if eq .Severity "major"}}مهم{{else}}جزئی{{end}}</span> {{.Description}}{{with .Location}} <span class="note">(<bdi>{{.}}</bdi>)</span>{{end}}</li>{{end}}</ul>{{end}}
+    {{with .Strengths}}<h4>نقاط قوت</h4><ul>{{range .}}<li dir="auto">{{.}}</li>{{end}}</ul>{{end}}
+    {{with $p.Notes}}<h4>نکته‌های آموزشی</h4><article class="md" dir="auto">{{.}}</article>{{end}}
+  </section>{{end}}
+  {{else}}<p class="note empty">هنوز پروژه‌ای برای این فصل ساخته نشده است.</p>{{end}}
+</section>{{end}}
+
 {{define "suggestions"}}
 <section class="suggestions">
 {{if .Suggestions}}
@@ -268,7 +313,7 @@
   {{with .Notice}}<p class="error" role="alert">{{.}}</p>{{end}}
   {{$busy := or .Panel.Busy (and .Job .Job.Active)}}
   {{if and .Panel.Busy (not (and .Job .Job.Active))}}<p class="note">کار دیگری روی این موضوع در جریان است؛ پس از پایان آن صفحه را تازه کنید.</p>{{end}}
-  {{if eq .Tab "suggestions"}}
+  {{if or (eq .Tab "suggestions") (eq .Tab "project")}}
   {{else if eq .Tab "reports"}}
   {{if .Sets}}
   <form method="post" action="/topics/{{.Panel.ID}}/jobs/evaluate" hx-post="/topics/{{.Panel.ID}}/jobs/evaluate" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
@@ -319,7 +364,7 @@
   {{with .Job}}{{if .ShowCard}}
   <div class="job-card job-{{.Status}}"{{if .Active}} aria-busy="true"{{end}}>
     <strong>{{jobKind .Kind}}</strong> <span class="badge">{{jobStatus .Status}}</span>
-    {{if eq .Status "succeeded"}}<a href="/topics/{{.TopicID}}{{if eq .Kind "exercises"}}/exercises{{else if eq .Kind "evaluate"}}/reports{{else if eq .Kind "qa"}}{{if .AttemptItemID}}/reports?item={{.AttemptItemID}}{{else}}#qa{{end}}{{else if eq .Kind "flashcards"}}#cards{{else if eq .Kind "drills"}}#drills{{end}}">✓ انجام شد — مشاهده {{if eq .Kind "exercises"}}تمرین‌ها{{else if eq .Kind "evaluate"}}گزارش{{else if eq .Kind "qa"}}پاسخ{{else if eq .Kind "flashcards"}}کارت‌ها{{else if eq .Kind "drills"}}تمرین‌های پیش‌بینی{{else}}درس{{end}}</a>{{end}}
+    {{if eq .Status "succeeded"}}<a href="/topics/{{.TopicID}}{{if eq .Kind "exercises"}}/exercises{{else if eq .Kind "evaluate"}}/reports{{else if eq .Kind "qa"}}{{if .AttemptItemID}}/reports?item={{.AttemptItemID}}{{else}}#qa{{end}}{{else if eq .Kind "flashcards"}}#cards{{else if eq .Kind "drills"}}#drills{{else if or (eq .Kind "project") (eq .Kind "project_evaluate")}}/project{{end}}">✓ انجام شد — مشاهده {{if eq .Kind "exercises"}}تمرین‌ها{{else if eq .Kind "evaluate"}}گزارش{{else if eq .Kind "qa"}}پاسخ{{else if eq .Kind "flashcards"}}کارت‌ها{{else if eq .Kind "drills"}}تمرین‌های پیش‌بینی{{else if eq .Kind "project"}}پروژه{{else if eq .Kind "project_evaluate"}}نتیجه پروژه{{else}}درس{{end}}</a>{{end}}
     {{if .Active}}{{with .Phase}}<span>مرحله: {{jobPhase .}}</span>{{end}}{{end}}
     {{if .Total}}<progress aria-label="پیشرفت" value="{{.Done}}" max="{{.Total}}">{{fa .Done}}/{{fa .Total}}</progress>{{end}}
     {{if .Duration}}<span class="note">{{if .Active}}زمان سپری‌شده{{else}}مدت{{end}}: {{faDuration .Duration}}</span>{{end}}

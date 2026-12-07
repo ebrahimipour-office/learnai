@@ -102,8 +102,9 @@ type pageData struct {
 	RunTests  bool                  // T16.5: evaluation.run_tests; off hides «پیش‌بینی خروجی»
 	Drills    *topics.DrillSet      // T16.5: nil = not loaded
 	Reveal    *drillReveal          // T16.5: the answer in ?answer=; nil = none
+	Project   *projectView          // T19.4: latest chapter project; nil = none
 
-	Tab         string // "" (lesson) | "source" | "exercises" | "answers" | "reports" | "suggestions"
+	Tab         string // "" (lesson) | "source" | "exercises" | "answers" | "reports" | "suggestions" | "project"
 	Sets        []topics.SetVersion
 	Set         *topics.SetVersion // set shown; nil = none
 	Exercises   []exerciseRow
