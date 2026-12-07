@@ -51,7 +51,7 @@ func TestT(t *testing.T) {
 }
 
 // translated lists the templates already moved to the catalog (T19.5a); T19.5b adds the rest.
-var translated = []string{"layout.html", "settings.html"}
+var translated = []string{"layout.html", "settings.html", "new.html", "review.html", "batch.html", "sync.html", "items.html", "topics.html", "draft.html", "topic.html"}
 
 // TestTemplates: every {{t "k"}}/{{th "k"}} key exists, and translated templates have no Persian
 // text left outside the catalog (the language picker's own name «فارسی» is meant to stay).

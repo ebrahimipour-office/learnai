@@ -1,18 +1,18 @@
 {{define "content"}}
-<h1>مرور</h1>
+<h1>{{t "review.title"}}</h1>
 {{with .Reveal}}
 {{template "drill-reveal" .}}
-<p><a href="/review" class="button primary">بعدی</a> <a href="/topics/{{$.RevealTopic}}#drills">صفحه موضوع</a></p>
+<p><a href="/review" class="button primary">{{t "review.next"}}</a> <a href="/topics/{{$.RevealTopic}}#drills">{{t "review.topicpage"}}</a></p>
 {{else}}{{with .Next}}
-<p class="note" role="status">{{fa $.Left.Cards}} کارت{{if $.RunTests}} و {{fa $.Left.Drills}} تمرین{{end}} باقی مانده</p>
+<p class="note" role="status">{{if $.RunTests}}{{t "review.left.both" (fa $.Left.Cards) (fa $.Left.Drills)}}{{else}}{{t "review.left.cards" (fa $.Left.Cards)}}{{end}}</p>
 <h2><a href="/topics/{{.TopicID}}"><bdi>{{.TopicTitle}}</bdi></a></h2>
 {{if eq .Kind "card"}}{{template "card-item" (item .TopicID $.CSRF "review" $.NextCard)}}{{else}}{{template "drill-item" (item .TopicID $.CSRF "review" .Drill)}}{{end}}
 {{else}}
-<p role="status"><strong>مرور امروز تمام شد.</strong></p>
+<p role="status"><strong>{{t "review.done"}}</strong></p>
 {{with $.Review}}<section class="resume review" aria-labelledby="weak-h">
-  <h2 id="weak-h">موضوعات ضعیف</h2>
+  <h2 id="weak-h">{{t "review.weak"}}</h2>
   {{template "weak-topics" .}}
 </section>{{end}}
-<p><a href="/topics">بازگشت به موضوعات</a></p>
+<p><a href="/topics">{{t "common.back"}}</a></p>
 {{end}}{{end}}
 {{end}}

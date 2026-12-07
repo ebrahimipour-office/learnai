@@ -1,33 +1,33 @@
 {{define "content"}}
 {{with .Batch}}
-<h1>تولید دسته‌ای</h1>
+<h1>{{t "batch.title"}}</h1>
 {{if .CancelDone}}
-<p class="note" role="status">{{fa .Canceled}} کار در صف لغو شد؛ کارهای در حال اجرا ادامه می‌یابند.</p>
+<p class="note" role="status">{{t "batch.canceled" (fa .Canceled)}}</p>
 {{else}}
-<p><bdi>{{.Roadmap}}</bdi>{{with .Group}} — فصل <bdi>{{.}}</bdi>{{end}} · {{jobKind .Kind}}</p>
+<p><bdi>{{.Roadmap}}</bdi>{{with .Group}} — {{th "batch.chapter" .}}{{end}} · {{jobKind .Kind}}</p>
 {{if .Done}}
-<p class="note" role="status">{{fa .Queued}} کار در صف، {{fa .Skipped}} رد شد.{{if .Left}} {{fa .Left}} موضوع دیگر به سقف این دسته نرسید؛ پس از آن دوباره بزنید.{{end}}</p>
+<p class="note" role="status">{{t "batch.queued" (fa .Queued) (fa .Skipped)}}{{if .Left}} {{t "batch.left" (fa .Left)}}{{end}}</p>
 {{if .BatchID}}<form method="post" action="/roadmaps/{{.RoadmapID}}/jobs/batch/{{.BatchID}}/cancel">
   <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-  <button type="submit">لغو کارهای در صف این دسته</button>
+  <button type="submit">{{t "batch.cancel"}}</button>
 </form>{{end}}
 {{else}}
 <ul>
-  <li>موضوعات واجد شرایط: <strong>{{fa (len .IDs)}}</strong>{{if lt .Queue (len .IDs)}} (فقط {{fa .Queue}} تای اول در این دسته){{end}}</li>
-  <li>ردشده (بایگانی یا کار در جریان): <strong>{{fa .Skipped}}</strong></li>
-  <li>تخمین توکن: <strong>{{if .EstimateKnown}}{{fa .Estimate}}{{else}}نامعلوم{{end}}</strong></li>
-  {{if .BudgetOn}}<li>باقی‌مانده بودجه امروز: <strong>{{fa .BudgetLeft}}</strong> توکن</li>{{end}}
+  <li>{{t "batch.eligible"}} <strong>{{fa (len .IDs)}}</strong>{{if lt .Queue (len .IDs)}} {{t "batch.firstonly" (fa .Queue)}}{{end}}</li>
+  <li>{{t "batch.skipped"}} <strong>{{fa .Skipped}}</strong></li>
+  <li>{{t "batch.estimate"}} <strong>{{if .EstimateKnown}}{{fa .Estimate}}{{else}}{{t "batch.unknown"}}{{end}}</strong></li>
+  {{if .BudgetOn}}<li>{{th "batch.budget" (fa .BudgetLeft)}}</li>{{end}}
 </ul>
 {{if .Queue}}<form method="post" action="/roadmaps/{{.RoadmapID}}/jobs/batch">
   <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
   <input type="hidden" name="kind" value="{{.Kind}}">
   {{if .GroupID}}<input type="hidden" name="group" value="{{.GroupID}}">{{end}}
   <input type="hidden" name="confirm" value="1">
-  <button type="submit" class="primary">{{fa .Queue}} کار در صف بگذار</button>
+  <button type="submit" class="primary">{{t "batch.submit" (fa .Queue)}}</button>
 </form>
-{{else}}<p class="note empty">موضوعی برای این کار نیست.</p>{{end}}
+{{else}}<p class="note empty">{{t "batch.none"}}</p>{{end}}
 {{end}}
 {{end}}
-<p><a href="/topics">بازگشت به موضوعات</a></p>
+<p><a href="/topics">{{t "common.back"}}</a></p>
 {{end}}
 {{end}}

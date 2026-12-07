@@ -1,52 +1,52 @@
 {{define "content"}}
-<h1>همگام‌سازی فایل‌ها</h1>
-<p class="note">اسکن هیچ فایل یا رکوردی را حذف یا بازنویسی نمی‌کند؛ فقط وضعیت حضور و آخرین hash مشاهده‌شده ثبت می‌شود. جابه‌جایی‌ها فقط با تأیید شما ثبت می‌شوند و فایلی جابه‌جا نمی‌شود.</p>
+<h1>{{t "sync.title"}}</h1>
+<p class="note">{{t "sync.note"}}</p>
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
 <form method="post" action="/sync/scan">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-  <button type="submit" class="primary">اسکن اکنون</button>
+  <button type="submit" class="primary">{{t "sync.scan"}}</button>
 </form>
 {{with .Sync}}
-<p class="count">آخرین اسکن: <bdi>{{localTime .StartedAt}}</bdi> — {{fa (len .Report.Missing)}} گم‌شده، {{fa (len .Report.Moved)}} جابه‌جاشده، {{fa (len .Report.New)}} جدید، {{fa (len .Report.Modified)}} تغییرکرده{{if .Report.Skipped}}، {{fa (len .Report.Skipped)}} نادیده‌گرفته‌شده{{end}}</p>
+<p class="count">{{th "sync.last" (localTime .StartedAt) (fa (len .Report.Missing)) (fa (len .Report.Moved)) (fa (len .Report.New)) (fa (len .Report.Modified))}}{{if .Report.Skipped}}{{t "common.sep"}}{{t "sync.last.skipped" (fa (len .Report.Skipped))}}{{end}}</p>
 
-{{if .Report.Moved}}<section aria-label="جابه‌جاشده">
-<h2>جابه‌جاشده</h2>
-{{if .Applied}}<p class="note">تصمیم‌های این اسکن ثبت شده است.</p>{{end}}
+{{if .Report.Moved}}<section aria-label="{{t "sync.moved"}}">
+<h2>{{t "sync.moved"}}</h2>
+{{if .Applied}}<p class="note">{{t "sync.applied"}}</p>{{end}}
 <form method="post" action="/sync/{{.ID}}/apply">
   <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
   <input type="hidden" name="confirm" value="1">
   <table>
-    <thead><tr><th>ثبت</th><th>نوع</th><th>مسیر قبلی</th><th>مسیر جدید</th><th>تشخیص</th></tr></thead>
+    <thead><tr><th>{{t "sync.col.apply"}}</th><th>{{t "sync.col.kind"}}</th><th>{{t "sync.col.from"}}</th><th>{{t "sync.col.to"}}</th><th>{{t "sync.col.by"}}</th></tr></thead>
     <tbody>{{range .Report.Moved}}<tr>
-      <td><input type="checkbox" name="move" value="{{.FileID}}" aria-label="ثبت جابه‌جایی {{.RelPath}}"{{if $.Sync.Applied}}{{$id := .FileID}}{{range $.Sync.Applied}}{{if eq .FileID $id}} checked{{end}}{{end}} disabled{{end}}></td>
+      <td><input type="checkbox" name="move" value="{{.FileID}}" aria-label="{{t "sync.apply.one" .RelPath}}"{{if $.Sync.Applied}}{{$id := .FileID}}{{range $.Sync.Applied}}{{if eq .FileID $id}} checked{{end}}{{end}} disabled{{end}}></td>
       <td>{{fileKind .Kind}}</td><td><bdi>{{.RelPath}}</bdi></td><td><bdi>{{.To}}</bdi></td>
-      <td>{{if eq .By "header"}}سربرگ @hub{{else}}hash یکسان{{end}}</td>
+      <td>{{if eq .By "header"}}{{t "sync.by.header"}}{{else}}{{t "sync.by.hash"}}{{end}}</td>
     </tr>{{end}}</tbody>
   </table>
-  {{if not .Applied}}<button type="submit" class="primary">ثبت جابه‌جایی‌های انتخاب‌شده</button>{{end}}
+  {{if not .Applied}}<button type="submit" class="primary">{{t "sync.apply"}}</button>{{end}}
 </form>
 </section>{{end}}
 
-{{if .Report.Missing}}<section aria-label="گم‌شده">
-<h2>گم‌شده</h2>
-<ul>{{range .Report.Missing}}<li>{{fileKind .Kind}}: <bdi>{{.RelPath}}</bdi> — <a href="/topics/{{.TopicID}}">موضوع</a></li>{{end}}</ul>
+{{if .Report.Missing}}<section aria-label="{{t "sync.missing"}}">
+<h2>{{t "sync.missing"}}</h2>
+<ul>{{range .Report.Missing}}<li>{{fileKind .Kind}}: <bdi>{{.RelPath}}</bdi> — <a href="/topics/{{.TopicID}}">{{t "sync.topic"}}</a></li>{{end}}</ul>
 </section>{{end}}
 
-{{if .Report.Modified}}<section aria-label="تغییرکرده">
-<h2>تغییرکرده</h2>
-<p class="note">محتوای این فایل‌ها با نسخه ساخته‌شده توسط نرم‌افزار فرق دارد.</p>
+{{if .Report.Modified}}<section aria-label="{{t "sync.modified"}}">
+<h2>{{t "sync.modified"}}</h2>
+<p class="note">{{t "sync.modified.note"}}</p>
 <ul>{{range .Report.Modified}}<li>{{fileKind .Kind}}: <bdi>{{.RelPath}}</bdi></li>{{end}}</ul>
 </section>{{end}}
 
-{{if .Report.New}}<section aria-label="جدید">
-<h2>جدید (ثبت‌نشده)</h2>
+{{if .Report.New}}<section aria-label="{{t "sync.new"}}">
+<h2>{{t "sync.new.title"}}</h2>
 <ul>{{range .Report.New}}<li><bdi>{{.}}</bdi></li>{{end}}</ul>
 </section>{{end}}
 
-{{if .Report.Skipped}}<section aria-label="نادیده‌گرفته‌شده">
-<h2>نادیده‌گرفته‌شده</h2>
-<p class="note">این فایل‌ها خوانده نشدند: نام یا مسیرشان مجاز نیست (مثلاً نویسه <bdi>:</bdi> یا مسیر خیلی طولانی) یا اجازه خواندن ندارند. پس از رفع، در اسکن بعدی بررسی می‌شوند.</p>
+{{if .Report.Skipped}}<section aria-label="{{t "sync.skipped"}}">
+<h2>{{t "sync.skipped"}}</h2>
+<p class="note">{{th "sync.skipped.note"}}</p>
 <ul>{{range .Report.Skipped}}<li><bdi>{{.}}</bdi></li>{{end}}</ul>
 </section>{{end}}
-{{else}}<p class="note empty">هنوز اسکنی انجام نشده است.</p>{{end}}
+{{else}}<p class="note empty">{{t "sync.none"}}</p>{{end}}
 {{end}}

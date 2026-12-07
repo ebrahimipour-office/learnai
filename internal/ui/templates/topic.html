@@ -1,38 +1,38 @@
 {{define "content"}}
-<p><a href="/topics">بازگشت به موضوعات</a></p>
+<p><a href="/topics">{{t "common.back"}}</a></p>
 <h1><bdi>{{.Panel.Title}}</bdi></h1>
 {{/* div, not p: a <form> start tag closes an open <p> and pushed the archive button onto its own line */}}
 <div class="note meta"><bdi>{{.Panel.Roadmap}}</bdi>{{with .Panel.Group}} › <bdi>{{.}}</bdi>{{end}}{{range .Panel.Ancestors}} › <a href="/topics/{{.ID}}"><bdi>{{.Title}}</bdi></a>{{end}}
   <span class="badge status-{{.Panel.Status}}">{{statusLabel .Panel.Status}}</span>
-  {{if eq .Panel.State "archived"}}<span class="badge">بایگانی‌شده</span>{{end}}
-  {{if eq .Panel.Origin "suggested"}}<span class="badge suggested">پیشنهادی</span>{{end}}
-  {{if eq .Panel.State "archived"}}<form method="post" action="/topics/{{.Panel.ID}}/unarchive" class="inline"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit"{{if .Panel.Busy}} disabled{{end}}>بازگردانی</button></form>
-  {{else}}<form method="post" action="/topics/{{.Panel.ID}}/archive" class="inline"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit" class="link" title="فقط از فهرست پنهان می‌شود؛ هیچ فایلی حذف نمی‌شود"{{if .Panel.Busy}} disabled{{end}}>بایگانی</button></form>{{end}}
-  <a href="/topics/{{.Panel.ID}}/export" download title="پوشه موضوع بدون فایل‌های داخلی">دانلود zip</a></div>
+  {{if eq .Panel.State "archived"}}<span class="badge">{{t "common.archived"}}</span>{{end}}
+  {{if eq .Panel.Origin "suggested"}}<span class="badge suggested">{{t "common.suggested"}}</span>{{end}}
+  {{if eq .Panel.State "archived"}}<form method="post" action="/topics/{{.Panel.ID}}/unarchive" class="inline"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit"{{if .Panel.Busy}} disabled{{end}}>{{t "topic.unarchive"}}</button></form>
+  {{else}}<form method="post" action="/topics/{{.Panel.ID}}/archive" class="inline"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit" class="link" title="{{t "topic.archive.title"}}"{{if .Panel.Busy}} disabled{{end}}>{{t "topic.archive"}}</button></form>{{end}}
+  <a href="/topics/{{.Panel.ID}}/export" download title="{{t "topic.export.title"}}">{{t "topic.export"}}</a></div>
 {{template "stepper" .}}
 {{with .MergeFrom}}<form method="post" action="/topics/{{$.Panel.ID}}/merge" class="merge">
   <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-  <label>این موضوع تغییرنام‌یافته همان موضوع بایگانی‌شده است:
+  <label>{{t "topic.merge.label"}}
     <select name="from">{{range .}}<option value="{{.ID}}">{{.Title}}</option>{{end}}</select></label>
-  <button type="submit">ادغام</button>
-  <span class="note">موضوع بایگانی‌شده با عنوان و جای این موضوع فعال می‌شود و تاریخچه‌اش حفظ می‌شود؛ این موضوع خالی حذف می‌شود.</span>
+  <button type="submit">{{t "topic.merge"}}</button>
+  <span class="note">{{t "topic.merge.note"}}</span>
 </form>{{end}}
-{{with .Panel.Children}}<details class="children" open><summary>زیررکوردها ({{fa (len .)}})</summary>
-  <ul>{{range .}}<li><a href="/topics/{{.ID}}"><bdi>{{.Title}}</bdi></a>{{if .Archived}} <span class="badge">بایگانی‌شده</span>{{end}}</li>{{end}}</ul>
+{{with .Panel.Children}}<details class="children" open><summary>{{t "topic.children" (fa (len .))}}</summary>
+  <ul>{{range .}}<li><a href="/topics/{{.ID}}"><bdi>{{.Title}}</bdi></a>{{if .Archived}} <span class="badge">{{t "common.archived"}}</span>{{end}}</li>{{end}}</ul>
 </details>{{end}}
-<nav class="tabs" aria-label="بخش‌های موضوع">
-  {{if .Panel.Source}}<a href="/topics/{{.Panel.ID}}/source"{{if eq .Tab "source"}} aria-current="page"{{end}}>متن فصل</a>{{end}}
-  <a href="/topics/{{.Panel.ID}}/lesson"{{if eq .Tab ""}} aria-current="page"{{end}}>درس</a>
-  <a href="/topics/{{.Panel.ID}}/exercises"{{if eq .Tab "exercises"}} aria-current="page"{{end}}>تمرین‌ها</a>
-  <a href="/topics/{{.Panel.ID}}/answers"{{if eq .Tab "answers"}} aria-current="page"{{end}}>فایل‌های پاسخ</a>
-  <a href="/topics/{{.Panel.ID}}/reports"{{if eq .Tab "reports"}} aria-current="page"{{end}}>گزارش‌ها</a>
-  <a href="/topics/{{.Panel.ID}}/suggestions"{{if eq .Tab "suggestions"}} aria-current="page"{{end}}>پیشنهادها</a>
-  {{if .Panel.Children}}<a href="/topics/{{.Panel.ID}}/project"{{if eq .Tab "project"}} aria-current="page"{{end}}>پروژه فصل</a>{{end}}
+<nav class="tabs" aria-label="{{t "topic.tabs"}}">
+  {{if .Panel.Source}}<a href="/topics/{{.Panel.ID}}/source"{{if eq .Tab "source"}} aria-current="page"{{end}}>{{t "topic.tab.source"}}</a>{{end}}
+  <a href="/topics/{{.Panel.ID}}/lesson"{{if eq .Tab ""}} aria-current="page"{{end}}>{{t "topic.tab.lesson"}}</a>
+  <a href="/topics/{{.Panel.ID}}/exercises"{{if eq .Tab "exercises"}} aria-current="page"{{end}}>{{t "topic.tab.exercises"}}</a>
+  <a href="/topics/{{.Panel.ID}}/answers"{{if eq .Tab "answers"}} aria-current="page"{{end}}>{{t "topic.tab.answers"}}</a>
+  <a href="/topics/{{.Panel.ID}}/reports"{{if eq .Tab "reports"}} aria-current="page"{{end}}>{{t "topic.tab.reports"}}</a>
+  <a href="/topics/{{.Panel.ID}}/suggestions"{{if eq .Tab "suggestions"}} aria-current="page"{{end}}>{{t "topic.tab.suggestions"}}</a>
+  {{if .Panel.Children}}<a href="/topics/{{.Panel.ID}}/project"{{if eq .Tab "project"}} aria-current="page"{{end}}>{{t "topic.tab.project"}}</a>{{end}}
 </nav>
 {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 {{if eq .Tab "source"}}{{with .Panel.Source}}
 <section class="source">
-  <p class="note">خطوط {{.Start}} تا {{.End}} نقشه راه · <a href="/files/{{.FileID}}"><bdi>source.md</bdi></a></p>
+  <p class="note">{{t "topic.source.lines" .Start .End}} · <a href="/files/{{.FileID}}"><bdi>source.md</bdi></a></p>
   {{if not $.Error}}<article class="md" dir="auto">{{$.Lesson}}</article>{{end}}
 </section>
 {{end}}{{else}}
@@ -42,266 +42,266 @@
 {{/* T10.10: regenerate, versions and TOC share one tool row */}}
 <div class="tools">{{template "job-area" .}}
 {{if .Panel.Lessons}}
-  <button type="button" class="link" data-print>چاپ</button>
-  <details class="versions"><summary>نسخه‌ها ({{fa (len .Panel.Lessons)}})</summary>
+  <button type="button" class="link" data-print>{{t "common.print"}}</button>
+  <details class="versions"><summary>{{t "topic.versions" (fa (len .Panel.Lessons))}}</summary>
     <ul>{{range .Panel.Lessons}}
-      <li><a href="/topics/{{$.Panel.ID}}/lesson?v={{.Version}}"{{if and $.Viewing (eq $.Viewing.Version .Version)}} aria-current="true"{{end}}>نسخه {{fa .Version}}</a>
-        {{if .Current}}<span class="badge">جاری</span>{{end}}
+      <li><a href="/topics/{{$.Panel.ID}}/lesson?v={{.Version}}"{{if and $.Viewing (eq $.Viewing.Version .Version)}} aria-current="true"{{end}}>{{t "topic.version" (fa .Version)}}</a>
+        {{if .Current}}<span class="badge">{{t "common.current"}}</span>{{end}}
         <span class="note"><bdi>{{localTime .CreatedAt}}</bdi>{{with .Model}} · <bdi>{{.}}</bdi>{{end}}</span></li>{{end}}
     </ul>
   </details>
-  {{if ge (len .TOC) 3}}<details class="toc"><summary>فهرست مطالب</summary>
+  {{if ge (len .TOC) 3}}<details class="toc"><summary>{{t "topic.toc"}}</summary>
     <ul>{{range .TOC}}<li class="toc-{{.Level}}"><a href="#{{.ID}}"><bdi>{{.Text}}</bdi></a></li>{{end}}</ul>
   </details>{{end}}
 {{end}}</div>
 {{if .Panel.Lessons}}
-  {{with .Viewing}}{{if not .Current}}<p class="note">در حال مشاهده نسخه قدیمی {{fa .Version}}. <a href="/topics/{{$.Panel.ID}}/lesson">نسخه جاری</a></p>{{end}}{{end}}
+  {{with .Viewing}}{{if not .Current}}<p class="note">{{t "topic.oldversion" (fa .Version)}} <a href="/topics/{{$.Panel.ID}}/lesson">{{t "topic.currentversion"}}</a></p>{{end}}{{end}}
   <article class="md" dir="auto">{{.Lesson}}</article>
   <section id="qa" class="qa" aria-labelledby="qa-title">
-    <h2 id="qa-title">پرسش درباره درس</h2>
+    <h2 id="qa-title">{{t "topic.qa"}}</h2>
     <form method="post" action="/topics/{{.Panel.ID}}/jobs/qa" hx-post="/topics/{{.Panel.ID}}/jobs/qa" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-      <label for="qa-question">پرسش شما (پاسخ بر پایه نسخه جاری درس)</label>
+      <label for="qa-question">{{t "topic.qa.label"}}</label>
       <textarea id="qa-question" name="question" rows="3" maxlength="{{.MaxQuestion}}" required dir="auto"{{if .Panel.Busy}} disabled{{end}}></textarea>
-      <button type="submit"{{if .Panel.Busy}} disabled{{end}}>بپرس</button>
-      <span class="hint">پاسخ پس از پایان کار، همین‌جا نمایش داده می‌شود.</span>
+      <button type="submit"{{if .Panel.Busy}} disabled{{end}}>{{t "topic.qa.ask"}}</button>
+      <span class="hint">{{t "topic.qa.hint"}}</span>
     </form>
     {{template "qa-items" .Questions}}
-    {{if .QAMore}}<p><a href="/topics/{{.Panel.ID}}/lesson?v={{.Viewing.Version}}&amp;qa=all#qa">نمایش همه پرسش‌ها</a></p>{{end}}
+    {{if .QAMore}}<p><a href="/topics/{{.Panel.ID}}/lesson?v={{.Viewing.Version}}&amp;qa=all#qa">{{t "topic.qa.all"}}</a></p>{{end}}
   </section>
   {{with .Deck}}<section id="cards" class="qa" aria-labelledby="cards-title">
-    <h2 id="cards-title">کارت‌های مرور</h2>
+    <h2 id="cards-title">{{t "topic.cards"}}</h2>
     {{if eq .Total 0}}
     <form method="post" action="/topics/{{$.Panel.ID}}/jobs/flashcards" hx-post="/topics/{{$.Panel.ID}}/jobs/flashcards" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
       <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-      <button type="submit"{{if or $.Panel.Busy (eq .Keywords 0)}} disabled{{end}}>ساخت کارت‌ها</button>
-      <span class="hint">{{if eq .Keywords 0}}درس جاری کلیدواژه‌ای ندارد؛ کارت‌ها از کلیدواژه‌ها ساخته می‌شوند.{{else}}تا ۱۰ کارت از {{fa .Keywords}} کلیدواژه درس جاری.{{end}}</span>
+      <button type="submit"{{if or $.Panel.Busy (eq .Keywords 0)}} disabled{{end}}>{{t "topic.cards.make"}}</button>
+      <span class="hint">{{if eq .Keywords 0}}{{t "topic.cards.nokeywords"}}{{else}}{{t "topic.cards.hint" (fa .Keywords)}}{{end}}</span>
     </form>
     {{else}}
-    <p class="note">{{fa (len .Due)}} کارت از {{fa .Total}} برای مرور آماده است.{{if not .Due}} کارت بعدی در روزهای آینده سررسید می‌شود.{{end}}</p>
+    <p class="note">{{t "topic.cards.due" (fa (len .Due)) (fa .Total)}}{{if not .Due}} {{t "topic.cards.later"}}{{end}}</p>
     {{range $.Cards}}{{template "card-item" (item $.Panel.ID $.CSRF "" .)}}{{end}}
     {{end}}
   </section>{{end}}
   {{if .RunTests}}{{with .Drills}}<section id="drills" class="qa" aria-labelledby="drills-title">
-    <h2 id="drills-title">پیش‌بینی خروجی</h2>
+    <h2 id="drills-title">{{t "topic.drills"}}</h2>
     {{with $.Reveal}}{{template "drill-reveal" .}}{{end}}
     <form method="post" action="/topics/{{$.Panel.ID}}/jobs/drills" hx-post="/topics/{{$.Panel.ID}}/jobs/drills" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
       <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-      <button type="submit"{{if $.Panel.Busy}} disabled{{end}}>ساخت تمرین{{if .Total}} تازه{{end}}</button>
-      <span class="hint">هوش مصنوعی تا ۵ برنامه کوتاه Go می‌نویسد؛ نرم‌افزار هر برنامه را اجرا می‌کند و خروجی واقعی کلید پاسخ است.</span>
+      <button type="submit"{{if $.Panel.Busy}} disabled{{end}}>{{if .Total}}{{t "topic.drills.more"}}{{else}}{{t "topic.drills.make"}}{{end}}</button>
+      <span class="hint">{{t "topic.drills.hint"}}</span>
     </form>
     {{with .Calibration}}<section class="calibration" aria-labelledby="calibration-title">
-      <h3 id="calibration-title">اطمینان و درستی</h3>
+      <h3 id="calibration-title">{{t "topic.calibration"}}</h3>
       <dl>{{range .}}
-        <dt>اطمینان {{if eq .Confidence 3}}زیاد{{else if eq .Confidence 2}}متوسط{{else}}کم{{end}}</dt>
-        <dd><meter min="0" max="100" value="{{.Percent}}" aria-hidden="true"></meter> {{fa .Percent}}٪ درست <span class="note">({{fa .Correct}} از {{fa .N}})</span></dd>
+        <dt>{{template "confidence" .Confidence}}</dt>
+        <dd><meter min="0" max="100" value="{{.Percent}}" aria-hidden="true"></meter> {{t "topic.calibration.pct" (fa .Percent)}} <span class="note">{{t "topic.calibration.of" (fa .Correct) (fa .N)}}</span></dd>
       {{end}}</dl>
-      {{if $.Drills.Overconfident}}<p class="note"><strong>در این موضوع بیش از حد مطمئنی</strong>: وقتی مطمئنی، کمتر از ۶۰٪ پیش‌بینی‌هایت درست است. پیش از پاسخ دادن، برنامه را خط‌به‌خط دنبال کن.</p>{{end}}
+      {{if $.Drills.Overconfident}}<p class="note">{{th "topic.overconfident"}}</p>{{end}}
     </section>{{end}}
-    {{if .Total}}<p class="note">{{fa (len .Due)}} تمرین از {{fa .Total}} برای پیش‌بینی آماده است.{{if not .Due}} تمرین بعدی در روزهای آینده سررسید می‌شود.{{end}}</p>{{end}}
+    {{if .Total}}<p class="note">{{t "topic.drills.due" (fa (len .Due)) (fa .Total)}}{{if not .Due}} {{t "topic.drills.later"}}{{end}}</p>{{end}}
     {{range .Due}}{{template "drill-item" (item $.Panel.ID $.CSRF "" .)}}{{end}}
   </section>{{end}}{{else}}
-  <p class="note">تمرین «پیش‌بینی خروجی» برنامه‌های Go را روی این رایانه اجرا می‌کند و فقط با <code dir="ltr">evaluation.run_tests</code> روشن در دسترس است؛ <a href="/settings">تنظیمات</a>.</p>{{end}}
+  <p class="note">{{th "topic.drills.off"}} <a href="/settings">{{t "layout.nav.settings"}}</a>.</p>{{end}}
 {{else}}
-  <p class="note empty">هنوز درسی برای این موضوع ساخته نشده است.</p>
+  <p class="note empty">{{t "topic.nolesson"}}</p>
 {{end}}
 </section>
 {{end}}{{end}}
 {{if not .Tab}}{{template "next-step" .}}{{end}}
-{{if or .Panel.Prev .Panel.Next}}<nav class="pager" aria-label="فصل قبل و بعد">
-  {{with .Panel.Prev}}<a href="/topics/{{.ID}}" rel="prev">→ فصل قبل: <bdi>{{.Title}}</bdi></a>{{else}}<span></span>{{end}}
-  {{with .Panel.Next}}<a href="/topics/{{.ID}}" rel="next">فصل بعد: <bdi>{{.Title}}</bdi> ←</a>{{end}}
+{{if or .Panel.Prev .Panel.Next}}<nav class="pager" aria-label="{{t "topic.pager"}}">
+  {{with .Panel.Prev}}<a href="/topics/{{.ID}}" rel="prev">{{th "topic.prev" .Title}}</a>{{else}}<span></span>{{end}}
+  {{with .Panel.Next}}<a href="/topics/{{.ID}}" rel="next">{{th "topic.next" .Title}}</a>{{end}}
 </nav>{{end}}
 {{end}}
 
 {{/* next-step (T9.9) points to the tab that moves the topic's status forward; shown only under the lesson (T10.9). */}}
 {{define "next-step"}}{{$s := .Panel.Status}}{{$id := .Panel.ID}}
-{{if eq $s "content_ready"}}<p class="next-step">گام بعدی: <a href="/topics/{{$id}}/exercises">ساخت تمرین</a></p>
-{{else if eq $s "exercises_ready"}}<p class="next-step">گام بعدی: <a href="/topics/{{$id}}/answers">نوشتن پاسخ‌ها</a></p>
-{{else if eq $s "answered"}}<p class="next-step">گام بعدی: <a href="/topics/{{$id}}/reports">ارزیابی پاسخ‌ها</a></p>
-{{else if eq $s "evaluated"}}{{with .Panel.Next}}<p class="next-step">گام بعدی: <a href="/topics/{{.ID}}">فصل بعد: <bdi>{{.Title}}</bdi></a></p>{{end}}
+{{if eq $s "content_ready"}}<p class="next-step">{{t "step.next"}} <a href="/topics/{{$id}}/exercises">{{t "step.exercises"}}</a></p>
+{{else if eq $s "exercises_ready"}}<p class="next-step">{{t "step.next"}} <a href="/topics/{{$id}}/answers">{{t "step.answers"}}</a></p>
+{{else if eq $s "answered"}}<p class="next-step">{{t "step.next"}} <a href="/topics/{{$id}}/reports">{{t "step.evaluate"}}</a></p>
+{{else if eq $s "evaluated"}}{{with .Panel.Next}}<p class="next-step">{{t "step.next"}} <a href="/topics/{{.ID}}">{{th "step.chapter" .Title}}</a></p>{{end}}
 {{end}}{{end}}
 
 {{/* stepper (T10.9): the four steps of a topic; the step the status calls for next is the primary link. */}}
 {{define "stepper"}}{{$s := .Panel.Status}}{{$id := .Panel.ID}}
 {{$cur := 5}}{{if eq $s "created"}}{{$cur = 1}}{{else if eq $s "content_ready"}}{{$cur = 2}}{{else if eq $s "exercises_ready"}}{{$cur = 3}}{{else if eq $s "answered"}}{{$cur = 4}}{{end}}
-<nav aria-label="مراحل کار"><ol class="stepper">
-  <li{{if gt $cur 1}} class="done"{{end}}><a href="/topics/{{$id}}/lesson"{{if eq $cur 1}} class="primary" aria-current="step"{{end}}>{{if gt $cur 1}}<span class="sr-only">انجام‌شده: </span>{{end}}۱. درس</a></li>
-  <li{{if gt $cur 2}} class="done"{{end}}><a href="/topics/{{$id}}/exercises"{{if eq $cur 2}} class="primary" aria-current="step"{{end}}>{{if gt $cur 2}}<span class="sr-only">انجام‌شده: </span>{{end}}۲. تمرین</a></li>
-  <li{{if gt $cur 3}} class="done"{{end}}><a href="/topics/{{$id}}/answers"{{if eq $cur 3}} class="primary" aria-current="step"{{end}}>{{if gt $cur 3}}<span class="sr-only">انجام‌شده: </span>{{end}}۳. پاسخ</a></li>
-  <li{{if gt $cur 4}} class="done"{{end}}><a href="/topics/{{$id}}/reports"{{if eq $cur 4}} class="primary" aria-current="step"{{end}}>{{if gt $cur 4}}<span class="sr-only">انجام‌شده: </span>{{end}}۴. ارزیابی</a></li>
+<nav aria-label="{{t "stepper.label"}}"><ol class="stepper">
+  <li{{if gt $cur 1}} class="done"{{end}}><a href="/topics/{{$id}}/lesson"{{if eq $cur 1}} class="primary" aria-current="step"{{end}}>{{if gt $cur 1}}<span class="sr-only">{{t "stepper.done"}}</span>{{end}}{{t "stepper.1"}}</a></li>
+  <li{{if gt $cur 2}} class="done"{{end}}><a href="/topics/{{$id}}/exercises"{{if eq $cur 2}} class="primary" aria-current="step"{{end}}>{{if gt $cur 2}}<span class="sr-only">{{t "stepper.done"}}</span>{{end}}{{t "stepper.2"}}</a></li>
+  <li{{if gt $cur 3}} class="done"{{end}}><a href="/topics/{{$id}}/answers"{{if eq $cur 3}} class="primary" aria-current="step"{{end}}>{{if gt $cur 3}}<span class="sr-only">{{t "stepper.done"}}</span>{{end}}{{t "stepper.3"}}</a></li>
+  <li{{if gt $cur 4}} class="done"{{end}}><a href="/topics/{{$id}}/reports"{{if eq $cur 4}} class="primary" aria-current="step"{{end}}>{{if gt $cur 4}}<span class="sr-only">{{t "stepper.done"}}</span>{{end}}{{t "stepper.4"}}</a></li>
 </ol></nav>
 {{end}}
 
 {{define "set-tab"}}
 <section class="set">
 {{if .Set}}
-  {{if gt (len .Sets) 1}}<details class="versions"><summary>مجموعه‌ها ({{fa (len .Sets)}})</summary>
+  {{if gt (len .Sets) 1}}<details class="versions"><summary>{{t "set.sets" (fa (len .Sets))}}</summary>
     <ul>{{range .Sets}}
-      <li><a href="/topics/{{$.Panel.ID}}/{{$.Tab}}?v={{.Version}}"{{if eq $.Set.Version .Version}} aria-current="true"{{end}}>مجموعه v{{.Version}}</a>
-        {{if .Current}}<span class="badge">جاری</span>{{end}}
+      <li><a href="/topics/{{$.Panel.ID}}/{{$.Tab}}?v={{.Version}}"{{if eq $.Set.Version .Version}} aria-current="true"{{end}}>{{t "set.set" .Version}}</a>
+        {{if .Current}}<span class="badge">{{t "common.current"}}</span>{{end}}
         <span class="note"><bdi>{{localTime .CreatedAt}}</bdi>{{with .Model}} · <bdi>{{.}}</bdi>{{end}}</span></li>{{end}}
     </ul>
   </details>{{end}}
-  {{if not .Set.Current}}<p class="note">در حال مشاهده مجموعه قدیمی v{{.Set.Version}}. <a href="/topics/{{.Panel.ID}}/{{.Tab}}">مجموعه جاری</a></p>{{end}}
+  {{if not .Set.Current}}<p class="note">{{t "set.old" .Set.Version}} <a href="/topics/{{.Panel.ID}}/{{.Tab}}">{{t "set.current"}}</a></p>{{end}}
   {{if eq .Tab "reports"}}{{template "reports" .}}
   {{else if eq .Tab "exercises"}}
-  <button type="button" class="link" data-print>چاپ</button>
+  <button type="button" class="link" data-print>{{t "common.print"}}</button>
   <ol class="ex-list">{{range .Exercises}}
     <li><a href="#h-{{.ExID}}"><code>{{.ExID}}</code> <bdi>{{.Title}}</bdi></a>
-      <span class="badge">{{exType .Type}}</span> <span class="badge">{{difficulty .Difficulty}}</span> <span class="note">وزن {{.Weight}}</span>
-      {{if .External}}<span class="badge warn">دانش خارج از درس</span>
+      <span class="badge">{{exType .Type}}</span> <span class="badge">{{difficulty .Difficulty}}</span> <span class="note">{{t "set.weight" .Weight}}</span>
+      {{if .External}}<span class="badge warn">{{t "set.external"}}</span>
       <ul class="note">{{range .External}}<li><bdi>{{.Topic}}</bdi> — <bdi>{{.Note}}</bdi></li>{{end}}</ul>{{end}}
       {{if .HintTotal}}<div class="hints" id="hint-{{.ExID}}">
         {{with .Hints}}<ol>{{range .}}<li class="md" dir="auto">{{.}}</li>{{end}}</ol>{{end}}
         {{if le .NextHint .HintTotal}}<form method="post" action="/topics/{{$.Panel.ID}}/exercises/{{.ExID}}/hints" class="inline">
           <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="level" value="{{.NextHint}}">
-          <button type="submit" class="small">راهنمای بعدی ({{fa .NextHint}} از {{fa .HintTotal}})</button></form>{{end}}
+          <button type="submit" class="small">{{t "set.hint" (fa .NextHint) (fa .HintTotal)}}</button></form>{{end}}
       </div>{{end}}</li>{{end}}
   </ol>
   <article class="md" dir="auto">{{.ExercisesMD}}</article>
   {{else}}
-  {{with .Exercises}}<p class="roadmap-progress"><progress max="{{len .}}" value="{{$.Answered}}" aria-label="پیشرفت پاسخ‌ها"></progress>
-    <span>{{fa $.Answered}} از {{fa (len .)}} پاسخ داده شد</span></p>{{end}}
-  <table class="grid"><thead><tr><th>تمرین</th><th>فایل</th><th>وضعیت</th></tr></thead>
+  {{with .Exercises}}<p class="roadmap-progress"><progress max="{{len .}}" value="{{$.Answered}}" aria-label="{{t "set.answers.progress"}}"></progress>
+    <span>{{t "set.answered" (fa $.Answered) (fa (len .))}}</span></p>{{end}}
+  <table class="grid"><thead><tr><th>{{t "set.col.exercise"}}</th><th>{{t "set.col.file"}}</th><th>{{t "set.col.status"}}</th></tr></thead>
     <tbody>{{range .Exercises}}<tr>
-      <td>{{if or (eq .Status "answered") (eq .Status "changed")}}<input type="checkbox" name="only" value="{{.ExID}}" form="reeval" aria-label="انتخاب {{.ExID}} برای ارزیابی دوباره"> {{end}}<code>{{.ExID}}</code> <bdi>{{.Title}}</bdi></td>
-      <td data-label="فایل" class="path">{{if eq .Status "missing"}}<code title="{{.FullPath}}">{{base .AnswerRel}}</code>{{else}}<a href="/files/{{.AnswerFileID}}" title="{{.FullPath}}"><code>{{base .AnswerRel}}</code></a>{{end}}
-        <span class="actions"><button type="button" class="small" data-copy="{{.FullPath}}" aria-label="کپی مسیر کامل {{.ExID}}">کپی مسیر</button>
-        {{if and $.CanOpen (ne .Status "missing")}}<form method="post" action="/files/{{.AnswerFileID}}/open" class="inline"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit" class="small">باز کردن</button></form>{{end}}</span></td>
-      <td data-label="وضعیت"><span class="badge status-{{.Status}}">{{answerLabel .Status}}</span></td>
+      <td>{{if or (eq .Status "answered") (eq .Status "changed")}}<input type="checkbox" name="only" value="{{.ExID}}" form="reeval" aria-label="{{t "set.pick" .ExID}}"> {{end}}<code>{{.ExID}}</code> <bdi>{{.Title}}</bdi></td>
+      <td data-label="{{t "set.col.file"}}" class="path">{{if eq .Status "missing"}}<code title="{{.FullPath}}">{{base .AnswerRel}}</code>{{else}}<a href="/files/{{.AnswerFileID}}" title="{{.FullPath}}"><code>{{base .AnswerRel}}</code></a>{{end}}
+        <span class="actions"><button type="button" class="small" data-copy="{{.FullPath}}" aria-label="{{t "set.copy.label" .ExID}}">{{t "set.copy"}}</button>
+        {{if and $.CanOpen (ne .Status "missing")}}<form method="post" action="/files/{{.AnswerFileID}}/open" class="inline"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit" class="small">{{t "set.open"}}</button></form>{{end}}</span></td>
+      <td data-label="{{t "set.col.status"}}"><span class="badge status-{{.Status}}">{{answerLabel .Status}}</span></td>
     </tr>{{end}}</tbody>
   </table>
   {{end}}
 {{else}}
-  <p class="note empty">هنوز مجموعه تمرینی برای این موضوع ساخته نشده است.</p>
+  <p class="note empty">{{t "set.none"}}</p>
 {{end}}
 </section>
 {{end}}
 
 {{/* project (T19.4, TDD §16.7): forms sit outside job-area, like the drills ones, so a job poll keeps them. */}}
 {{define "project"}}<section id="project" class="qa" aria-labelledby="project-title">
-  <h2 id="project-title">پروژه فصل</h2>
+  <h2 id="project-title">{{t "topic.tab.project"}}</h2>
   <form method="post" action="/topics/{{.Panel.ID}}/jobs/project" hx-post="/topics/{{.Panel.ID}}/jobs/project" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="tab" value="project">
-    <button type="submit"{{if .Panel.Busy}} disabled{{end}}{{if not .Project}} class="primary"{{end}}>{{if .Project}}نسخه تازه پروژه{{else}}ساخت پروژه فصل{{end}}</button>
-    <span class="hint">{{if .Project}}نسخه تازه در پوشه جدا ساخته می‌شود؛ کد فعلی‌ات دست‌نخورده می‌ماند.{{else}}هوش مصنوعی یک پروژه چندفایلی Go با آزمون‌ها از زیرموضوع‌های این فصل می‌سازد.{{end}}</span>
+    <button type="submit"{{if .Panel.Busy}} disabled{{end}}{{if not .Project}} class="primary"{{end}}>{{if .Project}}{{t "project.again"}}{{else}}{{t "project.make"}}{{end}}</button>
+    <span class="hint">{{if .Project}}{{t "project.again.hint"}}{{else}}{{t "project.make.hint"}}{{end}}</span>
   </form>
   {{with .Project}}{{$p := .}}
-  <p class="note">نسخه {{fa .Version}}{{with .Dir}} · پوشه: <code dir="ltr">{{.}}</code>{{end}}</p>
+  <p class="note">{{t "topic.version" (fa .Version)}}{{with .Dir}} · {{t "project.dir"}} <code dir="ltr">{{.}}</code>{{end}}</p>
   {{with .Brief}}<article class="md" dir="auto">{{.}}</article>{{end}}
-  <h3>فایل‌ها</h3>
+  <h3>{{t "project.files"}}</h3>
   <ul>{{range .Files}}<li><a href="/files/{{.ID}}"><bdi dir="ltr">{{.Name}}</bdi></a></li>{{end}}</ul>
-  <p class="hint">کد را در همین پوشه بنویس و <code dir="ltr">go test</code> را اجرا کن تا آزمون‌ها سبز شوند. ارزیابی با نسخه مرجع آزمون‌هاست؛ تغییر فایل‌های <code dir="ltr">_test.go</code> نمره را عوض نمی‌کند.</p>
+  <p class="hint">{{th "project.hint"}}</p>
   <form method="post" action="/topics/{{$.Panel.ID}}/jobs/project-evaluate" hx-post="/topics/{{$.Panel.ID}}/jobs/project-evaluate" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="tab" value="project">
-    <button type="submit" class="primary"{{if $.Panel.Busy}} disabled{{end}}>ارزیابی پروژه</button>
+    <button type="submit" class="primary"{{if $.Panel.Busy}} disabled{{end}}>{{t "project.evaluate"}}</button>
   </form>
   {{with .Report}}<section class="project-report" aria-labelledby="project-report-title">
-    <h3 id="project-report-title">نتیجه ارزیابی <span class="note">(تلاش {{fa .Attempt}})</span></h3>
-    <p><strong>نمره: {{fa .Score}} از ۱۰۰</strong>{{if not .Tested}} <span class="badge">بدون آزمون</span>{{end}}</p>
+    <h3 id="project-report-title">{{t "project.result"}} <span class="note">{{t "project.attempt" (fa .Attempt)}}</span></h3>
+    <p><strong>{{t "project.score" (fa .Score)}}</strong>{{if not .Tested}} <span class="badge">{{t "project.untested"}}</span>{{end}}</p>
     <dl>
-      <dt>آزمون‌ها (۶۰٪ نمره)</dt>
-      <dd>{{if .Tested}}<meter min="0" max="{{.TestsTotal}}" value="{{.TestsPassed}}" aria-hidden="true"></meter> {{fa .TestsPassed}} از {{fa .TestsTotal}} سبز
-        {{else}}نامعلوم؛ آزمون‌ها اجرا نشدند و نمره فقط از معیارهای هوش مصنوعی است.{{with .TestsSkip}} <bdi>{{.}}</bdi>{{end}}{{end}}</dd>
-      <dt>معیارهای هوش مصنوعی ({{if .Tested}}۴۰٪ نمره{{else}}کل نمره{{end}})</dt>
-      <dd>{{fa (index $p.AIPoints 0)}} از {{fa (index $p.AIPoints 1)}} امتیاز</dd>
+      <dt>{{t "project.tests"}}</dt>
+      <dd>{{if .Tested}}<meter min="0" max="{{.TestsTotal}}" value="{{.TestsPassed}}" aria-hidden="true"></meter> {{t "project.tests.passed" (fa .TestsPassed) (fa .TestsTotal)}}
+        {{else}}{{t "project.tests.skip"}}{{with .TestsSkip}} <bdi>{{.}}</bdi>{{end}}{{end}}</dd>
+      <dt>{{if .Tested}}{{t "project.ai.40"}}{{else}}{{t "project.ai.all"}}{{end}}</dt>
+      <dd>{{t "project.ai.points" (fa (index $p.AIPoints 0)) (fa (index $p.AIPoints 1))}}</dd>
     </dl>
-    {{if .Tests}}<table class="grid"><caption>نتیجه هر آزمون</caption><thead><tr><th>آزمون</th><th>نتیجه</th></tr></thead><tbody>
+    {{if .Tests}}<table class="grid"><caption>{{t "project.tests.caption"}}</caption><thead><tr><th>{{t "project.col.test"}}</th><th>{{t "project.col.result"}}</th></tr></thead><tbody>
       {{range .Tests}}<tr><td><bdi dir="ltr">{{.Name}}</bdi></td>
-        <td>{{if eq .Status "pass"}}✓ سبز{{else if eq .Status "fail"}}✗ قرمز{{else if eq .Status "skip"}}رد شده{{else}}اجرا نشد{{end}}
-          {{with .Output}}<details><summary>خروجی</summary><pre dir="ltr">{{.}}</pre></details>{{end}}</td></tr>{{end}}
+        <td>{{if eq .Status "pass"}}{{t "project.pass"}}{{else if eq .Status "fail"}}{{t "project.fail"}}{{else if eq .Status "skip"}}{{t "project.skip"}}{{else}}{{t "project.notrun"}}{{end}}
+          {{with .Output}}<details><summary>{{t "project.output"}}</summary><pre dir="ltr">{{.}}</pre></details>{{end}}</td></tr>{{end}}
     </tbody></table>{{end}}
-    {{with .TestsOutput}}<details><summary>خروجی go test</summary><pre dir="ltr">{{.}}</pre></details>{{end}}
-    {{if .Criteria}}<table class="grid"><caption>معیارها</caption><thead><tr><th>معیار</th><th>امتیاز</th><th>توضیح</th></tr></thead><tbody>
-      {{range .Criteria}}<tr><td><bdi>{{.ID}}</bdi></td><td>{{fa .Awarded}} از {{fa .Max}}</td><td dir="auto">{{.Comment}}</td></tr>{{end}}
+    {{with .TestsOutput}}<details><summary>{{t "project.gotest"}}</summary><pre dir="ltr">{{.}}</pre></details>{{end}}
+    {{if .Criteria}}<table class="grid"><caption>{{t "project.criteria"}}</caption><thead><tr><th>{{t "project.col.criterion"}}</th><th>{{t "project.col.points"}}</th><th>{{t "project.col.comment"}}</th></tr></thead><tbody>
+      {{range .Criteria}}<tr><td><bdi>{{.ID}}</bdi></td><td>{{t "project.of" (fa .Awarded) (fa .Max)}}</td><td dir="auto">{{.Comment}}</td></tr>{{end}}
     </tbody></table>{{end}}
-    {{with $p.Errors}}<h4>اشکال‌ها</h4><ul>{{range .}}<li dir="auto"><span class="badge">{{if eq .Severity "critical"}}بحرانی{{else if eq .Severity "major"}}مهم{{else}}جزئی{{end}}</span> {{.Description}}{{with .Location}} <span class="note">(<bdi>{{.}}</bdi>)</span>{{end}}</li>{{end}}</ul>{{end}}
-    {{with .Strengths}}<h4>نقاط قوت</h4><ul>{{range .}}<li dir="auto">{{.}}</li>{{end}}</ul>{{end}}
-    {{with $p.Notes}}<h4>نکته‌های آموزشی</h4><article class="md" dir="auto">{{.}}</article>{{end}}
+    {{with $p.Errors}}<h4>{{t "project.errors"}}</h4><ul>{{range .}}<li dir="auto"><span class="badge">{{if eq .Severity "critical"}}{{t "project.sev.critical"}}{{else if eq .Severity "major"}}{{t "project.sev.major"}}{{else}}{{t "project.sev.minor"}}{{end}}</span> {{.Description}}{{with .Location}} <span class="note">(<bdi>{{.}}</bdi>)</span>{{end}}</li>{{end}}</ul>{{end}}
+    {{with .Strengths}}<h4>{{t "project.strengths"}}</h4><ul>{{range .}}<li dir="auto">{{.}}</li>{{end}}</ul>{{end}}
+    {{with $p.Notes}}<h4>{{t "project.notes"}}</h4><article class="md" dir="auto">{{.}}</article>{{end}}
   </section>{{end}}
-  {{else}}<p class="note empty">هنوز پروژه‌ای برای این فصل ساخته نشده است.</p>{{end}}
+  {{else}}<p class="note empty">{{t "project.none"}}</p>{{end}}
 </section>{{end}}
 
 {{define "suggestions"}}
 <section class="suggestions">
 {{if .Suggestions}}
-  <p class="note">موضوع تأییدشده با برچسب «پیشنهادی» کنار همین موضوع در فهرست می‌آید؛ ترتیب نقشه راه اصلی تغییر نمی‌کند.</p>
-  <table class="grid"><thead><tr><th>نوع</th><th>عنوان</th><th>دلیل</th><th>وضعیت</th><th>تصمیم</th></tr></thead>
+  <p class="note">{{t "sug.note"}}</p>
+  <table class="grid"><thead><tr><th>{{t "sug.col.kind"}}</th><th>{{t "sug.col.title"}}</th><th>{{t "sug.col.reason"}}</th><th>{{t "sug.col.status"}}</th><th>{{t "sug.col.decision"}}</th></tr></thead>
     <tbody>{{range .Suggestions}}<tr>
-      <td data-label="نوع">{{sugKind .Kind}}</td><td data-label="عنوان"><bdi>{{.Title}}</bdi></td><td data-label="دلیل"><bdi>{{.Reason}}</bdi></td>
-      <td data-label="وضعیت"><span class="badge">{{sugStatus .Status}}</span>{{if .AcceptedTopicID}} <a href="/topics/{{.AcceptedTopicID}}">موضوع ساخته‌شده</a>{{end}}</td>
-      <td data-label="تصمیم">{{if eq .Status "pending"}}
-        <form method="post" action="/suggestions/{{.ID}}/accept" class="inline"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit" class="primary">تأیید</button></form>
-        <form method="post" action="/suggestions/{{.ID}}/reject" class="inline"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit" class="danger">رد</button></form>
+      <td data-label="{{t "sug.col.kind"}}">{{sugKind .Kind}}</td><td data-label="{{t "sug.col.title"}}"><bdi>{{.Title}}</bdi></td><td data-label="{{t "sug.col.reason"}}"><bdi>{{.Reason}}</bdi></td>
+      <td data-label="{{t "sug.col.status"}}"><span class="badge">{{sugStatus .Status}}</span>{{if .AcceptedTopicID}} <a href="/topics/{{.AcceptedTopicID}}">{{t "sug.created"}}</a>{{end}}</td>
+      <td data-label="{{t "sug.col.decision"}}">{{if eq .Status "pending"}}
+        <form method="post" action="/suggestions/{{.ID}}/accept" class="inline"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit" class="primary">{{t "sug.accept"}}</button></form>
+        <form method="post" action="/suggestions/{{.ID}}/reject" class="inline"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit" class="danger">{{t "sug.reject"}}</button></form>
       {{end}}</td>
     </tr>{{end}}</tbody>
   </table>
 {{else}}
-  <p class="note">هوش مصنوعی هنوز پیشنهادی برای این موضوع نداده است.</p>
+  <p class="note">{{t "sug.none"}}</p>
 {{end}}
 </section>
 {{end}}
 
 {{define "reports"}}
 {{if .Attempts}}
-  <h2>تاریخچه تلاش‌ها</h2>
-  <table class="grid"><thead><tr><th>تلاش</th><th>تاریخ</th><th>حالت</th><th>نمره موضوع</th><th>پاسخ‌داده‌شده</th></tr></thead>
+  <h2>{{t "rep.history"}}</h2>
+  <table class="grid"><thead><tr><th>{{t "rep.col.attempt"}}</th><th>{{t "rep.col.date"}}</th><th>{{t "rep.col.mode"}}</th><th>{{t "rep.col.score"}}</th><th>{{t "rep.col.answered"}}</th></tr></thead>
     <tbody>{{range .Attempts}}<tr>
-      <td data-label="تلاش"><a href="/topics/{{$.Panel.ID}}/reports?v={{$.Set.Version}}&amp;attempt={{.No}}"{{if eq $.Attempt.No .No}} aria-current="true"{{end}}>تلاش {{fa .No}}</a></td>
-      <td data-label="تاریخ"><bdi>{{localTime .FinishedAt}}</bdi></td><td data-label="حالت">{{evalMode .Mode}}</td>
-      <td data-label="نمره موضوع" class="score">{{num .Score}}</td>
-      <td data-label="پاسخ‌داده‌شده">{{if .Partial}}<span class="badge warn">ناقص ({{fa .Answered}} از {{fa .Total}} پاسخ‌داده‌شده)</span>{{else}}{{fa .Answered}} از {{fa .Total}}{{end}}</td>
+      <td data-label="{{t "rep.col.attempt"}}"><a href="/topics/{{$.Panel.ID}}/reports?v={{$.Set.Version}}&amp;attempt={{.No}}"{{if eq $.Attempt.No .No}} aria-current="true"{{end}}>{{t "rep.attempt" (fa .No)}}</a></td>
+      <td data-label="{{t "rep.col.date"}}"><bdi>{{localTime .FinishedAt}}</bdi></td><td data-label="{{t "rep.col.mode"}}">{{evalMode .Mode}}</td>
+      <td data-label="{{t "rep.col.score"}}" class="score">{{num .Score}}</td>
+      <td data-label="{{t "rep.col.answered"}}">{{if .Partial}}<span class="badge warn">{{t "rep.partial" (fa .Answered) (fa .Total)}}</span>{{else}}{{t "project.of" (fa .Answered) (fa .Total)}}{{end}}</td>
     </tr>{{end}}</tbody>
   </table>
   {{with scoreTrend .Attempts}}
   <figure class="trend">
-    <svg viewBox="0 0 300 110" role="img" aria-label="روند نمره موضوع در تلاش‌ها؛ تلاش ۱ در سمت راست">
+    <svg viewBox="0 0 300 110" role="img" aria-label="{{t "rep.trend.label"}}">
       <line x1="10" y1="5" x2="290" y2="5"/><line x1="10" y1="55" x2="290" y2="55"/><line x1="10" y1="105" x2="290" y2="105"/>
       <polyline points="{{.Line}}"/>
-      {{range .Points}}<circle cx="{{.X}}" cy="{{.Y}}" r="4"><title>تلاش {{fa .No}}: {{num .Score}}</title></circle>{{end}}
+      {{range .Points}}<circle cx="{{.X}}" cy="{{.Y}}" r="4"><title>{{t "rep.trend.point" (fa .No) (num .Score)}}</title></circle>{{end}}
     </svg>
-    <figcaption class="note">روند نمره موضوع (۰ تا ۱۰۰)</figcaption>
+    <figcaption class="note">{{t "rep.trend"}}</figcaption>
   </figure>
   {{end}}
   {{with .Attempt}}
-  <h2>تلاش {{fa .No}} — نمره موضوع <span class="score">{{num .Score}}</span>
-    {{if .Partial}}<span class="badge warn">ناقص ({{fa .Answered}} از {{fa .Total}} پاسخ‌داده‌شده)</span>{{end}}</h2>
+  <h2>{{t "rep.attempt.title" (fa .No)}} <span class="score">{{num .Score}}</span>
+    {{if .Partial}}<span class="badge warn">{{t "rep.partial" (fa .Answered) (fa .Total)}}</span>{{end}}</h2>
   <p class="note"><a href="/files/{{.SummaryFileID}}">summary.md</a> · <a href="/files/{{.ResultFileID}}">result.json</a></p>
   {{end}}
-  <table class="grid"><thead><tr><th>شناسه</th><th>عنوان</th><th>وضعیت</th><th>نمره</th><th>گزارش</th></tr></thead>
+  <table class="grid"><thead><tr><th>{{t "rep.col.id"}}</th><th>{{t "sug.col.title"}}</th><th>{{t "set.col.status"}}</th><th>{{t "rep.col.points"}}</th><th>{{t "rep.col.report"}}</th></tr></thead>
     <tbody>{{range .AttemptItems}}<tr>
-      <td data-label="شناسه"><code>{{.ExID}}</code></td><td data-label="عنوان"><bdi>{{.Title}}</bdi>{{if .Flags}} <span class="badge warn">⚠ نیازمند بازبینی</span>{{end}}{{range .Flags}}{{if eq . "compile_failed"}} <span class="badge warn">کامپایل نشد</span>{{else if eq . "tests_failed"}} <span class="badge warn">آزمون‌ها رد شد</span>{{end}}{{end}}</td>
-      <td data-label="وضعیت">{{if and .Flags (eq .Status "unanswered")}}نیازمند بازبینی دستی (ارسال نشد){{else}}{{itemStatus .Status}}{{end}}{{if .CarriedFrom}} (از تلاش {{.CarriedFrom}}){{end}}</td>
-      <td data-label="نمره" class="score" data-ex="{{.ExID}}">{{fa .Score}}{{if .Hints}} <span class="note">با {{fa .Hints}} راهنما</span>{{end}}</td>
-      <td data-label="گزارش">{{if .ReportRel}}<a href="/topics/{{$.Panel.ID}}/reports?v={{$.Set.Version}}&amp;attempt={{$.Attempt.No}}&amp;ex={{.ExID}}">گزارش</a>
-        {{else if .CarriedFrom}}<a href="/topics/{{$.Panel.ID}}/reports?v={{$.Set.Version}}&amp;attempt={{.CarriedFrom}}&amp;ex={{.ExID}}">گزارش تلاش {{fa .CarriedFrom}}</a>{{end}}</td>
+      <td data-label="{{t "rep.col.id"}}"><code>{{.ExID}}</code></td><td data-label="{{t "sug.col.title"}}"><bdi>{{.Title}}</bdi>{{if .Flags}} <span class="badge warn">{{t "rep.flag"}}</span>{{end}}{{range .Flags}}{{if eq . "compile_failed"}} <span class="badge warn">{{t "rep.flag.compile"}}</span>{{else if eq . "tests_failed"}} <span class="badge warn">{{t "rep.flag.tests"}}</span>{{end}}{{end}}</td>
+      <td data-label="{{t "set.col.status"}}">{{if and .Flags (eq .Status "unanswered")}}{{t "rep.manual"}}{{else}}{{itemStatus .Status}}{{end}}{{if .CarriedFrom}} {{t "rep.carried" .CarriedFrom}}{{end}}</td>
+      <td data-label="{{t "rep.col.points"}}" class="score" data-ex="{{.ExID}}">{{fa .Score}}{{if .Hints}} <span class="note">{{t "rep.hints" (fa .Hints)}}</span>{{end}}</td>
+      <td data-label="{{t "rep.col.report"}}">{{if .ReportRel}}<a href="/topics/{{$.Panel.ID}}/reports?v={{$.Set.Version}}&amp;attempt={{$.Attempt.No}}&amp;ex={{.ExID}}">{{t "rep.col.report"}}</a>
+        {{else if .CarriedFrom}}<a href="/topics/{{$.Panel.ID}}/reports?v={{$.Set.Version}}&amp;attempt={{.CarriedFrom}}&amp;ex={{.ExID}}">{{t "rep.report.of" (fa .CarriedFrom)}}</a>{{end}}</td>
     </tr>{{end}}</tbody>
   </table>
   {{with .ReportItem}}
-  <h2 id="report">گزارش <code>{{.ExID}}</code> — تلاش {{fa $.Attempt.No}}</h2>
+  <h2 id="report">{{th "rep.report.title" .ExID (fa $.Attempt.No)}}</h2>
   <p class="note"><a href="/files/{{.ReportFileID}}">{{base .ReportRel}}</a></p>
   <article class="md" dir="auto">{{$.ReportMD}}</article>
   <section id="report-qa" class="qa" aria-labelledby="report-qa-title">
-    <h2 id="report-qa-title">پرسش درباره این بازخورد</h2>
+    <h2 id="report-qa-title">{{t "rep.qa"}}</h2>
     <form method="post" action="/topics/{{$.Panel.ID}}/jobs/qa" hx-post="/topics/{{$.Panel.ID}}/jobs/qa" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
       <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="tab" value="reports">
       <input type="hidden" name="attempt_item_id" value="{{.ID}}">
-      <label for="report-question">پرسش شما (پاسخ بر پایه همین گزارش و درس؛ نمره تغییر نمی‌کند)</label>
+      <label for="report-question">{{t "rep.qa.label"}}</label>
       <textarea id="report-question" name="question" rows="3" maxlength="{{$.MaxQuestion}}" required dir="auto"{{if $.Panel.Busy}} disabled{{end}}></textarea>
-      <button type="submit"{{if $.Panel.Busy}} disabled{{end}}>بپرس</button>
-      <span class="hint">پاسخ پس از پایان کار، همین‌جا نمایش داده می‌شود.</span>
+      <button type="submit"{{if $.Panel.Busy}} disabled{{end}}>{{t "topic.qa.ask"}}</button>
+      <span class="hint">{{t "topic.qa.hint"}}</span>
     </form>
     {{template "qa-items" $.Questions}}
   </section>
   {{end}}
 {{else}}
-  <p class="note empty">هنوز ارزیابی‌ای برای این مجموعه ثبت نشده است.</p>
+  <p class="note empty">{{t "rep.none"}}</p>
 {{end}}
 {{end}}
 
 {{define "qa-items"}}{{range $i, $q := .}}<details class="qa-item"{{if eq $i 0}} open{{end}}>
-  <summary><bdi>{{.Question}}</bdi> <span class="note">· نسخه {{fa .Version}} · <bdi>{{localTime .CreatedAt}}</bdi></span></summary>
+  <summary><bdi>{{.Question}}</bdi> <span class="note">· {{t "topic.version" (fa .Version)}} · <bdi>{{localTime .CreatedAt}}</bdi></span></summary>
   <div class="md" dir="auto">{{.Answer}}</div>
 </details>{{end}}{{end}}
 
@@ -312,51 +312,51 @@
 <div id="job-area" aria-live="polite"{{if and .Job .Job.Active}} hx-get="/jobs/{{.Job.ID}}/card?poll=1&amp;tab={{.Tab}}" hx-trigger="every 2s" hx-swap="outerHTML"{{end}}>
   {{with .Notice}}<p class="error" role="alert">{{.}}</p>{{end}}
   {{$busy := or .Panel.Busy (and .Job .Job.Active)}}
-  {{if and .Panel.Busy (not (and .Job .Job.Active))}}<p class="note">کار دیگری روی این موضوع در جریان است؛ پس از پایان آن صفحه را تازه کنید.</p>{{end}}
+  {{if and .Panel.Busy (not (and .Job .Job.Active))}}<p class="note">{{t "job.busy"}}</p>{{end}}
   {{if or (eq .Tab "suggestions") (eq .Tab "project")}}
   {{else if eq .Tab "reports"}}
   {{if .Sets}}
   <form method="post" action="/topics/{{.Panel.ID}}/jobs/evaluate" hx-post="/topics/{{.Panel.ID}}/jobs/evaluate" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="tab" value="reports">
-    <label>حالت <select name="mode"{{if $busy}} disabled{{end}}>
-      <option value="incremental">افزایشی (فقط پاسخ‌های جدید یا تغییرکرده)</option>
-      <option value="full">کامل (همه پاسخ‌ها)</option></select></label>
-    <button type="submit"{{if $busy}} disabled{{end}} class="primary">ارزیابی</button>
+    <label>{{t "rep.col.mode"}} <select name="mode"{{if $busy}} disabled{{end}}>
+      <option value="incremental">{{t "job.mode.incremental"}}</option>
+      <option value="full">{{t "job.mode.full"}}</option></select></label>
+    <button type="submit"{{if $busy}} disabled{{end}} class="primary">{{t "job.evaluate"}}</button>
   </form>
-  {{else}}<p class="note">برای ارزیابی ابتدا تمرین‌های این موضوع را بسازید.</p>{{end}}
+  {{else}}<p class="note">{{t "job.evaluate.noset"}}</p>{{end}}
   {{else if eq .Tab "answers"}}
-  {{if not .Sets}}<p class="note">هنوز مجموعه تمرینی نیست؛ از <a href="/topics/{{.Panel.ID}}/exercises">تب تمرین‌ها</a> بسازید.</p>
+  {{if not .Sets}}<p class="note">{{t "job.answers.noset"}} <a href="/topics/{{.Panel.ID}}/exercises">{{t "job.answers.noset.link"}}</a> {{t "job.answers.noset.post"}}</p>
   {{else}}<form id="reeval" method="post" action="/topics/{{.Panel.ID}}/jobs/evaluate" hx-post="/topics/{{.Panel.ID}}/jobs/evaluate" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="tab" value="answers"><input type="hidden" name="only" value="">
-    <button type="submit"{{if $busy}} disabled{{end}}>ارزیابی دوباره انتخاب‌شده‌ها</button>
-    <span class="hint">بقیه تمرین‌ها از تلاش قبلی منتقل می‌شوند؛ پاسخ تغییرکرده‌ای که انتخاب نشود این بار نمره نمی‌گیرد.</span>
+    <button type="submit"{{if $busy}} disabled{{end}}>{{t "job.reeval"}}</button>
+    <span class="hint">{{t "job.reeval.hint"}}</span>
   </form>{{end}}
   {{else if .Tab}}
   {{if .Panel.Lessons}}
-  {{if .Sets}}<details class="regen"><summary>مجموعه جدید…</summary>{{end}}
+  {{if .Sets}}<details class="regen"><summary>{{t "job.newset.summary"}}</summary>{{end}}
   <form method="post" action="/topics/{{.Panel.ID}}/jobs/exercises" hx-post="/topics/{{.Panel.ID}}/jobs/exercises" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="tab" value="{{.Tab}}">
-    <label>تعداد تمرین <input type="number" name="count" min="{{.CountMin}}" max="{{.CountMax}}" placeholder="پیش‌فرض"{{if $busy}} disabled{{end}}></label>
+    <label>{{t "job.count"}} <input type="number" name="count" min="{{.CountMin}}" max="{{.CountMax}}" placeholder="{{t "job.count.default"}}"{{if $busy}} disabled{{end}}></label>
     {{if .Sets}}
     <label><input type="checkbox" name="confirm_new_version" value="1" required{{if $busy}} disabled{{end}}>
-      مجموعه فعلی و پاسخ‌هایم دست‌نخورده بمانند و مجموعه جدید ساخته شود</label>
-    <button type="submit"{{if $busy}} disabled{{end}} class="primary">مجموعه جدید</button>
+      {{t "job.newset.confirm"}}</label>
+    <button type="submit"{{if $busy}} disabled{{end}} class="primary">{{t "job.newset"}}</button>
     {{else}}
-    <button type="submit"{{if $busy}} disabled{{end}} class="primary">تولید تمرین</button>
+    <button type="submit"{{if $busy}} disabled{{end}} class="primary">{{t "job.exercises"}}</button>
     {{end}}
   </form>
   {{if .Sets}}</details>{{end}}
-  {{else}}<p class="note">برای ساخت تمرین ابتدا درس این موضوع را تولید کنید.</p>{{end}}
+  {{else}}<p class="note">{{t "job.exercises.nolesson"}}</p>{{end}}
   {{else}}
-  {{if .Panel.Lessons}}<details class="regen"><summary>بازتولید درس…</summary>{{end}}
+  {{if .Panel.Lessons}}<details class="regen"><summary>{{t "job.regen.summary"}}</summary>{{end}}
   <form method="post" action="/topics/{{.Panel.ID}}/jobs/lesson" hx-post="/topics/{{.Panel.ID}}/jobs/lesson" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     {{if .Panel.Lessons}}
     <label><input type="checkbox" name="confirm_regenerate" value="1" required{{if $busy}} disabled{{end}}>
-      درس فعلی در تاریخچه نگه داشته و نسخه جدید ساخته شود</label>
-    <button type="submit"{{if $busy}} disabled{{end}} class="primary">بازتولید درس</button>
+      {{t "job.regen.confirm"}}</label>
+    <button type="submit"{{if $busy}} disabled{{end}} class="primary">{{t "job.regen"}}</button>
     {{else}}
-    <button type="submit"{{if $busy}} disabled{{end}} class="primary">تولید درس</button>
+    <button type="submit"{{if $busy}} disabled{{end}} class="primary">{{t "job.lesson"}}</button>
     {{end}}
   </form>
   {{if .Panel.Lessons}}</details>{{end}}
@@ -364,22 +364,22 @@
   {{with .Job}}{{if .ShowCard}}
   <div class="job-card job-{{.Status}}"{{if .Active}} aria-busy="true"{{end}}>
     <strong>{{jobKind .Kind}}</strong> <span class="badge">{{jobStatus .Status}}</span>
-    {{if eq .Status "succeeded"}}<a href="/topics/{{.TopicID}}{{if eq .Kind "exercises"}}/exercises{{else if eq .Kind "evaluate"}}/reports{{else if eq .Kind "qa"}}{{if .AttemptItemID}}/reports?item={{.AttemptItemID}}{{else}}#qa{{end}}{{else if eq .Kind "flashcards"}}#cards{{else if eq .Kind "drills"}}#drills{{else if or (eq .Kind "project") (eq .Kind "project_evaluate")}}/project{{end}}">✓ انجام شد — مشاهده {{if eq .Kind "exercises"}}تمرین‌ها{{else if eq .Kind "evaluate"}}گزارش{{else if eq .Kind "qa"}}پاسخ{{else if eq .Kind "flashcards"}}کارت‌ها{{else if eq .Kind "drills"}}تمرین‌های پیش‌بینی{{else if eq .Kind "project"}}پروژه{{else if eq .Kind "project_evaluate"}}نتیجه پروژه{{else}}درس{{end}}</a>{{end}}
-    {{if .Active}}{{with .Phase}}<span>مرحله: {{jobPhase .}}</span>{{end}}{{end}}
-    {{if .Total}}<progress aria-label="پیشرفت" value="{{.Done}}" max="{{.Total}}">{{fa .Done}}/{{fa .Total}}</progress>{{end}}
-    {{if .Duration}}<span class="note">{{if .Active}}زمان سپری‌شده{{else}}مدت{{end}}: {{faDuration .Duration}}</span>{{end}}
-    {{if and (not .Active) .StartedAt}}<span class="note">توکن: {{if or .InputTokens .OutputTokens}}ورودی {{fa .InputTokens}}، خروجی {{fa .OutputTokens}}{{else}}نامشخص{{end}}</span>{{end}}
-    {{if .OverBudget}}<span class="note" role="status">بودجه توکن امروز تمام شده؛ این کار فردا شروع می‌شود</span>{{end}}
-    {{if .AutoAttempt}}<span class="note">تلاش خودکار {{.AutoAttempt}} از {{.AutoMax}}{{with .Waiting}}؛ شروع تا {{faDuration .}} دیگر{{end}}</span>{{end}}
+    {{if eq .Status "succeeded"}}<a href="/topics/{{.TopicID}}{{if eq .Kind "exercises"}}/exercises{{else if eq .Kind "evaluate"}}/reports{{else if eq .Kind "qa"}}{{if .AttemptItemID}}/reports?item={{.AttemptItemID}}{{else}}#qa{{end}}{{else if eq .Kind "flashcards"}}#cards{{else if eq .Kind "drills"}}#drills{{else if or (eq .Kind "project") (eq .Kind "project_evaluate")}}/project{{end}}">{{t "job.done"}} {{if eq .Kind "exercises"}}{{t "job.view.exercises"}}{{else if eq .Kind "evaluate"}}{{t "job.view.report"}}{{else if eq .Kind "qa"}}{{t "job.view.answer"}}{{else if eq .Kind "flashcards"}}{{t "job.view.cards"}}{{else if eq .Kind "drills"}}{{t "job.view.drills"}}{{else if eq .Kind "project"}}{{t "job.view.project"}}{{else if eq .Kind "project_evaluate"}}{{t "job.view.projectresult"}}{{else}}{{t "job.view.lesson"}}{{end}}</a>{{end}}
+    {{if .Active}}{{with .Phase}}<span>{{t "job.phase"}} {{jobPhase .}}</span>{{end}}{{end}}
+    {{if .Total}}<progress aria-label="{{t "job.progress"}}" value="{{.Done}}" max="{{.Total}}">{{fa .Done}}/{{fa .Total}}</progress>{{end}}
+    {{if .Duration}}<span class="note">{{if .Active}}{{t "job.elapsed"}}{{else}}{{t "job.duration"}}{{end}} {{faDuration .Duration}}</span>{{end}}
+    {{if and (not .Active) .StartedAt}}<span class="note">{{t "job.tokens"}} {{if or .InputTokens .OutputTokens}}{{t "job.tokens.io" (fa .InputTokens) (fa .OutputTokens)}}{{else}}{{t "common.unknown"}}{{end}}</span>{{end}}
+    {{if .OverBudget}}<span class="note" role="status">{{t "job.overbudget"}}</span>{{end}}
+    {{if .AutoAttempt}}<span class="note">{{t "job.auto" .AutoAttempt .AutoMax}}{{with .Waiting}}{{t "job.auto.wait" (faDuration .)}}{{end}}</span>{{end}}
     {{if eq .Status "failed"}}{{$msg := aiMessage .ErrorCode}}<p class="error">{{if $msg}}{{$msg}}{{else}}<bdi>{{.ErrorMessage}}</bdi>{{end}}
-      {{if or (eq .ErrorCode "auth_required") (eq .ErrorCode "adapter_missing")}}<a href="/settings">تنظیمات</a>{{end}}</p>
-    {{if $msg}}<details><summary>جزئیات فنی</summary><pre>{{.ErrorMessage}}</pre> <code>{{.ErrorCode}}</code></details>{{end}}
+      {{if or (eq .ErrorCode "auth_required") (eq .ErrorCode "adapter_missing")}}<a href="/settings">{{t "layout.nav.settings"}}</a>{{end}}</p>
+    {{if $msg}}<details><summary>{{t "common.details"}}</summary><pre>{{.ErrorMessage}}</pre> <code>{{.ErrorCode}}</code></details>{{end}}
     <form method="post" action="/jobs/{{.ID}}/retry" hx-post="/jobs/{{.ID}}/retry" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
-      <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="tab" value="{{$.Tab}}"><button type="submit">تلاش مجدد</button>
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="tab" value="{{$.Tab}}"><button type="submit">{{t "job.retry"}}</button>
     </form>{{end}}
     {{if .Active}}
     <form method="post" action="/jobs/{{.ID}}/cancel" hx-post="/jobs/{{.ID}}/cancel" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
-      <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="tab" value="{{$.Tab}}"><button type="submit" class="danger"{{if .CancelRequested}} disabled{{end}}>{{if .CancelRequested}}در حال لغو…{{else}}لغو{{end}}</button>
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="tab" value="{{$.Tab}}"><button type="submit" class="danger"{{if .CancelRequested}} disabled{{end}}>{{if .CancelRequested}}{{t "job.canceling"}}{{else}}{{t "job.cancel"}}{{end}}</button>
     </form>{{end}}
   </div>
   {{end}}{{end}}

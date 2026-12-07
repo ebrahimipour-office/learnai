@@ -1,19 +1,19 @@
 {{define "content"}}
-<h1>{{if .Draft.RoadmapID}}پیش‌نمایش ورود مجدد{{else}}پیش‌نمایش ورود{{end}} «<bdi>{{.Draft.SourceName}}</bdi>»</h1>
-<p class="note">تا پیش از تأیید هیچ موضوع، گروه یا فایلی ثبت نمی‌شود. این پیش‌نویس تا <bdi>{{.Expires}}</bdi> نگه داشته می‌شود.</p>
+<h1>{{if .Draft.RoadmapID}}{{th "draft.title.reimport" .Draft.SourceName}}{{else}}{{th "draft.title" .Draft.SourceName}}{{end}}</h1>
+<p class="note">{{th "draft.note" .Expires}}</p>
 {{template "draft-ai" .}}
 {{template "draft-form" .}}
 <form method="post" action="/roadmaps/drafts/{{.Draft.ID}}/confirm" id="confirm-draft">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="confirm" value="1">
-  <label>عنوان نقشه راه
+  <label>{{t "draft.rmtitle"}}
     <input type="text" name="title" value="{{or .Draft.Title .Draft.DefaultTitle}}" maxlength="200" dir="auto">
   </label>
-  {{if .Draft.RoadmapID}}<label><input type="checkbox" name="replace_title" value="1"{{if .Draft.Title}} checked{{end}}> عنوان فعلی را با این عنوان جایگزین کن</label>
-  <p class="note">بدون این تیک، عنوان فعلی نقشه راه می‌ماند.</p>{{else}}
-  <p class="note">پیش‌فرض: اولین سرفصل H1 فایل، یا نام فایل اگر H1 ندارد.</p>{{end}}
-  <button type="submit" class="primary"{{if or (not .Draft.AI) (and .Job .Job.Active)}} disabled{{end}}>تأیید و ثبت موضوعات انتخاب‌شده</button>
-  {{if not .Draft.AI}}<p class="note">تأیید پس از پیشنهاد AI فعال می‌شود.</p>{{end}}
+  {{if .Draft.RoadmapID}}<label><input type="checkbox" name="replace_title" value="1"{{if .Draft.Title}} checked{{end}}> {{t "draft.replacetitle"}}</label>
+  <p class="note">{{t "draft.replacetitle.note"}}</p>{{else}}
+  <p class="note">{{t "draft.title.default"}}</p>{{end}}
+  <button type="submit" class="primary"{{if or (not .Draft.AI) (and .Job .Job.Active)}} disabled{{end}}>{{t "draft.confirm"}}</button>
+  {{if not .Draft.AI}}<p class="note">{{t "draft.confirm.wait"}}</p>{{end}}
 </form>
 {{end}}
 
@@ -22,38 +22,38 @@
       hx-post="/roadmaps/drafts/{{.Draft.ID}}/selection" hx-trigger="selection-change" hx-target="this" hx-swap="outerHTML">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="shown_rule" value="{{.RuleValue}}">
-  <label>قاعده انتخاب موضوع
+  <label>{{t "draft.rule"}}
     <select name="rule" id="rule">
       {{range .Rules}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
     </select>
   </label>
-  <noscript><button type="submit">اعمال</button></noscript>
+  <noscript><button type="submit">{{t "common.apply"}}</button></noscript>
   {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
-  <p class="count" aria-live="polite"><strong>{{fa .Included}}</strong> موضوع انتخاب‌شده از {{fa .Total}}</p>
-  {{with .TreeCap}}<p class="error" role="alert">بیش از {{.}} رکورد انتخاب شده است؛ پیش از تأیید تیک برخی سرفصل‌ها را بردارید.</p>{{end}}
-  {{if .SuggestItems}}<p class="hint">با این قاعده هیچ موضوعی پیدا نشد. قاعده «آیتم‌های لیست» را امتحان کنید.</p>{{end}}
+  <p class="count" aria-live="polite">{{th "draft.included" (fa .Included) (fa .Total)}}</p>
+  {{with .TreeCap}}<p class="error" role="alert">{{t "draft.treecap" .}}</p>{{end}}
+  {{if .SuggestItems}}<p class="hint">{{t "draft.suggestitems"}}</p>{{end}}
   {{with .Diff}}{{template "diff" .}}{{end}}
   {{if and .Chapters (eq .RuleValue "tree")}}
-  <p class="note">هر سرفصل یک رکورد جداست و فقط متن خودش (تا اولین زیرسرفصل) را دارد. عنوان‌ها را می‌توانید تغییر دهید.</p>
-  <button type="submit">ذخیره عنوان‌ها</button>
+  <p class="note">{{t "draft.tree.note"}}</p>
+  <button type="submit">{{t "draft.tree.save"}}</button>
   <ol class="chapters tree-rows">{{range .Chapters}}
     <li class="topic depth-{{.Depth}}">
       <input type="hidden" name="ch_line" value="{{.Line}}">
-      <input type="checkbox" id="inc-{{.Key}}" name="include" value="{{.Key}}"{{if .Included}} checked{{end}} aria-label="انتخاب رکورد {{fa .N}}">
-      <input type="text" id="ttl-{{.N}}" name="ch_title" value="{{.Title}}" maxlength="200" dir="auto" aria-label="عنوان رکورد {{fa .N}}">
-      <span class="note">خط {{.Line}}{{if .EndLine}} تا {{.EndLine}}{{end}}</span>
+      <input type="checkbox" id="inc-{{.Key}}" name="include" value="{{.Key}}"{{if .Included}} checked{{end}} aria-label="{{t "draft.tree.pick" (fa .N)}}">
+      <input type="text" id="ttl-{{.N}}" name="ch_title" value="{{.Title}}" maxlength="200" dir="auto" aria-label="{{t "draft.tree.title" (fa .N)}}">
+      <span class="note">{{if .EndLine}}{{t "draft.lines" .Line .EndLine}}{{else}}{{t "draft.line" .Line}}{{end}}</span>
     </li>{{end}}
   </ol>
   {{else if .Chapters}}
-  <p class="note">عنوان فصل‌ها را می‌توانید تغییر دهید یا هر فصل را با فصل بعدی ادغام کنید. بخش‌های بیرون از فصل‌ها (مثل پیش‌گفتار) جزو هیچ فصلی نمی‌شوند.</p>
-  <button type="submit">ذخیره تغییرات فصل‌ها</button>
+  <p class="note">{{t "draft.ch.note"}}</p>
+  <button type="submit">{{t "draft.ch.save"}}</button>
   <ol class="chapters">{{range .Chapters}}
     <li class="topic">
       <input type="hidden" name="ch_line" value="{{.Line}}"><input type="hidden" name="ch_end" value="{{.EndLine}}">
-      <label><input type="checkbox" id="inc-{{.Key}}" name="include" value="{{.Key}}"{{if .Included}} checked{{end}}> فصل {{fa .N}}</label>
-      <input type="text" id="ttl-{{.N}}" name="ch_title" value="{{.Title}}" maxlength="200" dir="auto" aria-label="عنوان فصل {{fa .N}}">
-      <span class="note">خط {{.Line}} تا {{.EndLine}}</span>
-      {{if not .Last}}<button type="submit" name="merge" value="{{.N}}">ادغام با فصل بعد</button>{{end}}
+      <label><input type="checkbox" id="inc-{{.Key}}" name="include" value="{{.Key}}"{{if .Included}} checked{{end}}> {{t "draft.ch.n" (fa .N)}}</label>
+      <input type="text" id="ttl-{{.N}}" name="ch_title" value="{{.Title}}" maxlength="200" dir="auto" aria-label="{{t "draft.ch.title" (fa .N)}}">
+      <span class="note">{{t "draft.lines" .Line .EndLine}}</span>
+      {{if not .Last}}<button type="submit" name="merge" value="{{.N}}">{{t "draft.ch.merge"}}</button>{{end}}
     </li>{{end}}
   </ol>
   {{else}}<ul class="tree">{{range .Items}}{{template "node" .}}{{end}}</ul>{{end}}
@@ -61,67 +61,67 @@
 {{end}}
 
 {{define "draft-ai"}}
-<section id="draft-ai" class="ai-suggestion" aria-label="پیشنهاد AI"{{if and .Job .Job.Active}}
+<section id="draft-ai" class="ai-suggestion" aria-label="{{t "draft.ai"}}"{{if and .Job .Job.Active}}
          hx-get="/roadmaps/drafts/{{.Draft.ID}}/ai?poll=1" hx-trigger="every 2s" hx-swap="outerHTML"{{end}}>
-  <h2>پیشنهاد AI</h2>
-  <p class="note">هنگام بارگذاری خودکار اجرا می‌شود؛ اگر در این فاصله انتخاب را تغییر نداده باشید، پیشنهاد خودکار اعمال می‌شود.</p>
+  <h2>{{t "draft.ai"}}</h2>
+  <p class="note">{{t "draft.ai.note"}}</p>
   {{if .AIRule}}
-  <p>قاعده پیشنهادی: <strong>{{.AILabel}}</strong></p>
-  {{with .Draft.AI.Title}}<p>عنوان پیشنهادی: <bdi>{{.}}</bdi></p>{{end}}
-  {{with .Draft.AI.Rule.Chapters}}<ol class="chapters">{{range .}}<li><bdi>{{.Title}}</bdi> <span class="note">(خط {{fa .Line}}{{if .EndLine}} تا {{fa .EndLine}}{{end}})</span></li>{{end}}</ol>{{end}}
+  <p>{{t "draft.ai.rule"}} <strong>{{.AILabel}}</strong></p>
+  {{with .Draft.AI.Title}}<p>{{t "draft.ai.title"}} <bdi>{{.}}</bdi></p>{{end}}
+  {{with .Draft.AI.Rule.Chapters}}<ol class="chapters">{{range .}}<li><bdi>{{.Title}}</bdi> <span class="note">({{if .EndLine}}{{t "draft.lines" (fa .Line) (fa .EndLine)}}{{else}}{{t "draft.line" (fa .Line)}}{{end}})</span></li>{{end}}</ol>{{end}}
   <p dir="auto">{{.Draft.AI.Reason}}</p>
   {{if not .AIApplied}}<form method="post" action="/roadmaps/drafts/{{.Draft.ID}}/selection">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="rule" value="ai">
-    <button type="submit" class="primary">اعمال پیشنهاد</button>
+    <button type="submit" class="primary">{{t "draft.ai.apply"}}</button>
   </form>{{end}}
   {{end}}
-  {{with .Job}}{{if .Active}}<p aria-live="polite">در حال تحلیل… ({{jobStatus .Status}})</p>
-  {{else if eq .Status "failed"}}<p class="error" role="alert">تحلیل ناموفق بود: {{or (aiMessage .ErrorCode) .ErrorMessage}}
-    {{if or (eq .ErrorCode "auth_required") (eq .ErrorCode "adapter_missing")}}<a href="/settings">تنظیمات</a>{{end}}</p>
-  <details><summary>جزئیات فنی</summary>
+  {{with .Job}}{{if .Active}}<p aria-live="polite">{{t "draft.ai.running" (jobStatus .Status)}}</p>
+  {{else if eq .Status "failed"}}<p class="error" role="alert">{{t "draft.ai.failed"}} {{or (aiMessage .ErrorCode) .ErrorMessage}}
+    {{if or (eq .ErrorCode "auth_required") (eq .ErrorCode "adapter_missing")}}<a href="/settings">{{t "layout.nav.settings"}}</a>{{end}}</p>
+  <details><summary>{{t "common.details"}}</summary>
     <p dir="ltr"><code>{{.ErrorCode}}</code> {{.ErrorMessage}}</p>
-    <p>لاگ کار: <code dir="ltr">.app/logs/jobs/{{.ID}}/</code></p>
-  </details>{{end}}{{else}}{{if and (not .AIRule) (not .PrivacyAck)}}<p class="error" role="alert">AI اجرا نشد؛ متن حریم خصوصی هنوز تأیید نشده است. <a href="/settings">تنظیمات</a></p>{{end}}{{end}}
+    <p>{{t "draft.ai.log"}} <code dir="ltr">.app/logs/jobs/{{.ID}}/</code></p>
+  </details>{{end}}{{else}}{{if and (not .AIRule) (not .PrivacyAck)}}<p class="error" role="alert">{{t "draft.ai.noprivacy"}} <a href="/settings">{{t "layout.nav.settings"}}</a></p>{{end}}{{end}}
   {{if and (not .AIRule) (not (and .Job .Job.Active))}}
-  <p><strong>هوش مصنوعی در دسترس نیست. با روش قطعی «هر سرفصل یک رکورد (بدون AI)» وارد شود؟</strong></p>
+  <p><strong>{{t "draft.ai.unavailable"}}</strong></p>
   <form method="post" action="/roadmaps/drafts/{{.Draft.ID}}/confirm">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="confirm" value="1"><input type="hidden" name="no_ai" value="1">
     <input type="hidden" name="rule" value="tree">
-    <button type="submit" class="primary">ادامه بدون AI</button>
+    <button type="submit" class="primary">{{t "draft.ai.without"}}</button>
   </form>{{end}}
   {{if not (and .Job .Job.Active)}}<form method="post" action="/roadmaps/drafts/{{.Draft.ID}}/ai-assist"
         hx-post="/roadmaps/drafts/{{.Draft.ID}}/ai-assist" hx-target="#draft-ai" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-    <button type="submit">{{if .AIRule}}پیشنهاد دوباره قاعده با AI{{else}}پیشنهاد قاعده با AI{{end}}</button>
-    <span class="note">AI یکی از قاعده‌های فهرست (سطح، آیتم‌ها، …) را پیشنهاد می‌کند.</span>
+    <button type="submit">{{if .AIRule}}{{t "draft.ai.rule.again"}}{{else}}{{t "draft.ai.rule.ask"}}{{end}}</button>
+    <span class="note">{{t "draft.ai.rule.note"}}</span>
   </form>
   <form method="post" action="/roadmaps/drafts/{{.Draft.ID}}/chapters"
         hx-post="/roadmaps/drafts/{{.Draft.ID}}/chapters" hx-target="#draft-ai" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-    <button type="submit">{{if .AIRule}}تشخیص دوباره فصل‌ها با AI{{else}}تشخیص فصل‌ها با AI{{end}}</button>
-    <span class="note">AI فصل‌ها را با بازه خط مشخص می‌کند (همان کاری که پس از بارگذاری خودکار اجرا می‌شود).</span>
+    <button type="submit">{{if .AIRule}}{{t "draft.ai.ch.again"}}{{else}}{{t "draft.ai.ch.ask"}}{{end}}</button>
+    <span class="note">{{t "draft.ai.ch.note"}}</span>
   </form>
-  {{if .HasH2}}<p class="note">بدون AI: قاعده «سرفصل‌های سطح ۲» هم هر سرفصل H2 را یک فصل می‌کند.</p>{{end}}{{end}}
+  {{if .HasH2}}<p class="note">{{t "draft.ai.h2"}}</p>{{end}}{{end}}
   {{with .Notice}}<p class="error" role="alert">{{.}}</p>{{end}}
 </section>
 {{end}}
 
 {{define "diff"}}
-<section class="diff" aria-label="گزارش تفاوت">
-  <h2>تفاوت با نسخه ثبت‌شده</h2>
-  <p class="count">{{fa (len .New)}} جدید، {{fa (len .Changed)}} تغییرکرده، {{fa (len .Gone)}} ناپدیدشده، {{fa .Same}} بدون تغییر</p>
-  <p class="note">موضوعات ناپدیدشده فقط بایگانی می‌شوند و هیچ فایلی حذف نمی‌شود. تغییر نام یک سرفصل یا گروه، موضوع جدیدی می‌سازد؛ اگر «همان … است» را تیک بزنید، موضوع قبلی با عنوان جدید ادامه می‌یابد و تاریخچه‌اش حفظ می‌شود.</p>
-  {{with .DupTitles}}<p class="error" role="alert">⚠️ سرفصل‌های هم‌نام زیر یک والد ({{range $i, $t := .}}{{if $i}}، {{end}}«<bdi>{{$t}}</bdi>»{{end}}) به ترتیب شناخته می‌شوند: اگر یکی را بالای بقیه افزوده یا حذف کرده‌اید، درس‌ها، پاسخ‌ها و تلاش‌ها به سرفصل هم‌نام دیگری منتقل می‌شوند. برای جلوگیری، عنوان‌ها را متمایز کنید (مثلاً «مقدمه — کانال‌ها»).</p>{{end}}
-  {{if .GuessSkipped}}<p class="note">تعداد موضوعات جدید و ناپدیدشده زیاد است؛ حدس «شاید همان» نمایش داده نمی‌شود.</p>{{end}}
+<section class="diff" aria-label="{{t "diff.label"}}">
+  <h2>{{t "diff.title"}}</h2>
+  <p class="count">{{t "diff.count" (fa (len .New)) (fa (len .Changed)) (fa (len .Gone)) (fa .Same)}}</p>
+  <p class="note">{{t "diff.note"}}</p>
+  {{with .DupTitles}}<p class="error" role="alert">{{t "diff.dup.pre"}}{{range $i, $t := .}}{{if $i}}{{t "common.sep"}}{{end}}«<bdi>{{$t}}</bdi>»{{end}}{{t "diff.dup.post"}}</p>{{end}}
+  {{if .GuessSkipped}}<p class="note">{{t "diff.guessskipped"}}</p>{{end}}
   {{if or .New .Changed .Gone}}<table>
-    <thead><tr><th>وضعیت</th><th>موضوع</th><th>توضیح</th></tr></thead>
+    <thead><tr><th>{{t "diff.col.status"}}</th><th>{{t "diff.col.topic"}}</th><th>{{t "diff.col.note"}}</th></tr></thead>
     <tbody>
-    {{range .New}}<tr class="diff-new"><td>جدید</td><td><bdi>{{.Title}}</bdi></td><td>{{if .GuessKey}}شاید همان «<bdi>{{.Guess}}</bdi>» باشد
-      <label><input type="checkbox" name="link" value="{{.Key}}={{.GuessKey}}" form="confirm-draft"> همان موضوع است (تاریخچه و فایل‌ها حفظ می‌شوند)</label>{{end}}</td></tr>{{end}}
-    {{range .Changed}}<tr class="diff-changed"><td>{{if .Restored}}بازگردانی{{else}}تغییرکرده{{end}}</td><td><bdi>{{.Title}}</bdi></td><td>{{with .OldTitle}}عنوان قبلی: <bdi>{{.}}</bdi>{{end}}</td></tr>{{end}}
-    {{range .Gone}}<tr class="diff-gone"><td>بایگانی</td><td><bdi>{{.Title}}</bdi></td><td></td></tr>{{end}}
+    {{range .New}}<tr class="diff-new"><td>{{t "diff.new"}}</td><td><bdi>{{.Title}}</bdi></td><td>{{if .GuessKey}}{{th "diff.guess" .Guess}}
+      <label><input type="checkbox" name="link" value="{{.Key}}={{.GuessKey}}" form="confirm-draft"> {{t "diff.same"}}</label>{{end}}</td></tr>{{end}}
+    {{range .Changed}}<tr class="diff-changed"><td>{{if .Restored}}{{t "diff.restored"}}{{else}}{{t "diff.changed"}}{{end}}</td><td><bdi>{{.Title}}</bdi></td><td>{{with .OldTitle}}{{t "diff.oldtitle"}} <bdi>{{.}}</bdi>{{end}}</td></tr>{{end}}
+    {{range .Gone}}<tr class="diff-gone"><td>{{t "diff.gone"}}</td><td><bdi>{{.Title}}</bdi></td><td></td></tr>{{end}}
     </tbody>
   </table>{{end}}
 </section>
@@ -133,5 +133,5 @@
 </li>{{else}}
 <li class="topic">
   <label><input type="checkbox" id="inc-{{.Key}}" name="include" value="{{.Key}}"{{if .Included}} checked{{end}}> <bdi>{{.Title}}</bdi></label>
-  {{with .Outline}}<details><summary>زیرموارد</summary><pre dir="auto">{{.}}</pre></details>{{end}}
+  {{with .Outline}}<details><summary>{{t "draft.outline"}}</summary><pre dir="auto">{{.}}</pre></details>{{end}}
 </li>{{end}}{{end}}

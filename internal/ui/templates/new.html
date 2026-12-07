@@ -1,17 +1,17 @@
 {{define "content"}}
-<h1>ورود نقشه راه</h1>
+<h1>{{t "new.title"}}</h1>
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
 <form method="post" action="/roadmaps/drafts" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-  <label>فایل Markdown (حداکثر {{uploadLimit}})
+  <label>{{t "new.file" uploadLimit}}
     <input type="file" name="file" accept=".md,.markdown,text/markdown" required>
   </label>
-  {{if .Roadmaps}}<label>مقصد
+  {{if .Roadmaps}}<label>{{t "new.target"}}
     <select name="roadmap_id">
-      <option value="">نقشه راه جدید</option>
-      {{range .Roadmaps}}<option value="{{.ID}}"{{if eq .ID $.RoadmapID}} selected{{end}}>ورود مجدد: {{.Title}}</option>{{end}}
+      <option value="">{{t "new.target.new"}}</option>
+      {{range .Roadmaps}}<option value="{{.ID}}"{{if eq .ID $.RoadmapID}} selected{{end}}>{{t "new.target.reimport" .Title}}</option>{{end}}
     </select>
   </label>{{end}}
-  <button type="submit" class="primary">پیش‌نمایش</button>
+  <button type="submit" class="primary">{{t "new.preview"}}</button>
 </form>
 {{end}}

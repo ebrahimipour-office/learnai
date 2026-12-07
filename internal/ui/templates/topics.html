@@ -1,68 +1,68 @@
 {{define "content"}}
-<h1>موضوعات</h1>
+<h1>{{t "topics.title"}}</h1>
 {{if eq .TopicTotal 0}}
-<p class="note empty">هنوز موضوعی ثبت نشده است.<br><a class="button primary" href="/roadmaps/new">یک نقشه راه وارد کنید</a></p>
+<p class="note empty">{{t "topics.empty"}}<br><a class="button primary" href="/roadmaps/new">{{t "topics.empty.import"}}</a></p>
 {{else}}
 {{with .Resume}}<section class="resume" aria-labelledby="resume-h">
-  <h2 id="resume-h">از همان‌جا ادامه بده</h2>
+  <h2 id="resume-h">{{t "topics.resume"}}</h2>
   <p><a href="/topics/{{.ID}}"><bdi>{{.Title}}</bdi></a> <span class="badge status-{{.Status}}">{{statusLabel .Status}}</span></p>
   {{/* same steps as next-step in topic.html */}}
-  <p class="next-step">گام بعدی:
-  {{if eq .Status "created"}}<a href="/topics/{{.ID}}">ساخت درس</a>
-  {{else if eq .Status "content_ready"}}<a href="/topics/{{.ID}}/exercises">ساخت تمرین</a>
-  {{else if eq .Status "exercises_ready"}}<a href="/topics/{{.ID}}/answers">نوشتن پاسخ‌ها</a>
-  {{else if eq .Status "answered"}}<a href="/topics/{{.ID}}/reports">ارزیابی پاسخ‌ها</a>
-  {{else}}<a href="/topics/{{.ID}}/reports">مرور گزارش‌ها</a>{{end}}</p>
+  <p class="next-step">{{t "step.next"}}
+  {{if eq .Status "created"}}<a href="/topics/{{.ID}}">{{t "step.lesson"}}</a>
+  {{else if eq .Status "content_ready"}}<a href="/topics/{{.ID}}/exercises">{{t "step.exercises"}}</a>
+  {{else if eq .Status "exercises_ready"}}<a href="/topics/{{.ID}}/answers">{{t "step.answers"}}</a>
+  {{else if eq .Status "answered"}}<a href="/topics/{{.ID}}/reports">{{t "step.evaluate"}}</a>
+  {{else}}<a href="/topics/{{.ID}}/reports">{{t "step.reports"}}</a>{{end}}</p>
   <ul class="status-counts">{{range $.Statuses}}<li>{{statusLabel .Value}}: <strong>{{index $.Resume.Counts .Value}}</strong></li>{{end}}</ul>
 </section>{{end}}
 {{if or .Review .DueCards .DueDrills}}<section class="resume review" aria-labelledby="review-h">
-  <h2 id="review-h">برای مرور</h2>
-  {{if .DueTotal}}<p><a href="/review" class="button primary">شروع مرور ({{fa .DueTotal}})</a></p>{{end}}
-  {{with .DueCards}}<p class="status-counts">کارت‌های سررسید: {{range .}}<span><a href="/topics/{{.ID}}#cards"><bdi>{{.Title}}</bdi></a> <strong>{{fa .N}}</strong></span> {{end}}</p>{{end}}
-  {{with .DueDrills}}<p class="status-counts">تمرین‌های پیش‌بینی سررسید: {{range .}}<span><a href="/topics/{{.ID}}#drills"><bdi>{{.Title}}</bdi></a> <strong>{{fa .N}}</strong></span> {{end}}</p>{{end}}
+  <h2 id="review-h">{{t "topics.review"}}</h2>
+  {{if .DueTotal}}<p><a href="/review" class="button primary">{{t "topics.review.start" (fa .DueTotal)}}</a></p>{{end}}
+  {{with .DueCards}}<p class="status-counts">{{t "topics.review.cards"}} {{range .}}<span><a href="/topics/{{.ID}}#cards"><bdi>{{.Title}}</bdi></a> <strong>{{fa .N}}</strong></span> {{end}}</p>{{end}}
+  {{with .DueDrills}}<p class="status-counts">{{t "topics.review.drills"}} {{range .}}<span><a href="/topics/{{.ID}}#drills"><bdi>{{.Title}}</bdi></a> <strong>{{fa .N}}</strong></span> {{end}}</p>{{end}}
   {{with .Review}}{{template "weak-topics" .}}{{end}}
 </section>{{end}}
 <form method="get" action="/topics" role="search"
       hx-get="/topics" hx-trigger="input delay:300ms" hx-target="#topic-results" hx-swap="outerHTML" hx-push-url="true">
-  <label>جست‌وجو <input type="search" name="q" value="{{.Query}}"></label>
-  <label>وضعیت
+  <label>{{t "topics.search"}} <input type="search" name="q" value="{{.Query}}"></label>
+  <label>{{t "topics.status"}}
     <select name="status">
-      <option value="">همه</option>
+      <option value="">{{t "topics.status.all"}}</option>
       {{range .Statuses}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
     </select>
   </label>
-  <label><input type="checkbox" name="archived" value="1"{{if .Archived}} checked{{end}}> نمایش بایگانی‌شده</label>
-  <noscript><button type="submit">اعمال</button></noscript>
+  <label><input type="checkbox" name="archived" value="1"{{if .Archived}} checked{{end}}> {{t "topics.archived"}}</label>
+  <noscript><button type="submit">{{t "common.apply"}}</button></noscript>
 </form>
 {{template "topic-results" .}}
-<p><a href="/roadmaps/new" class="button">ورود نقشه راه جدید</a></p>
+<p><a href="/roadmaps/new" class="button">{{t "topics.import"}}</a></p>
 {{end}}
 {{end}}
 
 {{define "topic-results"}}
 <div id="topic-results">
-  {{if or .Query .Status}}<p class="count" aria-live="polite"><strong>{{fa .Matched}}</strong> موضوع یافت شد</p>{{end}}
+  {{if or .Query .Status}}<p class="count" aria-live="polite">{{th "topics.matched" (fa .Matched)}}</p>{{end}}
   {{if and (or .Query .Status) (eq .Matched 0)}}
-  <p class="note empty">هیچ موضوعی با این مشخصات یافت نشد.</p>
+  <p class="note empty">{{t "topics.nomatch"}}</p>
   {{end}}
-  {{if .Topics}}<p class="tools"><button type="button" class="link" data-toggle-groups>باز/بستن همه</button></p>{{end}}
+  {{if .Topics}}<p class="tools"><button type="button" class="link" data-toggle-groups>{{t "topics.toggle"}}</button></p>{{end}}
   {{/* T15.1: roadmaps are cards whose topic list starts closed; a search, a filter or a lone roadmap shows it open (not remembered) */}}
   {{$open := or .Query .Status .Archived (eq (len .Topics) 1)}}
   {{range .Topics}}
   <section class="roadmap">
     <h2><bdi>{{.Title}}</bdi></h2>
     {{if .Total}}<p class="roadmap-progress">
-      <progress max="{{.Total}}" value="{{.Done}}" aria-label="پیشرفت {{.Title}}"></progress>
-      <span class="note">{{fa .Done}} از {{fa .Total}} ارزیابی‌شده{{if .Avg.Valid}} · میانگین نمره <span class="score">{{num .Avg.Float64}}</span>{{end}}</span>
-      {{if .NextID}}<a href="/topics/{{.NextID}}">ادامه یادگیری: <bdi>{{.NextTitle}}</bdi></a>{{end}}
+      <progress max="{{.Total}}" value="{{.Done}}" aria-label="{{t "topics.progress" .Title}}"></progress>
+      <span class="note">{{t "topics.evaluated" (fa .Done) (fa .Total)}}{{if .Avg.Valid}} · {{t "topics.avg"}} <span class="score">{{num .Avg.Float64}}</span>{{end}}</span>
+      {{if .NextID}}<a href="/topics/{{.NextID}}">{{t "topics.continue"}} <bdi>{{.NextTitle}}</bdi></a>{{end}}
     </p>{{end}}
-    <details{{if $open}} open{{else}} data-roadmap="{{.ID}}"{{end}}><summary>فهرست موضوعات<span class="sr-only"> <bdi>{{.Title}}</bdi></span></summary>
+    <details{{if $open}} open{{else}} data-roadmap="{{.ID}}"{{end}}><summary>{{t "topics.list"}}<span class="sr-only"> <bdi>{{.Title}}</bdi></span></summary>
       {{/* T17.3: one lesson or exercises job per eligible topic; the button opens a preview, nothing is queued yet */}}
       <form method="post" action="/roadmaps/{{.ID}}/jobs/batch" class="batch">
         <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-        <label>تولید دسته‌ای برای <select name="group"><option value="">کل نقشه راه</option>{{range .Items}}{{if eq .Kind "group"}}<option value="{{.ID}}">{{.Title}}</option>{{end}}{{end}}</select></label>
-        <button type="submit" name="kind" value="lesson">درس‌ها</button>
-        <button type="submit" name="kind" value="exercises">تمرین‌ها</button>
+        <label>{{t "topics.batch"}} <select name="group"><option value="">{{t "topics.batch.all"}}</option>{{range .Items}}{{if eq .Kind "group"}}<option value="{{.ID}}">{{.Title}}</option>{{end}}{{end}}</select></label>
+        <button type="submit" name="kind" value="lesson">{{t "topics.batch.lessons"}}</button>
+        <button type="submit" name="kind" value="exercises">{{t "topics.batch.exercises"}}</button>
       </form>
       <ul class="tree">{{range .Items}}{{template "tnode" .}}{{end}}</ul>
     </details>
@@ -78,12 +78,12 @@
 <li class="topic{{if eq .State "archived"}} archived{{end}}">
   <a href="/topics/{{.ID}}{{with .Query}}?q={{.}}{{end}}"><bdi>{{.Title}}</bdi></a>
   {{template "mini-steps" .Status}}
-  {{if .Score.Valid}}<span class="score">{{num .Score.Float64}}</span>{{if .Partial}} <span class="badge warn">ناقص</span>{{end}}{{end}}
-  {{if eq .Origin "suggested"}}<span class="badge suggested">پیشنهادی</span>{{end}}
-  {{if eq .State "archived"}}<span class="badge">بایگانی‌شده</span>{{end}}
-  {{if .InLesson}}<span class="badge">در متن درس</span>{{end}}
-  {{if .Busy}}<span class="badge busy">در حال اجرا</span>{{end}}
-  {{if .Missing}}<a class="badge warn" href="/sync">{{.Missing}} فایل گم‌شده</a>{{end}}
+  {{if .Score.Valid}}<span class="score">{{num .Score.Float64}}</span>{{if .Partial}} <span class="badge warn">{{t "topics.partial"}}</span>{{end}}{{end}}
+  {{if eq .Origin "suggested"}}<span class="badge suggested">{{t "common.suggested"}}</span>{{end}}
+  {{if eq .State "archived"}}<span class="badge">{{t "common.archived"}}</span>{{end}}
+  {{if .InLesson}}<span class="badge">{{t "topics.inlesson"}}</span>{{end}}
+  {{if .Busy}}<span class="badge busy">{{t "topics.busy"}}</span>{{end}}
+  {{if .Missing}}<a class="badge warn" href="/sync">{{t "topics.missing" .Missing}}</a>{{end}}
   {{with .Items}}<ul>{{range .}}{{template "tnode" .}}{{end}}</ul>{{end}}
 </li>{{end}}{{end}}
 
