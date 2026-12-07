@@ -518,3 +518,33 @@ func TestProbeAdapterDefaultModelNoWarn(t *testing.T) {
 		t.Fatalf("unexpected ModelWarn %q", d.ModelWarn)
 	}
 }
+
+// T19.5a: the interface language is saved in meta and switches lang/dir and the text on the next page.
+func TestSettingsUILanguage(t *testing.T) {
+	e := newEnv(t)
+	if b := e.settingsPage(false); !strings.Contains(b, `<html lang="fa" dir="rtl">`) || !strings.Contains(b, "<h1>تنظیمات</h1>") {
+		t.Fatalf("default must be Persian RTL:\n%s", b)
+	}
+	if rec := e.post("/settings/ui-language", url.Values{"ui_language": {"de"}}, false); rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid language: %d", rec.Code)
+	}
+	if rec := e.post("/settings/ui-language", url.Values{"ui_language": {"en"}}, false); rec.Code != http.StatusSeeOther {
+		t.Fatalf("select en: %d", rec.Code)
+	}
+	b := e.settingsPage(false)
+	for _, want := range []string{`<html lang="en" dir="ltr">`, "<h1>Settings</h1>", ">Topics</a>", `value="en" lang="en" selected`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("missing %q after switching to en", want)
+		}
+	}
+	var v string
+	if err := e.db.Writer().QueryRow(`SELECT value FROM meta WHERE key = 'ui_language'`).Scan(&v); err != nil || v != "en" {
+		t.Fatalf("ui_language not stored: %q %v", v, err)
+	}
+	if rec := e.post("/settings/ui-language", url.Values{"ui_language": {"fa"}}, false); rec.Code != http.StatusSeeOther {
+		t.Fatalf("select fa: %d", rec.Code)
+	}
+	if b := e.settingsPage(false); !strings.Contains(b, `<html lang="fa" dir="rtl">`) {
+		t.Errorf("back to fa failed")
+	}
+}

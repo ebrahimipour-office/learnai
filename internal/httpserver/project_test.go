@@ -73,10 +73,10 @@ func TestShowProject(t *testing.T) {
 
 	dir := "topics/01-http/answers/v1/project/"
 	files := map[string]string{
-		"topics/01-http/.internal/project-v1.json":           `{"brief":"# بساز **یک صف**","files":[],"tests":[],"criteria":[]}`,
-		dir + "go.mod":                                       "module project\n",
-		dir + "queue.go":                                     "package project\n",
-		dir + "queue_test.go":                                "package project\n",
+		"topics/01-http/.internal/project-v1.json": `{"brief":"# بساز **یک صف**","files":[],"tests":[],"criteria":[]}`,
+		dir + "go.mod":        "module project\n",
+		dir + "queue.go":      "package project\n",
+		dir + "queue_test.go": "package project\n",
 		"topics/01-http/reports/project-v1/attempt-1.json": `{"version":1,"attempt":1,"score":76,"tested":true,"tests_passed":1,"tests_total":2,
 			"tests":[{"name":"TestPush","status":"pass"},{"name":"TestPop","status":"fail","output":"want 2"}],
 			"criteria":[{"criterion_id":"design","awarded":7,"max":10,"comment":"خوب"}],

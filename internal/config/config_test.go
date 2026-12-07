@@ -32,6 +32,21 @@ func TestConfig_Validation(t *testing.T) {
 		}
 	})
 
+	t.Run("ui_language is fa or en (T19.5)", func(t *testing.T) {
+		cfg := config.DefaultConfig(`C:\LearningHub`)
+		if cfg.UILanguage != "fa" {
+			t.Fatalf("default ui_language = %q", cfg.UILanguage)
+		}
+		cfg.UILanguage = "en"
+		if err := cfg.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		cfg.UILanguage = "de"
+		if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "ui_language") {
+			t.Fatalf("ui_language de: %v", err)
+		}
+	})
+
 	t.Run("rejects dangerously-skip-permissions flag", func(t *testing.T) {
 		cfg := config.DefaultConfig(`C:\LearningHub`)
 		cfg.Adapter.ExtraArgs = []string{"--verbose", "--dangerously-skip-permissions"}

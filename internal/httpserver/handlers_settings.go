@@ -22,6 +22,7 @@ import (
 	"learninghub/internal/config"
 	"learninghub/internal/domain"
 	"learninghub/internal/fsx"
+	"learninghub/internal/i18n"
 	"learninghub/internal/jobs"
 	"learninghub/internal/services/maintenance"
 	"learninghub/internal/store"
@@ -46,6 +47,7 @@ type Settings struct {
 	RunTests       bool                   // evaluation.run_tests: the only setting under which drills are built (T16.5)
 	TokenBudget    int64                  // jobs.daily_token_budget; 0 hides «امروز X از Y توکن» (T17.2)
 	BatchMax       int                    // jobs.batch_max: most jobs one batch request queues; 0 = 20 (T17.3)
+	UILanguage     string                 // config ui_language until one is picked on the settings page; "" = fa (T19.5)
 }
 
 // Doctor is one Probe result as shown on the settings page.
@@ -438,6 +440,23 @@ func (a *app) selectCalendar(w http.ResponseWriter, r *http.Request) {
 	}
 	a.jalali.Store(cal == "jalali")
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+}
+
+// selectUILanguage stores the interface language (T19.5); the next page renders in it.
+func (a *app) selectUILanguage(w http.ResponseWriter, r *http.Request) {
+	lang := r.FormValue("ui_language")
+	if !i18n.Valid(lang) {
+		http.Error(w, a.t("settings.language.invalid"), http.StatusBadRequest)
+		return
+	}
+	if _, err := a.settings.DB.Writer().ExecContext(r.Context(),
+		`INSERT INTO meta (key, value) VALUES ('ui_language', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, lang); err != nil {
+		slog.Error("saving ui_language", "error", err)
+		http.Error(w, a.t("common.internal"), http.StatusInternalServerError)
+		return
+	}
+	a.lang.Store(lang)
+	http.Redirect(w, r, "/settings#language", http.StatusSeeOther)
 }
 
 // requireAck is the first-run gate (T6.7): until the privacy notice is acknowledged, the topic

@@ -1,5 +1,5 @@
 {{define "layout"}}<!doctype html>
-<html lang="fa" dir="rtl">
+<html lang="{{lang}}" dir="{{dir}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,16 +12,16 @@
 <script src="/static/app.js" defer></script>
 </head>
 <body hx-headers='{"X-CSRF-Token":"{{.CSRF}}"}'>
-<a class="skip" href="#main">پرش به محتوا</a>
+<a class="skip" href="#main">{{t "layout.skip"}}</a>
 <header><div class="bar"><a href="/topics" class="brand">Learning Hub</a>
-  <nav aria-label="ناوبری اصلی"><a href="/topics"{{if eq .Page "topics"}} aria-current="page"{{end}}>موضوعات</a> <a href="/review"{{if eq .Page "review"}} aria-current="page"{{end}}>مرور</a> <a href="/sync"{{if eq .Page "sync"}} aria-current="page"{{end}}>همگام‌سازی</a> <a href="/settings"{{if eq .Page "settings"}} aria-current="page"{{end}}>تنظیمات</a></nav>
-  <button type="button" class="theme-toggle" data-theme-toggle title="تغییر تم: خودکار، روشن، تاریک" aria-live="polite">تم: خودکار</button></div></header>
+  <nav aria-label="{{t "layout.nav"}}"><a href="/topics"{{if eq .Page "topics"}} aria-current="page"{{end}}>{{t "layout.nav.topics"}}</a> <a href="/review"{{if eq .Page "review"}} aria-current="page"{{end}}>{{t "layout.nav.review"}}</a> <a href="/sync"{{if eq .Page "sync"}} aria-current="page"{{end}}>{{t "layout.nav.sync"}}</a> <a href="/settings"{{if eq .Page "settings"}} aria-current="page"{{end}}>{{t "layout.nav.settings"}}</a></nav>
+  <button type="button" class="theme-toggle" data-theme-toggle title="{{t "layout.theme.title"}}" aria-live="polite">{{t "layout.theme.auto"}}</button></div></header>
 <div id="flash" class="error" role="alert" hidden></div>
 <main id="main" tabindex="-1">{{template "content" .}}</main>
 <dialog id="shortcuts" aria-labelledby="shortcuts-h">
-  <h2 id="shortcuts-h">میان‌برهای صفحه‌کلید</h2>
-  <dl><dt><kbd>/</kbd></dt><dd>جست‌وجوی موضوعات</dd><dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>فصل قبل / بعد</dd><dt><kbd>?</kbd></dt><dd>همین راهنما</dd></dl>
-  <form method="dialog"><button>بستن</button></form>
+  <h2 id="shortcuts-h">{{t "layout.shortcuts"}}</h2>
+  <dl><dt><kbd>/</kbd></dt><dd>{{t "layout.shortcuts.search"}}</dd><dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>{{t "layout.shortcuts.chapter"}}</dd><dt><kbd>?</kbd></dt><dd>{{t "layout.shortcuts.help"}}</dd></dl>
+  <form method="dialog"><button>{{t "layout.close"}}</button></form>
 </dialog>
 </body>
 </html>{{end}}

@@ -21,6 +21,7 @@ import (
 	"learninghub/internal/ai"
 	"learninghub/internal/domain"
 	"learninghub/internal/fsx"
+	"learninghub/internal/i18n"
 	"learninghub/internal/jobs"
 	"learninghub/internal/render"
 	"learninghub/internal/roadmap"
@@ -45,10 +46,11 @@ type app struct {
 	settings  Settings
 	probeMu   sync.Mutex
 	lastProbe *Doctor
-	lastLive  *Live       // also under probeMu
-	liveMu    sync.Mutex  // one live check at a time (TryLock)
-	profileMu sync.Mutex  // one profile.md save at a time, so the sha check and the write are not interleaved
-	jalali    atomic.Bool // meta.calendar == "jalali" (O7); cached so localTime never queries per render
+	lastLive  *Live        // also under probeMu
+	liveMu    sync.Mutex   // one live check at a time (TryLock)
+	profileMu sync.Mutex   // one profile.md save at a time, so the sha check and the write are not interleaved
+	jalali    atomic.Bool  // meta.calendar == "jalali" (O7); cached so localTime never queries per render
+	lang      atomic.Value // UI language (string): meta.ui_language, else config ui_language (T19.5)
 }
 
 // pageData is shared by all pages; each template uses the fields it needs.
@@ -197,6 +199,10 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 		"fileKind":    func(s string) string { return fileKindLabels[s] },
 		"scoreTrend":  scoreTrend,
 		"errorType":   func(s string) string { return cmp.Or(errorTypeLabels[s], s) },
+		"t":           a.t,
+		"th":          func(key string, args ...any) template.HTML { return i18n.HTML(a.uiLang(), key, args...) },
+		"lang":        a.uiLang,
+		"dir":         func() string { return i18n.Dir(a.uiLang()) },
 		"item": func(topicID int64, csrf, ret string, x any) itemData {
 			return itemData{TopicID: topicID, CSRF: csrf, Return: ret, X: x}
 		},
@@ -209,8 +215,23 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 		slog.Error("reading calendar preference", "error", err) // display only: fall back to Gregorian
 	}
 	a.jalali.Store(cal == "jalali")
+	lang := cmp.Or(settings.UILanguage, i18n.Default)
+	var saved string
+	if err := settings.DB.Reader().QueryRow(`SELECT value FROM meta WHERE key = 'ui_language'`).Scan(&saved); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		slog.Error("reading ui_language", "error", err) // display only: fall back to config
+	}
+	if i18n.Valid(saved) {
+		lang = saved
+	}
+	a.lang.Store(lang)
 	return a
 }
+
+// uiLang is the interface language every template and message uses (T19.5).
+func (a *app) uiLang() string { return a.lang.Load().(string) }
+
+// t is i18n.T in the current interface language.
+func (a *app) t(key string, args ...any) string { return i18n.T(a.uiLang(), key, args...) }
 
 // render executes into a buffer first so a template error never sends a half page.
 func (a *app) render(w http.ResponseWriter, status int, page, name string, d *pageData) {

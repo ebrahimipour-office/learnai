@@ -28,7 +28,8 @@ type Config struct {
 	BaseDir          string          `toml:"base_dir"`
 	BaseDirSet       bool            `toml:"-"` // base_dir came from a config file, not the fallback
 	Listen           string          `toml:"listen"`
-	Language         string          `toml:"language"` // language of AI output (task.json); the UI is Persian only (CR-70)
+	Language         string          `toml:"language"`    // language of AI output (task.json)
+	UILanguage       string          `toml:"ui_language"` // fa | en; the settings page choice (meta.ui_language) wins (T19.5)
 	LogRetentionDays int             `toml:"log_retention_days"`
 	BackupKeep       int             `toml:"backup_keep"` // daily DB backups kept in .app/backup
 	DraftTTL         time.Duration   `toml:"draft_ttl"`   // how long an unconfirmed import preview lives
@@ -130,6 +131,7 @@ func DefaultConfig(defaultBaseDir string) Config {
 		BaseDir:          defaultBaseDir,
 		Listen:           "127.0.0.1:8787",
 		Language:         "fa",
+		UILanguage:       "fa",
 		LogRetentionDays: 30,
 		BackupKeep:       7,
 		DraftTTL:         24 * time.Hour,
@@ -309,6 +311,10 @@ func (c *Config) Validate() error {
 	}
 	if n := c.Adapter.Anthropic.MaxTokens; n < 0 || n > 128000 {
 		return fmt.Errorf("adapter.anthropic.max_tokens must be between 1 and 128000 (0 = default), not %d", n)
+	}
+
+	if c.UILanguage != "fa" && c.UILanguage != "en" {
+		return fmt.Errorf("ui_language must be fa or en, not %q", c.UILanguage)
 	}
 
 	// 3. Ensure base directory is absolute

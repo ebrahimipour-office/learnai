@@ -1,166 +1,180 @@
 {{define "content"}}
-<h1>تنظیمات</h1>
+<h1>{{t "settings.title"}}</h1>
 {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 
 <section id="privacy">
-<h2>حریم خصوصی</h2>
-{{if and .NeedAck (not .PrivacyAck)}}<p class="error" role="alert">برای دیدن موضوعات و استفاده از هوش مصنوعی ابتدا این متن را تأیید کنید.</p>{{end}}
+<h2>{{t "settings.privacy"}}</h2>
+{{if and .NeedAck (not .PrivacyAck)}}<p class="error" role="alert">{{t "settings.privacy.need"}}</p>{{end}}
 <p>{{.Privacy}}</p>
-{{if not .PrivacyAck}}<p class="note">راه‌اندازی اولیه: نتیجه بررسی ابزار هوش مصنوعی را پایین همین صفحه ببینید و پس از تأیید این متن، فهرست موضوعات باز می‌شود.</p>{{end}}
-{{if .PrivacyAck}}<p class="note">تأییدشده در <bdi>{{localTime .PrivacyAck}}</bdi></p>
+{{if not .PrivacyAck}}<p class="note">{{t "settings.privacy.firstrun"}}</p>{{end}}
+{{if .PrivacyAck}}<p class="note">{{th "settings.privacy.acked" (localTime .PrivacyAck)}}</p>
 {{else}}
 <form method="post" action="/settings/privacy">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-  <label><input type="checkbox" name="ack" value="1" required{{if .NeedAck}} autofocus{{end}}> متن بالا را خواندم و می‌پذیرم</label>
-  <button type="submit" class="primary">تأیید</button>
+  <label><input type="checkbox" name="ack" value="1" required{{if .NeedAck}} autofocus{{end}}> {{t "settings.privacy.accept"}}</label>
+  <button type="submit" class="primary">{{t "settings.privacy.submit"}}</button>
 </form>
 {{end}}
 </section>
 
 <section id="calendar">
-<h2>تقویم</h2>
+<h2>{{t "settings.calendar"}}</h2>
 <form method="post" action="/settings/calendar">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-  <label>نمایش تاریخ‌ها
+  <label>{{t "settings.calendar.label"}}
     <select name="calendar">
-      <option value="gregorian"{{if not .Jalali}} selected{{end}}>میلادی</option>
-      <option value="jalali"{{if .Jalali}} selected{{end}}>جلالی (شمسی)</option>
+      <option value="gregorian"{{if not .Jalali}} selected{{end}}>{{t "settings.calendar.gregorian"}}</option>
+      <option value="jalali"{{if .Jalali}} selected{{end}}>{{t "settings.calendar.jalali"}}</option>
     </select></label>
-  <button type="submit">ذخیره</button>
+  <button type="submit">{{t "settings.save"}}</button>
 </form>
-<p class="note">فقط نمایش تغییر می‌کند؛ داده‌ها و نام فایل‌ها میلادی می‌مانند.</p>
+<p class="note">{{t "settings.calendar.note"}}</p>
+</section>
+
+<section id="language">
+<h2>{{t "settings.language"}}</h2>
+<form method="post" action="/settings/ui-language">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <label>{{t "settings.language.label"}}
+    <select name="ui_language">
+      <option value="fa" lang="fa"{{if eq lang "fa"}} selected{{end}}>فارسی</option>
+      <option value="en" lang="en"{{if eq lang "en"}} selected{{end}}>English</option>
+    </select></label>
+  <button type="submit">{{t "settings.save"}}</button>
+</form>
+<p class="note">{{th "settings.language.note"}}</p>
 </section>
 
 <section id="profile">
-<h2>پروفایل یادگیرنده</h2>
-<p class="note">این متن (<bdi dir="ltr">profile.md</bdi>) در همه درخواست‌های هوش مصنوعی فرستاده می‌شود. روی کارهای بعدی اثر دارد؛ درس‌ها و ارزیابی‌های قبلی تغییر نمی‌کنند. نسخه قبلی در <bdi dir="ltr">.app/profile-history</bdi> نگه داشته می‌شود.</p>
-{{if .ProfileSaved}}<p class="note" role="status">پروفایل ذخیره شد.</p>{{end}}
+<h2>{{t "settings.profile"}}</h2>
+<p class="note">{{th "settings.profile.note"}}</p>
+{{if .ProfileSaved}}<p class="note" role="status">{{t "settings.profile.saved"}}</p>{{end}}
 <form method="post" action="/settings/profile">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="sha" value="{{.ProfileSHA}}">
-  <label for="profile-text">متن پروفایل (Markdown، حداکثر ۱۶ کیلوبایت)</label>
+  <label for="profile-text">{{t "settings.profile.label"}}</label>
   <textarea id="profile-text" name="profile" rows="14" dir="auto">{{.Profile}}</textarea>
-  <button type="submit">ذخیره پروفایل</button>
+  <button type="submit">{{t "settings.profile.save"}}</button>
 </form>
 </section>
 
 {{if .SkillUpdates}}<section>
-<h2>نسخه جدید مهارت</h2>
-<p class="note">نسخه نصب‌شده این مهارت‌ها قدیمی‌تر از نسخه همراه برنامه است. به‌روزرسانی، فایل فعلی را کنار آن پشتیبان می‌گیرد و سپس جایگزین می‌کند.</p>
+<h2>{{t "settings.skills"}}</h2>
+<p class="note">{{t "settings.skills.note"}}</p>
 <ul class="skills-list">{{range .SkillUpdates}}
   <li><span dir="ltr"><strong><bdi>{{.Name}}</bdi></strong>: {{.Installed}} &larr; {{.Embedded}}</span>
     <form method="post" action="/settings/skills/{{.Name}}/upgrade" class="inline">
       <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-      <button type="submit">به‌روزرسانی</button>
+      <button type="submit">{{t "settings.skills.upgrade"}}</button>
     </form></li>{{end}}
 </ul>
 </section>{{end}}
 
 {{if or .Usage .TokenBudget}}<section id="usage">
-<h2>مصرف توکن ۳۰ روز اخیر</h2>
-{{if .TokenBudget}}<p id="token-budget">امروز {{fa .TokensToday}} از {{fa .TokenBudget}} توکن{{if ge .TokensToday .TokenBudget}} — بودجه امروز تمام شده؛ کارهای در صف فردا شروع می‌شوند{{end}}</p>{{end}}
-{{if .Usage}}<table class="grid"><thead><tr><th>نوع کار</th><th>ابزار</th><th>تعداد</th><th>توکن ورودی</th><th>توکن خروجی</th></tr></thead>
+<h2>{{t "settings.usage"}}</h2>
+{{if .TokenBudget}}<p id="token-budget">{{t "settings.usage.today" (fa .TokensToday) (fa .TokenBudget)}}{{if ge .TokensToday .TokenBudget}}{{t "settings.usage.spent"}}{{end}}</p>{{end}}
+{{if .Usage}}<table class="grid"><thead><tr><th>{{t "settings.usage.kind"}}</th><th>{{t "settings.usage.tool"}}</th><th>{{t "settings.usage.count"}}</th><th>{{t "settings.usage.in"}}</th><th>{{t "settings.usage.out"}}</th></tr></thead>
   <tbody>{{range .Usage}}<tr>
-    <td>{{jobKind .Kind}}</td><td data-label="ابزار"><bdi>{{or .Adapter "—"}}</bdi></td><td data-label="تعداد">{{fa .Jobs}}</td>
-    {{if or .InputTokens .OutputTokens}}<td data-label="توکن ورودی">{{fa .InputTokens}}</td><td data-label="توکن خروجی">{{fa .OutputTokens}}</td>
-    {{else}}<td data-label="توکن ورودی">نامشخص</td><td data-label="توکن خروجی">نامشخص</td>{{end}}
+    <td>{{jobKind .Kind}}</td><td data-label="{{t "settings.usage.tool"}}"><bdi>{{or .Adapter "—"}}</bdi></td><td data-label="{{t "settings.usage.count"}}">{{fa .Jobs}}</td>
+    {{if or .InputTokens .OutputTokens}}<td data-label="{{t "settings.usage.in"}}">{{fa .InputTokens}}</td><td data-label="{{t "settings.usage.out"}}">{{fa .OutputTokens}}</td>
+    {{else}}<td data-label="{{t "settings.usage.in"}}">{{t "common.unknown"}}</td><td data-label="{{t "settings.usage.out"}}">{{t "common.unknown"}}</td>{{end}}
   </tr>{{end}}</tbody>
 </table>
 {{end}}
-<p class="note">برخی ابزارها مصرف توکن را گزارش نمی‌دهند؛ آن کارها با «نامشخص» یا صفر شمرده می‌شوند.</p>
+<p class="note">{{t "settings.usage.note"}}</p>
 </section>{{end}}
 
 <section id="data-dir">
-<h2>محل داده‌ها</h2>
-<p>پوشه پایه: <bdi dir="ltr"><code>{{.BaseDir}}</code></bdi></p>
-<p>پایگاه داده: <bdi dir="ltr"><code>{{.DBPath}}</code></bdi></p>
-<p class="note">برای ثابت ماندن این مسیر، <code>base_dir</code> را در <code>config.toml</code> تنظیم کنید.</p>
+<h2>{{t "settings.data"}}</h2>
+<p>{{t "settings.data.base"}} <bdi dir="ltr"><code>{{.BaseDir}}</code></bdi></p>
+<p>{{t "settings.data.db"}} <bdi dir="ltr"><code>{{.DBPath}}</code></bdi></p>
+<p class="note">{{th "settings.data.note"}}</p>
 </section>
 
 {{if .BackupsOn}}<section id="backups">
-<h2>پشتیبان‌ها</h2>
+<h2>{{t "settings.backups"}}</h2>
 {{with .BackupNote}}<p class="note" role="status">{{.}}</p>{{end}}
-{{if .Backups}}<table class="grid"><thead><tr><th>فایل</th><th>تاریخ</th><th>اندازه</th></tr></thead>
+{{if .Backups}}<table class="grid"><thead><tr><th>{{t "settings.backups.file"}}</th><th>{{t "settings.backups.date"}}</th><th>{{t "settings.backups.size"}}</th></tr></thead>
   <tbody>{{range .Backups}}<tr>
     <td><a href="/settings/backups/{{.Name}}" download><bdi><code>{{.Name}}</code></bdi></a></td>
-    <td data-label="تاریخ"><bdi>{{localTime (.ModTime.UTC.Format "2006-01-02T15:04:05Z07:00")}}</bdi></td><td data-label="اندازه">{{size .Size}}</td>
+    <td data-label="{{t "settings.backups.date"}}"><bdi>{{localTime (.ModTime.UTC.Format "2006-01-02T15:04:05Z07:00")}}</bdi></td><td data-label="{{t "settings.backups.size"}}">{{size .Size}}</td>
   </tr>{{end}}</tbody>
 </table>
-<p class="note">بازیابی فقط آفلاین است: برنامه را متوقف کنید و در پوشه پایه اجرا کنید (فایل‌های WAL قدیمی باید حذف شوند):</p>
+<p class="note">{{t "settings.backups.restore"}}</p>
 <pre dir="ltr"><code>rm -f app.db-wal app.db-shm &amp;&amp; cp .app/backup/{{(index .Backups 0).Name}} app.db</code></pre>
-{{else}}<p class="note">هنوز پشتیبانی ساخته نشده است.</p>{{end}}
+{{else}}<p class="note">{{t "settings.backups.none"}}</p>{{end}}
 <form method="post" action="/settings/backup">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-  <button type="submit">پشتیبان‌گیری الان</button>
+  <button type="submit">{{t "settings.backups.now"}}</button>
 </form>
 </section>{{end}}
 
 <section>
-<h2>ابزار هوش مصنوعی (doctor)</h2>
+<h2>{{t "settings.ai"}}</h2>
 {{if .Adapters}}
 <form method="post" action="/settings/adapter" class="adapter-form">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-  <label for="adapter">ابزار مورد استفاده
+  <label for="adapter">{{t "settings.ai.tool"}}
     <select id="adapter" name="adapter">
       {{range .Adapters}}<option value="{{.}}"{{if eq . $.Adapter}} selected{{end}}>{{.}}</option>{{end}}
     </select>
   </label>
-  <button type="submit">ذخیره</button>
+  <button type="submit">{{t "settings.save"}}</button>
 </form>
-<p class="note">مدل و مسیر هر ابزار در <bdi>config.toml</bdi> تنظیم می‌شود:</p>
-<ul class="note config-keys"><li><code>[adapter]</code> — agy</li><li><code>[adapter.claude]</code> — claude</li><li><code>[adapter.codex]</code> — codex</li><li><code>[adapter.anthropic]</code> — Anthropic API (کلید فقط از متغیر محیطی <code>ANTHROPIC_API_KEY</code>)</li></ul>
-{{if eq $.Adapter "codex"}}<p class="error" role="alert"><strong>هشدار امنیتی:</strong> ساندباکس Codex در حالت read-only دسترسی خواندن به تمام دیسک دارد و ایزولاسیون آن به پوشه کار محدود نمی‌شود.</p>{{end}}
+<p class="note">{{th "settings.ai.config"}}</p>
+<ul class="note config-keys"><li><code>[adapter]</code> — agy</li><li><code>[adapter.claude]</code> — claude</li><li><code>[adapter.codex]</code> — codex</li><li><code>[adapter.anthropic]</code> — {{th "settings.ai.apikey"}}</li></ul>
+{{if eq $.Adapter "codex"}}<p class="error" role="alert">{{th "settings.ai.codexwarn"}}</p>{{end}}
 {{end}}
 {{if .ModelChoices}}
 <form method="post" action="/settings/model" class="adapter-form">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-  <label for="model">مدل <bdi>{{.Adapter}}</bdi>
+  <label for="model">{{t "settings.ai.model"}} <bdi>{{.Adapter}}</bdi>
     <select id="model" name="model">
-      <option value=""{{if not .ModelPicked}} selected{{end}}>پیش‌فرض ابزار (یا مقدار config.toml)</option>
+      <option value=""{{if not .ModelPicked}} selected{{end}}>{{t "settings.ai.model.default"}}</option>
       {{range .ModelChoices}}<option value="{{.}}"{{if and $.ModelPicked (eq . $.Model)}} selected{{end}}>{{.}}</option>{{end}}
     </select>
   </label>
-  <button type="submit">ذخیره</button>
+  <button type="submit">{{t "settings.save"}}</button>
 </form>
-{{else if not .Doctor}}<p class="note">برای دیدن و انتخاب مدل‌ها، Doctor را اجرا کنید.</p>
+{{else if not .Doctor}}<p class="note">{{t "settings.ai.model.needdoctor"}}</p>
 {{end}}
 {{with .Doctor}}
-{{if .Hint}}<p class="error" role="alert">{{.Hint}}</p>{{else}}<p>آماده است.</p>{{end}}
+{{if .Hint}}<p class="error" role="alert">{{.Hint}}</p>{{else}}<p>{{t "settings.ai.ready"}}</p>{{end}}
 {{with .ModelWarn}}<p class="error" role="alert">{{.}}</p>{{end}}
 <dl>
   <dt><bdi>Adapter</bdi></dt><dd><bdi>{{$.Adapter}}</bdi></dd>
-  <dt>نسخه</dt><dd><bdi>{{or .Caps.Version "—"}}</bdi></dd>
-  <dt>احراز هویت</dt><dd>{{if .Caps.Authenticated}}بله{{else}}خیر{{end}}</dd>
-  <dt>خروجی JSON بدون رابط</dt><dd>{{if .Caps.HeadlessJSON}}بله{{else}}خیر{{end}}</dd>
-  <dt>خروجی ساختاریافته (<bdi><code>--json-schema</code></bdi>)</dt><dd>{{if .Caps.StructuredOutput}}بله{{else}}خیر{{end}}</dd>
-  {{if eq $.Adapter "antigravity"}}<dt>رد نشدن مجوزها (<bdi><code>--dangerously-skip-permissions</code></bdi>، <bdi><code>adapter.skip_permissions</code></bdi>)</dt><dd>{{if $.SkipPermissions}}فعال (فقط همراه <bdi><code>--sandbox</code></bdi>){{else}}غیرفعال{{end}}</dd>{{end}}
-  <dt>مدل</dt><dd><bdi>{{or $.Model "پیش‌فرض ابزار"}}</bdi> <span class="note">({{if $.ModelPicked}}از تنظیمات{{else}}از config.toml{{end}})</span></dd>
-  {{with .Go}}<dt>ابزار Go برای بررسی کامپایل/آزمون (<bdi><code>evaluation.compile_check</code></bdi>، <bdi><code>run_tests</code></bdi>)</dt><dd><bdi>{{.}}</bdi></dd>{{end}}
-  <dt>مدل‌های در دسترس</dt><dd>{{range .Caps.Models}}<bdi><code>{{.}}</code></bdi> {{else}}—{{end}}</dd>
+  <dt>{{t "settings.ai.version"}}</dt><dd><bdi>{{or .Caps.Version "—"}}</bdi></dd>
+  <dt>{{t "settings.ai.auth"}}</dt><dd>{{if .Caps.Authenticated}}{{t "common.yes"}}{{else}}{{t "common.no"}}{{end}}</dd>
+  <dt>{{t "settings.ai.headless"}}</dt><dd>{{if .Caps.HeadlessJSON}}{{t "common.yes"}}{{else}}{{t "common.no"}}{{end}}</dd>
+  <dt>{{t "settings.ai.structured"}} (<bdi><code>--json-schema</code></bdi>)</dt><dd>{{if .Caps.StructuredOutput}}{{t "common.yes"}}{{else}}{{t "common.no"}}{{end}}</dd>
+  {{if eq $.Adapter "antigravity"}}<dt>{{t "settings.ai.skipperm"}} (<bdi><code>--dangerously-skip-permissions</code></bdi>{{t "common.sep"}}<bdi><code>adapter.skip_permissions</code></bdi>)</dt><dd>{{if $.SkipPermissions}}{{th "settings.ai.skipperm.on"}}{{else}}{{t "settings.ai.off"}}{{end}}</dd>{{end}}
+  <dt>{{t "settings.ai.modelrow"}}</dt><dd><bdi>{{or $.Model (t "settings.ai.tooldefault")}}</bdi> <span class="note">({{if $.ModelPicked}}{{t "settings.ai.fromsettings"}}{{else}}{{t "settings.ai.fromconfig"}}{{end}})</span></dd>
+  {{with .Go}}<dt>{{t "settings.ai.go"}} (<bdi><code>evaluation.compile_check</code></bdi>{{t "common.sep"}}<bdi><code>run_tests</code></bdi>)</dt><dd><bdi>{{.}}</bdi></dd>{{end}}
+  <dt>{{t "settings.ai.models"}}</dt><dd>{{range .Caps.Models}}<bdi><code>{{.}}</code></bdi> {{else}}—{{end}}</dd>
 </dl>
-{{if or .Err .Caps.Notes}}<details><summary>جزئیات فنی</summary>
+{{if or .Err .Caps.Notes}}<details><summary>{{t "common.details"}}</summary>
   {{with .Err}}<pre>{{.}}</pre>{{end}}{{range .Caps.Notes}}<pre>{{.}}</pre>{{end}}
 </details>{{end}}
-<p class="note">آخرین بررسی: <bdi>{{.At.Format "2006-01-02 15:04:05"}}</bdi></p>
+<p class="note">{{t "settings.ai.checkedat"}} <bdi>{{.At.Format "2006-01-02 15:04:05"}}</bdi></p>
 {{else}}
-<p class="note">ابزار هوش مصنوعی هنوز بررسی نشده است؛ برای بررسی، دکمه زیر را بزنید.</p>
+<p class="note">{{t "settings.ai.notchecked"}}</p>
 {{end}}
 <form method="post" action="/settings/doctor">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-  <button type="submit">{{if .Doctor}}بررسی دوباره{{else}}بررسی ابزار{{end}}</button>
+  <button type="submit">{{if .Doctor}}{{t "settings.ai.recheck"}}{{else}}{{t "settings.ai.check"}}{{end}}</button>
 </form>
 <div id="live">
-<h3>آزمون زنده</h3>
+<h3>{{t "settings.live"}}</h3>
 {{with .Live}}
 {{if .OK}}<p role="status">{{.OK}} — <bdi>{{.Adapter}}</bdi></p>
 {{else}}<p class="error" role="alert">{{.Err}}</p>
-<details><summary>جزئیات فنی</summary><pre>{{.Detail}}</pre></details>{{end}}
-{{with .RawLogDir}}<p class="note">لاگ خام: <bdi dir="ltr"><code>{{.}}</code></bdi></p>{{end}}
-<p class="note">زمان آزمون: <bdi>{{.At.Format "2006-01-02 15:04:05"}}</bdi></p>
+<details><summary>{{t "common.details"}}</summary><pre>{{.Detail}}</pre></details>{{end}}
+{{with .RawLogDir}}<p class="note">{{t "settings.live.rawlog"}} <bdi dir="ltr"><code>{{.}}</code></bdi></p>{{end}}
+<p class="note">{{t "settings.live.at"}} <bdi>{{.At.Format "2006-01-02 15:04:05"}}</bdi></p>
 {{end}}
 <form method="post" action="/settings/doctor/live">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-  <button type="submit">آزمون زنده (یک درخواست کوچک، توکن مصرف می‌کند)</button>
+  <button type="submit">{{t "settings.live.run"}}</button>
 </form>
 </div>
 </section>
