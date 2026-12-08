@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-70 are completed (CR-66 … CR-70 in T18.6, 2026-12-06).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-70 are completed (CR-66 … CR-70 in T18.6, 2026-12-06). CR-71 … CR-75 (T19.5d review) are pending in T19.6.
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -16,6 +16,7 @@ There are **no P0 tasks**.
 | P2 | CR-05 … CR-21 |
 | P3 | CR-22 … CR-58 |
 | Phase 18 review (done in T18.6) | CR-66 … CR-70 |
+| T19.5d review (T19.6) | CR-71 … CR-75 |
 | INFO (optional) | CR-I1 … CR-I14 |
 
 ---
@@ -829,6 +830,50 @@ Fix these in **T18.6** (`PROGRESS.md`); design notes are in TDD §16.5. All five
 - **Fix (documentation only):** describe it as "the language of AI output; the UI is Persian only" in `config.go` (comment), `config.example.toml` and the README config section.
 - **Acceptance criteria:**
   - [x] The three places agree. No code change.
+
+---
+
+## T19.5d review (2026-12-08) — `/code-review` of commit `9a5689a`
+
+Fix these in **T19.6** (`PROGRESS.md`); the design note is in TDD §16.9 ("T19.5d review follow-up"). All five came from reading the code; none was reproduced at runtime. All are minor, and the order below is the work order.
+
+### - [ ] CR-71 — `.md` containers follow the UI language, not the content language
+- **Problem:** T19.5d set `.md { direction: inherit }` (`internal/ui/static/app.css:219`) and `.md li[dir=auto] { direction: inherit }` (`:243`). Both override the `dir="auto"` attribute on the containers, so the container direction is the UI's. Paragraphs, headings and cells carry their own `dir` from `render.dirTransformer`, so their text is fine, but everything that takes the **container's** direction is not: list items and bullets, the `pre`/table pinning (`[dir=rtl] .md > pre`), the copy button, and hint `<li class="md">` items. With `ui_language = en` and Persian lessons, lists are LTR with bullets on the left and code is pinned left; the reverse happens with `fa` UI and English lessons. The CSS comment also says each block is pinned "to its own reading-start edge", which no longer holds for lists. Plain `dir="auto"` on the container is not a fix: it skips children that have their own `dir` and falls back to LTR (the reason for the old `direction: rtl`).
+- **Fix:** the container's direction comes from the **content language** (`language` in config, the language of AI output), which the server already knows.
+  - `httpserver.Settings` gets `ContentLanguage` (from `cfg.Language` in `cmd/hub/main.go`, next to `UILanguage`); FuncMap gets `contentDir` = `"rtl"` for `fa`, `ar`, `he`, `ur`, else `"ltr"` (add `i18n.ContentDir(lang)` next to `Dir`; `Dir` stays fa/en only).
+  - Every `class="md" dir="auto"` in `topic.html` and `items.html` becomes `dir="{{contentDir}}"` (11 places today; grep for them).
+  - CSS: drop `direction: inherit` from `.md` so the attribute applies; `[dir=rtl] .md > pre` becomes `.md[dir=rtl] > pre`; keep `li[dir=auto] { direction: inherit }` (now inherits the content direction, so bullets of one list stay on one side). Fix the two comments.
+  - Accepted limit (write it as a `shortcut:` comment in the CSS): content generated under a different `language` than the current one keeps per-block text direction but gets the current container direction. Upgrade path: store the language per lesson if that ever matters.
+- **Acceptance criteria:**
+  - [ ] A handler test: `language = fa`, `ui_language = en` renders the lesson `<article class="md" dir="rtl">` inside `<html dir="ltr">`; `language = en`, `ui_language = fa` gives the reverse.
+  - [ ] `TestTemplates` (or a new scan) fails if any `class="md"` element still has `dir="auto"`.
+  - [ ] Playwright, both mixes: bullets and code blocks sit on the content's side; `fa`/`fa` looks the same as before T19.5d.
+
+### - [ ] CR-72 — `theme.js` parses the catalog on every `apply()`, unguarded
+- **Problem:** `apply()` (`internal/ui/static/theme.js:14`) runs `JSON.parse` on `#i18n` on each call, including the pre-body call where no button exists. A missing or malformed catalog makes every call throw. `data-theme` is set before the parse, so the theme itself still changes (the reviewer's "no theme, flash" overstates it), but the button label is never written and each load and click logs an uncaught error. `theme.js` had no failure path before T19.5d.
+- **Fix:** read the catalog lazily, once, in `try/catch`: a `label(mode)` helper caches `msg` (fallback `{}`) and is called only when `btn` exists. The label then falls back to the mode name, as now.
+- **Acceptance criteria:**
+  - [ ] A node stub test in `server_test.go` (same pattern as the existing stubs) with `#i18n` missing and with invalid JSON: no throw, `data-theme` set, clicking cycles the mode.
+
+### - [ ] CR-73 — A bad catalog stops all of `app.js`; `msg` and `t` are page globals
+- **Problem:** `internal/ui/static/app.js:2` runs `JSON.parse` at top level. A missing or invalid catalog throws on line 2, so no listener is registered: copy buttons, group toggles, shortcuts and the htmx error handler all die. `const msg`/`const t` are global lexical bindings, so a later classic script declaring either fails with a redeclaration error.
+- **Fix:** `try { … } catch { msg = {} }` around the parse, and wrap the file in one IIFE (`(() => { … })();`, as `theme.js` already does). `t()` keeps "missing key ⇒ key". No behaviour change with a good catalog.
+- **Acceptance criteria:**
+  - [ ] A node stub test: with an invalid catalog `app.js` loads and a copy click still copies (the label shows the key).
+  - [ ] Existing `app.js` stub tests stay green.
+
+### - [ ] CR-74 — `TestScripts` exempts any whole line containing `.replace(/`
+- **Problem:** `internal/i18n/i18n_test.go:154` skips the Persian check for a line that contains `.replace(/`, so `btn.textContent = "کپی"; x.replace(/ي/g, "ی")` passes. `strings.Cut(line, "//")` also cuts at `//` inside a string such as `"http://…"`, hiding the rest of the line.
+- **Fix:** strip only what is allowed, then check: remove regexp literals that follow `.replace(` (`\.replace\(/(?:\\.|[^/\\\n])+/[a-z]*`) and comments that start a line or follow whitespace (`(^|\s)//.*$`), then match Persian on what is left.
+- **Acceptance criteria:**
+  - [ ] A table test of the scanner itself: the line above is flagged; a fold regexp alone, a `// فارسی` comment and `"http://x" // فارسی` are not.
+  - [ ] `TestScripts` stays green on the current `app.js`/`theme.js`.
+
+### - [ ] CR-75 — `layout.theme.auto` duplicates `js.theme.auto`
+- **Problem:** `internal/i18n/en.go:87` and `:93` (and the same pair in `fa.go`) hold the same text. The layout renders `layout.theme.auto` on the server and `theme.js` replaces it with `js.theme.auto`; if a translator edits one, the label visibly changes when the script runs.
+- **Fix:** `layout.html:19` uses `{{t "js.theme.auto"}}`; delete `layout.theme.auto` from both catalogs. `TestCatalogs` and `TestTemplates` already catch a missed reference.
+- **Acceptance criteria:**
+  - [ ] `layout.theme.auto` is gone from the code; `make test` is green.
 
 ---
 
