@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html"
 	"html/template"
+	"strings"
 )
 
 // Default is the UI language when neither config nor the settings page chose one.
@@ -41,6 +42,17 @@ func T(lang, key string, args ...any) string {
 		return msg
 	}
 	return fmt.Sprintf(msg, args...)
+}
+
+// JS is the js.* part of lang's catalog, embedded in the layout as JSON for app.js and theme.js.
+func JS(lang string) map[string]string {
+	m := map[string]string{}
+	for k := range fa {
+		if strings.HasPrefix(k, "js.") {
+			m[k] = T(lang, k)
+		}
+	}
+	return m
 }
 
 // HTML is T for catalog entries that carry markup (<bdi>, <code>). The catalog is compiled in

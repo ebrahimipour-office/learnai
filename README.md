@@ -34,7 +34,7 @@
 
 **Learning Hub** is an open-source, local-first platform that turns any programming or engineering syllabus into an end-to-end interactive learning environment. 
 
-> **Language note:** the web UI is **Persian-only** (right-to-left). The `language` setting changes only the language of AI-generated content; UI translation (i18n) is not implemented yet.
+> **Language note:** the web UI comes in **Persian** (default, right-to-left) and **English** (left-to-right). Pick it with `ui_language` in `config.toml` or on the Settings page (the page choice wins). `language` is separate and sets only the language of AI-generated content. Files written to disk (`lesson.md`, `exercises.md`, reports) keep their Persian section headings in either UI language, and the Jalali calendar option exists only in the Persian UI.
 
 Unlike conventional AI tools that unsafely mutate your disk files or execute arbitrary unconfined code, **Learning Hub enforces strict deterministic separation**:
 - **The AI acts exclusively as an inference engine** inside isolated, temporary sandboxes, returning strictly structured JSON schema.
@@ -260,7 +260,8 @@ With no file, built-in defaults apply and the current directory is the base dire
 ```toml
 # base_dir = "/abs/path"           # Base directory (absolute); default: OS data folder (~/.local/share/learninghub, %LOCALAPPDATA%\LearningHub)
 listen = "127.0.0.1:8787"          # Must be a loopback address (127.0.0.1, ::1 or localhost)
-language = "fa"                    # language of AI output; the UI is Persian only
+language = "fa"                    # language of AI output only
+ui_language = "fa"                 # web UI language: fa (RTL) or en (LTR); the Settings page choice wins
 log_retention_days = 30            # Days to keep job logs
 backup_keep = 7                    # Daily database backups kept in .app/backup
 draft_ttl = "24h"                  # Unconfirmed roadmap import preview lifetime

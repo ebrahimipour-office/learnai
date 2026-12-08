@@ -3,6 +3,7 @@ package httpserver_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"html"
 	"maps"
@@ -24,6 +25,7 @@ import (
 	"learninghub/internal/domain"
 	"learninghub/internal/fsx"
 	"learninghub/internal/httpserver"
+	"learninghub/internal/i18n"
 	"learninghub/internal/jobs"
 	"learninghub/internal/services/evaluation"
 	"learninghub/internal/services/exercises"
@@ -507,6 +509,7 @@ function run(stored, blocked, openRoadmaps) {
   const groups = [mk("1"), mk("2")], roadmaps = [mk("7", "roadmap", false), mk("8", "roadmap", false)];
   const btn = { closest: (s) => (s === "button[data-toggle-groups]" ? btn : null) };
   const document = {
+  getElementById: (id) => (id === "i18n" ? { textContent: process.argv[2] } : null),
     addEventListener(evt, fn) { listeners[evt] = fn; },
     querySelectorAll: (s) => ({ "details[data-group]": groups, "details[data-roadmap]": roadmaps,
       "#topic-results details": [...groups, ...roadmaps], "#topic-results > .roadmap > details": roadmaps })[s] ?? [],
@@ -540,7 +543,7 @@ function run(stored, blocked, openRoadmaps) {
   if (r.roadmaps.some((d) => d.open) || !r.groups.every((d) => d.open)) process.exit(8);
 })().catch((e) => { console.error(e); process.exit(9); });
 `
-	if out, err := exec.Command(nodePath, "-e", script, appJS).CombinedOutput(); err != nil {
+	if out, err := exec.Command(nodePath, "-e", script, appJS, faCatalogJSON(t)).CombinedOutput(); err != nil {
 		t.Fatalf("node groups test failed (%v): %s", err, out)
 	}
 }
@@ -820,7 +823,7 @@ if (r.key("Slash", { inField: {} }) || r.get().focused) process.exit(10); // typ
 if (r.key("BracketLeft", { ctrlKey: true }) || r.get().clicked) process.exit(11);
 if (r.key("KeyA")) process.exit(12);
 `
-	if out, err := exec.Command(nodePath, "-e", script, appJS).CombinedOutput(); err != nil {
+	if out, err := exec.Command(nodePath, "-e", script, appJS, faCatalogJSON(t)).CombinedOutput(); err != nil {
 		t.Fatalf("node highlight/shortcut test failed (%v): %s", err, out)
 	}
 }
@@ -928,6 +931,7 @@ const code = process.argv[1];
 
 let listeners = {};
 const document = {
+  getElementById: (id) => (id === "i18n" ? { textContent: process.argv[2] } : null),
   addEventListener(evt, fn) { listeners[evt] = fn; },
   querySelectorAll() { return []; },
   body: { addEventListener() {} }
@@ -985,7 +989,7 @@ async function run() {
 }
 run();
 `
-	cmd := exec.Command(nodePath, "-e", script, appJS)
+	cmd := exec.Command(nodePath, "-e", script, appJS, faCatalogJSON(t))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("node DOM regression test failed (exit code %v): %s", err, string(out))
@@ -1026,6 +1030,7 @@ function makeButton() {
   };
 }
 const document = {
+  getElementById: (id) => (id === "i18n" ? { textContent: process.argv[2] } : null),
   addEventListener(evt, fn) { listeners[evt] = fn; },
   querySelectorAll(sel) { return sel === ".md pre" ? [pre] : []; },
   createElement(tag) { if (tag !== "button") process.exit(10); return makeButton(); },
@@ -1044,7 +1049,7 @@ fn(document, navigator, () => {}, () => 1, () => ({}));
   process.exit(0);
 })();
 `
-	if out, err := exec.Command(nodePath, "-e", script, appJS).CombinedOutput(); err != nil {
+	if out, err := exec.Command(nodePath, "-e", script, appJS, faCatalogJSON(t)).CombinedOutput(); err != nil {
 		t.Fatalf("node DOM test failed (%v): %s", err, out)
 	}
 }
@@ -1081,6 +1086,7 @@ function run(stored, blocked) {
   const attrs = {}, store = stored ? { theme: stored } : {}, listeners = {};
   const btn = { textContent: "", closest: (s) => (s === "button[data-theme-toggle]" ? btn : null) };
   const document = {
+  getElementById: (id) => (id === "i18n" ? { textContent: process.argv[2] } : null),
     documentElement: { setAttribute(k, v) { attrs[k] = v; }, removeAttribute(k) { delete attrs[k]; } },
     querySelector: (s) => (s === "button[data-theme-toggle]" ? btn : null),
     addEventListener(evt, fn) { listeners[evt] = fn; },
@@ -1102,7 +1108,16 @@ r = run(null, true); // storage blocked: still works for this page
 r.click();
 if (r.attrs["data-theme"] !== "light") process.exit(6);
 `
-	if out, err := exec.Command(nodePath, "-e", script, rec.Body.String()).CombinedOutput(); err != nil {
+	if out, err := exec.Command(nodePath, "-e", script, rec.Body.String(), faCatalogJSON(t)).CombinedOutput(); err != nil {
 		t.Fatalf("node theme test failed (%v): %s", err, out)
 	}
+}
+
+// faCatalogJSON is the Persian js.* catalog the layout embeds (T19.5d), for the node DOM stubs.
+func faCatalogJSON(t *testing.T) string {
+	b, err := json.Marshal(i18n.JS("fa"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }

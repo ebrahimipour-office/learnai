@@ -2,16 +2,17 @@
 // data-theme is on <html> before first paint (no flash); "auto" removes it and follows the system.
 (() => {
   const root = document.documentElement;
-  const names = { auto: "خودکار", light: "روشن", dark: "تاریک" };
   const next = { auto: "light", light: "dark", dark: "auto" };
   let mode = "auto";
   try { mode = localStorage.getItem("theme") || "auto"; } catch {} // storage blocked: stay on auto
-  if (!names[mode]) mode = "auto";
+  if (!next[mode]) mode = "auto";
   const apply = () => {
     if (mode === "auto") root.removeAttribute("data-theme");
     else root.setAttribute("data-theme", mode);
     const btn = document.querySelector("button[data-theme-toggle]");
-    if (btn) btn.textContent = "تم: " + names[mode];
+    // the catalog (T19.5d) sits before this script, so it is readable even on the first, pre-body call
+    const msg = JSON.parse(document.getElementById("i18n")?.textContent || "{}");
+    if (btn) btn.textContent = msg["js.theme." + mode] ?? mode;
   };
   apply();
   document.addEventListener("DOMContentLoaded", apply);

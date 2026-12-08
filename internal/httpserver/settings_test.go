@@ -539,6 +539,9 @@ func TestSettingsUILanguage(t *testing.T) {
 			t.Errorf("missing %q after switching to en", want)
 		}
 	}
+	if !strings.Contains(b, `"js.copied":"Copied"`) { // raw: script text is never entity-decoded
+		t.Error("app.js catalog (T19.5d) missing or escaped")
+	}
 	if strings.Contains(b, `id="calendar"`) {
 		t.Error("the Jalali calendar option is Persian-only (§16.9)")
 	}

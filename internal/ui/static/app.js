@@ -1,3 +1,7 @@
+// T19.5d: UI strings come from the catalog the layout embeds as JSON (CSP allows no inline script).
+const msg = JSON.parse(document.getElementById("i18n")?.textContent || "{}");
+const t = (key) => msg[key] ?? key;
+
 // Copy buttons (T4.5, CR-47, T9.11): CSP forbids inline handlers, so one delegated listener.
 // data-copy buttons copy their path; .copy-code buttons copy the code block right after them.
 // T10.11: print buttons share this listener. T10.14: so does open/close-all for topic groups.
@@ -18,7 +22,7 @@ document.addEventListener("click", async (ev) => {
   clearTimeout(btn._copyTimeout);
   try {
     await navigator.clipboard.writeText(code ? code.textContent : btn.dataset.copy);
-    btn.textContent = "کپی شد";
+    btn.textContent = t("js.copied");
   } catch {
     // clipboard blocked: select the text so Ctrl+C works
     if (code) getSelection().selectAllChildren(code);
@@ -37,8 +41,8 @@ function addCodeButtons(root) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "copy-code";
-    btn.textContent = "کپی";
-    btn.setAttribute("aria-label", "کپی کد");
+    btn.textContent = t("js.copy");
+    btn.setAttribute("aria-label", t("js.copy_code"));
     pre.before(btn);
   }
 }
@@ -141,8 +145,8 @@ function htmxFailed(ev) {
   const flash = document.getElementById("flash");
   if (!flash) return;
   flash.textContent = xhr && xhr.status
-    ? "درخواست ناموفق بود (کد " + xhr.status + "). صفحه را تازه کنید و دوباره تلاش کنید."
-    : "ارتباط با سرور برقرار نشد. مطمئن شوید برنامه در حال اجراست.";
+    ? t("js.request_failed").replace("%d", xhr.status)
+    : t("js.offline");
   flash.hidden = false;
 }
 document.body.addEventListener("htmx:responseError", htmxFailed);

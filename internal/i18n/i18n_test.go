@@ -131,3 +131,40 @@ func TestGoKeys(t *testing.T) {
 		t.Errorf("only %d catalog calls found; the scan regexp is broken", n)
 	}
 }
+
+// TestScripts (T19.5d): every t("js.…") key app.js uses is in the catalog, theme.js has a label for
+// each mode, and neither script keeps Persian outside comments and the search-folding regexps.
+func TestScripts(t *testing.T) {
+	key := regexp.MustCompile(`\bt\("([^"]+)"\)`)
+	persian := regexp.MustCompile(`[\x{0600}-\x{06FF}]`)
+	n := 0
+	for _, f := range []string{"static/app.js", "static/theme.js"} {
+		b, err := fs.ReadFile(ui.FS, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range key.FindAllStringSubmatch(string(b), -1) {
+			n++
+			if !Has(m[1]) {
+				t.Errorf("%s: key %q not in catalog", f, m[1])
+			}
+		}
+		for i, line := range strings.Split(string(b), "\n") {
+			code, _, _ := strings.Cut(line, "//")
+			if persian.MatchString(code) && !strings.Contains(code, ".replace(/") {
+				t.Errorf("%s:%d: Persian text outside the catalog: %s", f, i+1, strings.TrimSpace(line))
+			}
+		}
+	}
+	if n < 5 {
+		t.Errorf("only %d t() calls found; the scan regexp is broken", n)
+	}
+	for _, mode := range []string{"auto", "light", "dark"} {
+		if !Has("js.theme." + mode) {
+			t.Errorf("theme.js: no js.theme.%s", mode)
+		}
+	}
+	if js := JS("en"); js["js.copied"] != "Copied" || len(js) < 8 {
+		t.Errorf("JS(en) = %v", js)
+	}
+}
