@@ -84,7 +84,6 @@ var en = map[string]string{
 	"layout.nav.sync":              "Sync",
 	"layout.nav.settings":          "Settings",
 	"layout.theme.title":           "Change theme: auto, light, dark",
-	"layout.theme.auto":            "Theme: auto",
 	"js.copy":                      "Copy",
 	"js.copied":                    "Copied",
 	"js.copy_code":                 "Copy code",

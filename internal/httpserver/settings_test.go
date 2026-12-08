@@ -559,3 +559,22 @@ func TestSettingsUILanguage(t *testing.T) {
 		t.Errorf("back to fa failed")
 	}
 }
+
+// CR-71: .md containers take their dir from the content language (config language), not the UI's.
+func TestContentDir(t *testing.T) {
+	for _, c := range []struct{ content, ui, html, md string }{
+		{"fa", "en", `<html lang="en" dir="ltr">`, `<article class="md" dir="rtl">`},
+		{"en", "fa", `<html lang="fa" dir="rtl">`, `<article class="md" dir="ltr">`},
+	} {
+		e := newEnv(t, func(s *httpserver.Settings) { s.ContentLanguage, s.UILanguage = c.content, c.ui })
+		e.seedTopics()
+		e.ad.Output = lessonOutput("درس")
+		e.post("/topics/1/jobs/lesson", nil, true)
+		id, _ := e.lastJob()
+		e.pollUntilDone(id)
+		page := e.do(httptest.NewRequest(http.MethodGet, "/topics/1", nil)).Body.String()
+		if !strings.Contains(page, c.html) || !strings.Contains(page, c.md) {
+			t.Errorf("language=%s ui_language=%s: want %s and %s", c.content, c.ui, c.html, c.md)
+		}
+	}
+}

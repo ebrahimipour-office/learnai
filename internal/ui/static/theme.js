@@ -6,13 +6,16 @@
   let mode = "auto";
   try { mode = localStorage.getItem("theme") || "auto"; } catch {} // storage blocked: stay on auto
   if (!next[mode]) mode = "auto";
+  let msg; // CR-72: the catalog (T19.5d) is read once, when a button needs a label; a bad one falls back to the mode
+  const label = (m) => {
+    if (!msg) try { msg = JSON.parse(document.getElementById("i18n")?.textContent || "{}"); } catch { msg = {}; }
+    return msg["js.theme." + m] ?? m;
+  };
   const apply = () => {
     if (mode === "auto") root.removeAttribute("data-theme");
     else root.setAttribute("data-theme", mode);
     const btn = document.querySelector("button[data-theme-toggle]");
-    // the catalog (T19.5d) sits before this script, so it is readable even on the first, pre-body call
-    const msg = JSON.parse(document.getElementById("i18n")?.textContent || "{}");
-    if (btn) btn.textContent = msg["js.theme." + mode] ?? mode;
+    if (btn) btn.textContent = label(mode);
   };
   apply();
   document.addEventListener("DOMContentLoaded", apply);

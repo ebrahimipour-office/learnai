@@ -1,5 +1,9 @@
+// CR-73: one IIFE, so msg and t are not page globals.
+(() => {
 // T19.5d: UI strings come from the catalog the layout embeds as JSON (CSP allows no inline script).
-const msg = JSON.parse(document.getElementById("i18n")?.textContent || "{}");
+// CR-73: a missing or bad catalog must not stop the listeners below; t() then shows the key.
+let msg = {};
+try { msg = JSON.parse(document.getElementById("i18n")?.textContent || "{}"); } catch {}
 const t = (key) => msg[key] ?? key;
 
 // Copy buttons (T4.5, CR-47, T9.11): CSP forbids inline handlers, so one delegated listener.
@@ -173,3 +177,4 @@ document.addEventListener("change", (ev) => {
 
 // T9.5: a long absolute path shows only "/home/…"; scroll each path field to its end so the file name is visible.
 for (const input of document.querySelectorAll(".path input")) input.scrollLeft = input.scrollWidth;
+})();

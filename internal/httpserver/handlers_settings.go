@@ -37,17 +37,18 @@ type Settings struct {
 	Model           string     // configured adapter.model; "" = the tool's default
 	SkipPermissions bool       // config adapter.skip_permissions (agy only)
 
-	Exercises      config.ExercisesConfig // count bounds for the exercises form
-	MaxAnswerBytes int64                  // config limits.max_answer_bytes (evaluation selection)
-	MaxViewBytes   int64                  // largest Markdown file a page renders; 0 = 1 MB (T10.6)
-	Editor         string                 // config editor.command: program run as Editor <abs path>; "" hides «باز کردن»
-	Review         config.ReviewConfig    // «برای مرور» thresholds on /topics; zero = 70 and 14 days
-	Maintenance    *maintenance.Service   // backups on /settings (T10.20); nil hides the section
-	CompileCheck   bool                   // evaluation.compile_check or run_tests: doctor also reports `go version` (T11.4, T12.4)
-	RunTests       bool                   // evaluation.run_tests: the only setting under which drills are built (T16.5)
-	TokenBudget    int64                  // jobs.daily_token_budget; 0 hides «امروز X از Y توکن» (T17.2)
-	BatchMax       int                    // jobs.batch_max: most jobs one batch request queues; 0 = 20 (T17.3)
-	UILanguage     string                 // config ui_language until one is picked on the settings page; "" = fa (T19.5)
+	Exercises       config.ExercisesConfig // count bounds for the exercises form
+	MaxAnswerBytes  int64                  // config limits.max_answer_bytes (evaluation selection)
+	MaxViewBytes    int64                  // largest Markdown file a page renders; 0 = 1 MB (T10.6)
+	Editor          string                 // config editor.command: program run as Editor <abs path>; "" hides «باز کردن»
+	Review          config.ReviewConfig    // «برای مرور» thresholds on /topics; zero = 70 and 14 days
+	Maintenance     *maintenance.Service   // backups on /settings (T10.20); nil hides the section
+	CompileCheck    bool                   // evaluation.compile_check or run_tests: doctor also reports `go version` (T11.4, T12.4)
+	RunTests        bool                   // evaluation.run_tests: the only setting under which drills are built (T16.5)
+	TokenBudget     int64                  // jobs.daily_token_budget; 0 hides «امروز X از Y توکن» (T17.2)
+	BatchMax        int                    // jobs.batch_max: most jobs one batch request queues; 0 = 20 (T17.3)
+	UILanguage      string                 // config ui_language until one is picked on the settings page; "" = fa (T19.5)
+	ContentLanguage string                 // config language (AI output): direction of .md containers; "" = fa (CR-71)
 }
 
 // Doctor is one Probe result as shown on the settings page.

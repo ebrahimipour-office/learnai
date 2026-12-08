@@ -84,7 +84,6 @@ var fa = map[string]string{
 	"layout.nav.sync":              "همگام‌سازی",
 	"layout.nav.settings":          "تنظیمات",
 	"layout.theme.title":           "تغییر تم: خودکار، روشن، تاریک",
-	"layout.theme.auto":            "تم: خودکار",
 	"js.copy":                      "کپی",
 	"js.copied":                    "کپی شد",
 	"js.copy_code":                 "کپی کد",

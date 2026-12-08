@@ -29,6 +29,15 @@ func Dir(lang string) string {
 	return "ltr"
 }
 
+// ContentDir is the direction of AI content written in lang (config language), for .md containers (CR-71).
+func ContentDir(lang string) string {
+	switch lang {
+	case "fa", "ar", "he", "ur":
+		return "rtl"
+	}
+	return "ltr"
+}
+
 // T formats key in lang with fmt.Sprintf args. A key missing from lang falls back to Persian;
 // an unknown key returns itself so it shows up in tests and on the page.
 func T(lang, key string, args ...any) string {

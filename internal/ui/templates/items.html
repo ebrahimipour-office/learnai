@@ -1,8 +1,8 @@
 {{/* T18.3: review items shared by the topic page and /review. item gives TopicID, CSRF, Return ("" or "review") and X, the card or drill. */}}
 {{define "card-item"}}<div class="card-item">
-      <div class="md" dir="auto">{{.X.Front}}</div>
+      <div class="md" dir="{{contentDir}}">{{.X.Front}}</div>
       <details><summary>{{t "items.show"}} <span class="note">· {{t "items.box" (fa .X.Box)}}</span></summary>
-        <div class="md" dir="auto">{{.X.Back}}</div>
+        <div class="md" dir="{{contentDir}}">{{.X.Back}}</div>
         <form method="post" action="/topics/{{.TopicID}}/cards/{{.X.ID}}" class="grade">
           <input type="hidden" name="csrf_token" value="{{.CSRF}}">
           {{with .Return}}<input type="hidden" name="return" value="{{.}}">{{end}}
@@ -42,7 +42,7 @@
       {{if eq .Choice "output"}}<p>{{if .DiffLine}}{{t "items.reveal.yours.diff" (fa .DiffLine)}}{{else}}{{t "items.reveal.yours"}}{{end}}</p>
       <pre dir="ltr"><code>{{.Prediction}}</code></pre>
       {{else}}<p>{{t "items.reveal.yours"}} {{if eq .Choice "nondeterministic"}}{{t "items.reveal.choice.nondet"}}{{else}}{{t "items.reveal.choice.compile"}}{{end}}</p>{{end}}
-      <div class="md" dir="auto">{{.Explanation}}</div>
+      <div class="md" dir="{{contentDir}}">{{.Explanation}}</div>
     </div>{{end}}
 
 {{/* confidence: "confidence low/medium/high" for a drill confidence 1..3, on the reveal and the topic calibration. */}}

@@ -204,6 +204,7 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 		"th":          func(key string, args ...any) template.HTML { return i18n.HTML(a.uiLang(), key, args...) },
 		"lang":        a.uiLang,
 		"dir":         func() string { return i18n.Dir(a.uiLang()) },
+		"contentDir":  func() string { return i18n.ContentDir(cmp.Or(settings.ContentLanguage, "fa")) },
 		"jsCatalog":   func() map[string]string { return i18n.JS(a.uiLang()) },
 		"item": func(topicID int64, csrf, ret string, x any) itemData {
 			return itemData{TopicID: topicID, CSRF: csrf, Return: ret, X: x}

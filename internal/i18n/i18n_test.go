@@ -59,6 +59,8 @@ var translated = []string{"layout.html", "settings.html", "new.html", "review.ht
 
 // TestTemplates: every {{t "k"}}/{{th "k"}} key exists, and translated templates have no Persian
 // text left outside the catalog (the language picker's own name «فارسی» is meant to stay).
+var mdAuto = regexp.MustCompile(`class="md"[^>]*dir="auto"|dir="auto"[^>]*class="md"`)
+
 func TestTemplates(t *testing.T) {
 	key := regexp.MustCompile(`(?:\{\{-?|\()\s*th?\s+"([^"]+)"`)
 	persian := regexp.MustCompile(`[\x{0600}-\x{06FF}]+`)
@@ -72,6 +74,9 @@ func TestTemplates(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := string(b)
+		if mdAuto.MatchString(s) { // CR-71: dir=auto on a container falls back to LTR; use contentDir
+			t.Errorf("%s: class=\"md\" element with dir=\"auto\"", f)
+		}
 		for _, m := range key.FindAllStringSubmatch(s, -1) {
 			if _, ok := fa[m[1]]; !ok {
 				t.Errorf("%s: key %q not in catalog", f, m[1])
@@ -106,6 +111,9 @@ func TestGoKeys(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := string(b)
+		if mdAuto.MatchString(s) { // CR-71: dir=auto on a container falls back to LTR; use contentDir
+			t.Errorf("%s: class=\"md\" element with dir=\"auto\"", f)
+		}
 		for _, m := range key.FindAllStringSubmatch(s, -1) {
 			n++
 			if !Has(m[1]) {
@@ -136,7 +144,6 @@ func TestGoKeys(t *testing.T) {
 // each mode, and neither script keeps Persian outside comments and the search-folding regexps.
 func TestScripts(t *testing.T) {
 	key := regexp.MustCompile(`\bt\("([^"]+)"\)`)
-	persian := regexp.MustCompile(`[\x{0600}-\x{06FF}]`)
 	n := 0
 	for _, f := range []string{"static/app.js", "static/theme.js"} {
 		b, err := fs.ReadFile(ui.FS, f)
@@ -150,8 +157,7 @@ func TestScripts(t *testing.T) {
 			}
 		}
 		for i, line := range strings.Split(string(b), "\n") {
-			code, _, _ := strings.Cut(line, "//")
-			if persian.MatchString(code) && !strings.Contains(code, ".replace(/") {
+			if scriptPersian(line) {
 				t.Errorf("%s:%d: Persian text outside the catalog: %s", f, i+1, strings.TrimSpace(line))
 			}
 		}
@@ -166,5 +172,32 @@ func TestScripts(t *testing.T) {
 	}
 	if js := JS("en"); js["js.copied"] != "Copied" || len(js) < 8 {
 		t.Errorf("JS(en) = %v", js)
+	}
+}
+
+// CR-74: strip only the search-folding calls (regexp literal and its replacement string) and comments (at line start or after
+// whitespace, so "http://…" stays code), then look for Persian in what is left.
+var (
+	foldRegexp    = regexp.MustCompile(`\.replace\(/(?:\\.|[^/\\\n])+/[a-z]*(?:,\s*"[^"]*"\))?`)
+	scriptComment = regexp.MustCompile(`(^|\s)//.*$`)
+	persianLetter = regexp.MustCompile(`[\x{0600}-\x{06FF}]`)
+)
+
+func scriptPersian(line string) bool {
+	return persianLetter.MatchString(scriptComment.ReplaceAllString(foldRegexp.ReplaceAllString(line, ""), ""))
+}
+
+func TestScriptPersian(t *testing.T) {
+	for line, want := range map[string]bool{
+		`btn.textContent = "کپی"; x.replace(/ي/g, "ی")`: true,
+		`"http://x/کپی"`:              true,
+		`s = s.replace(/[يى]/g, "y")`: false,
+		`// فارسی`:                    false,
+		`a = "http://x" // فارسی`:     false,
+		`x.replace(/\/ي/g, "")`:       false,
+	} {
+		if got := scriptPersian(line); got != want {
+			t.Errorf("scriptPersian(%q) = %v, want %v", line, got, want)
+		}
 	}
 }

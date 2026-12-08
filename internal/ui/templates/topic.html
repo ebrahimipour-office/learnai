@@ -33,7 +33,7 @@
 {{if eq .Tab "source"}}{{with .Panel.Source}}
 <section class="source">
   <p class="note">{{t "topic.source.lines" .Start .End}} · <a href="/files/{{.FileID}}"><bdi>source.md</bdi></a></p>
-  {{if not $.Error}}<article class="md" dir="auto">{{$.Lesson}}</article>{{end}}
+  {{if not $.Error}}<article class="md" dir="{{contentDir}}">{{$.Lesson}}</article>{{end}}
 </section>
 {{end}}{{else}}
 {{if .Tab}}{{template "job-area" .}}{{end}}
@@ -56,7 +56,7 @@
 {{end}}</div>
 {{if .Panel.Lessons}}
   {{with .Viewing}}{{if not .Current}}<p class="note">{{t "topic.oldversion" (fa .Version)}} <a href="/topics/{{$.Panel.ID}}/lesson">{{t "topic.currentversion"}}</a></p>{{end}}{{end}}
-  <article class="md" dir="auto">{{.Lesson}}</article>
+  <article class="md" dir="{{contentDir}}">{{.Lesson}}</article>
   <section id="qa" class="qa" aria-labelledby="qa-title">
     <h2 id="qa-title">{{t "topic.qa"}}</h2>
     <form method="post" action="/topics/{{.Panel.ID}}/jobs/qa" hx-post="/topics/{{.Panel.ID}}/jobs/qa" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
@@ -153,13 +153,13 @@
       {{if .External}}<span class="badge warn">{{t "set.external"}}</span>
       <ul class="note">{{range .External}}<li><bdi>{{.Topic}}</bdi> — <bdi>{{.Note}}</bdi></li>{{end}}</ul>{{end}}
       {{if .HintTotal}}<div class="hints" id="hint-{{.ExID}}">
-        {{with .Hints}}<ol>{{range .}}<li class="md" dir="auto">{{.}}</li>{{end}}</ol>{{end}}
+        {{with .Hints}}<ol>{{range .}}<li class="md" dir="{{contentDir}}">{{.}}</li>{{end}}</ol>{{end}}
         {{if le .NextHint .HintTotal}}<form method="post" action="/topics/{{$.Panel.ID}}/exercises/{{.ExID}}/hints" class="inline">
           <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="level" value="{{.NextHint}}">
           <button type="submit" class="small">{{t "set.hint" (fa .NextHint) (fa .HintTotal)}}</button></form>{{end}}
       </div>{{end}}</li>{{end}}
   </ol>
-  <article class="md" dir="auto">{{.ExercisesMD}}</article>
+  <article class="md" dir="{{contentDir}}">{{.ExercisesMD}}</article>
   {{else}}
   {{with .Exercises}}<p class="roadmap-progress"><progress max="{{len .}}" value="{{$.Answered}}" aria-label="{{t "set.answers.progress"}}"></progress>
     <span>{{t "set.answered" (fa $.Answered) (fa (len .))}}</span></p>{{end}}
@@ -189,7 +189,7 @@
   </form>
   {{with .Project}}{{$p := .}}
   <p class="note">{{t "topic.version" (fa .Version)}}{{with .Dir}} · {{t "project.dir"}} <code dir="ltr">{{.}}</code>{{end}}</p>
-  {{with .Brief}}<article class="md" dir="auto">{{.}}</article>{{end}}
+  {{with .Brief}}<article class="md" dir="{{contentDir}}">{{.}}</article>{{end}}
   <h3>{{t "project.files"}}</h3>
   <ul>{{range .Files}}<li><a href="/files/{{.ID}}"><bdi dir="ltr">{{.Name}}</bdi></a></li>{{end}}</ul>
   <p class="hint">{{th "project.hint"}}</p>
@@ -218,7 +218,7 @@
     </tbody></table>{{end}}
     {{with $p.Errors}}<h4>{{t "project.errors"}}</h4><ul>{{range .}}<li dir="auto"><span class="badge">{{if eq .Severity "critical"}}{{t "project.sev.critical"}}{{else if eq .Severity "major"}}{{t "project.sev.major"}}{{else}}{{t "project.sev.minor"}}{{end}}</span> {{.Description}}{{with .Location}} <span class="note">(<bdi>{{.}}</bdi>)</span>{{end}}</li>{{end}}</ul>{{end}}
     {{with .Strengths}}<h4>{{t "project.strengths"}}</h4><ul>{{range .}}<li dir="auto">{{.}}</li>{{end}}</ul>{{end}}
-    {{with $p.Notes}}<h4>{{t "project.notes"}}</h4><article class="md" dir="auto">{{.}}</article>{{end}}
+    {{with $p.Notes}}<h4>{{t "project.notes"}}</h4><article class="md" dir="{{contentDir}}">{{.}}</article>{{end}}
   </section>{{end}}
   {{else}}<p class="note empty">{{t "project.none"}}</p>{{end}}
 </section>{{end}}
@@ -281,7 +281,7 @@
   {{with .ReportItem}}
   <h2 id="report">{{th "rep.report.title" .ExID (fa $.Attempt.No)}}</h2>
   <p class="note"><a href="/files/{{.ReportFileID}}">{{base .ReportRel}}</a></p>
-  <article class="md" dir="auto">{{$.ReportMD}}</article>
+  <article class="md" dir="{{contentDir}}">{{$.ReportMD}}</article>
   <section id="report-qa" class="qa" aria-labelledby="report-qa-title">
     <h2 id="report-qa-title">{{t "rep.qa"}}</h2>
     <form method="post" action="/topics/{{$.Panel.ID}}/jobs/qa" hx-post="/topics/{{$.Panel.ID}}/jobs/qa" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
@@ -302,7 +302,7 @@
 
 {{define "qa-items"}}{{range $i, $q := .}}<details class="qa-item"{{if eq $i 0}} open{{end}}>
   <summary><bdi>{{.Question}}</bdi> <span class="note">· {{t "topic.version" (fa .Version)}} · <bdi>{{localTime .CreatedAt}}</bdi></span></summary>
-  <div class="md" dir="auto">{{.Answer}}</div>
+  <div class="md" dir="{{contentDir}}">{{.Answer}}</div>
 </details>{{end}}{{end}}
 
 {{/* T10.13: htmx takes a top-level <title> from a fragment, so the ⏳ prefix follows the job */}}

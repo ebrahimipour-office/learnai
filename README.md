@@ -34,7 +34,7 @@
 
 **Learning Hub** is an open-source, local-first platform that turns any programming or engineering syllabus into an end-to-end interactive learning environment. 
 
-> **Language note:** the web UI comes in **Persian** (default, right-to-left) and **English** (left-to-right). Pick it with `ui_language` in `config.toml` or on the Settings page (the page choice wins). `language` is separate and sets only the language of AI-generated content. Files written to disk (`lesson.md`, `exercises.md`, reports) keep their Persian section headings in either UI language, and the Jalali calendar option exists only in the Persian UI.
+> **Language note:** the web UI comes in **Persian** (default, right-to-left) and **English** (left-to-right). Pick it with `ui_language` in `config.toml` or on the Settings page (the page choice wins). `language` is separate and sets only the language of AI-generated content; lessons, exercises and reports lay out in its direction whatever the UI language. Files written to disk (`lesson.md`, `exercises.md`, reports) keep their Persian section headings in either UI language, and the Jalali calendar option exists only in the Persian UI.
 
 Unlike conventional AI tools that unsafely mutate your disk files or execute arbitrary unconfined code, **Learning Hub enforces strict deterministic separation**:
 - **The AI acts exclusively as an inference engine** inside isolated, temporary sandboxes, returning strictly structured JSON schema.

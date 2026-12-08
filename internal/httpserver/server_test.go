@@ -996,6 +996,40 @@ run();
 	}
 }
 
+// CR-73: a bad catalog must not stop app.js; the copy button still copies and shows the key.
+func TestAppJSBadCatalog(t *testing.T) {
+	e := newEnv(t)
+	appJS := e.do(httptest.NewRequest(http.MethodGet, "/static/app.js", nil)).Body.String()
+	nodePath, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not available on host; skipping node DOM test")
+	}
+	script := `
+const code = process.argv[1];
+const listeners = {};
+let copied = null;
+const document = {
+  getElementById: (id) => (id === "i18n" ? { textContent: "{not json" } : null),
+  addEventListener(evt, fn) { listeners[evt] = fn; },
+  querySelectorAll() { return []; },
+  body: { addEventListener() {} },
+};
+const navigator = { clipboard: { async writeText(s) { copied = s; } } };
+new Function("document", "navigator", "clearTimeout", "setTimeout", code)(document, navigator, () => {}, () => 1);
+(async () => {
+  if (!listeners.click) process.exit(2);
+  const btn = { dataset: { copy: "/p/ex01.go" }, textContent: "Copy", parentElement: null,
+    closest(sel) { return sel.includes("button[data-copy]") ? this : null; } };
+  await listeners.click({ target: btn });
+  if (copied !== "/p/ex01.go" || btn.textContent !== "js.copied") process.exit(3);
+  process.exit(0);
+})();
+`
+	if out, err := exec.Command(nodePath, "-e", script, appJS).CombinedOutput(); err != nil {
+		t.Fatalf("node bad-catalog test failed (%v): %s", err, out)
+	}
+}
+
 // T9.11: each rendered code block gets one copy button that copies the code, also after an htmx swap.
 func TestCodeBlockCopyButton(t *testing.T) {
 	e := newEnv(t)
@@ -1082,11 +1116,11 @@ func TestThemeToggle(t *testing.T) {
 	}
 	script := `
 const code = process.argv[1];
-function run(stored, blocked) {
+function run(stored, blocked, catalog = process.argv[2]) {
   const attrs = {}, store = stored ? { theme: stored } : {}, listeners = {};
   const btn = { textContent: "", closest: (s) => (s === "button[data-theme-toggle]" ? btn : null) };
   const document = {
-  getElementById: (id) => (id === "i18n" ? { textContent: process.argv[2] } : null),
+    getElementById: (id) => (id === "i18n" && catalog !== null ? { textContent: catalog } : null),
     documentElement: { setAttribute(k, v) { attrs[k] = v; }, removeAttribute(k) { delete attrs[k]; } },
     querySelector: (s) => (s === "button[data-theme-toggle]" ? btn : null),
     addEventListener(evt, fn) { listeners[evt] = fn; },
@@ -1107,6 +1141,15 @@ if ("data-theme" in r.attrs) process.exit(5);
 r = run(null, true); // storage blocked: still works for this page
 r.click();
 if (r.attrs["data-theme"] !== "light") process.exit(6);
+// CR-72: a missing or invalid catalog throws nothing; the theme still cycles and the label is the mode
+for (const cat of [null, "{not json"]) {
+  r = run("dark", false, cat);
+  if (r.attrs["data-theme"] !== "dark" || r.btn.textContent !== "dark") process.exit(7);
+  r.click();
+  if ("data-theme" in r.attrs || r.btn.textContent !== "auto") process.exit(8);
+  r.click();
+  if (r.attrs["data-theme"] !== "light") process.exit(9);
+}
 `
 	if out, err := exec.Command(nodePath, "-e", script, rec.Body.String(), faCatalogJSON(t)).CombinedOutput(); err != nil {
 		t.Fatalf("node theme test failed (%v): %s", err, out)
