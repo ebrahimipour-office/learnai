@@ -23,7 +23,7 @@ type itemData struct {
 // showReview is the daily review session (T18.3): due items of every active topic one at a time,
 // cards first, then drills (run_tests only). ?topic=&answer= reveals a drill just answered.
 func (a *app) showReview(w http.ResponseWriter, r *http.Request) {
-	d := &pageData{Title: "مرور", RunTests: a.settings.RunTests}
+	d := &pageData{Title: a.t("msg.title.review"), RunTests: a.settings.RunTests}
 	if q := r.URL.Query(); q.Has("answer") {
 		topicID, err1 := strconv.ParseInt(q.Get("topic"), 10, 64)
 		ansID, err2 := strconv.ParseInt(q.Get("answer"), 10, 64)
@@ -38,7 +38,7 @@ func (a *app) showReview(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			slog.Error("loading drill answer", "topic", topicID, "answer", ansID, "error", err)
-			http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+			http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 			return
 		}
 		d.Reveal, d.RevealTopic = newReveal(ans), topicID
@@ -48,7 +48,7 @@ func (a *app) showReview(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if d.Next, d.Left, err = a.topics.NextDue(r.Context(), time.Now(), a.settings.RunTests); err != nil {
 		slog.Error("loading next review item", "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	switch {

@@ -64,29 +64,27 @@ type Doctor struct {
 // Ready reports whether lesson jobs can run; a model warning alone does not block.
 func (d Doctor) Ready() bool { return d.Hint == "" }
 
-// PrivacyNotice is the R9 text the user acknowledges (meta.privacy_ack).
-const PrivacyNotice = "پاسخ‌ها و محتوای آموزشی برای پردازش به سرویس هوش مصنوعی ارسال می‌شود."
-
 // ProbeAdapter runs Adapter.Probe and turns the result into actionable messages (also used by `hub doctor`).
 func ProbeAdapter(ctx context.Context, s Settings) Doctor {
 	caps, err := s.Adapter.Probe(ctx)
 	model := ai.ModelFor(s.Adapter, s.Model)
 	d := Doctor{At: time.Now(), Adapter: s.Adapter.Name(), Caps: caps}
+	lang := cmp.Or(s.UILanguage, i18n.Default)
 	if s.CompileCheck {
 		out, err := exec.CommandContext(ctx, "go", "version").Output()
 		d.Go = strings.TrimSpace(string(out))
 		if err != nil {
-			d.Go = "go یافت نشد؛ بررسی کامپایل پاسخ‌ها انجام نمی‌شود (skipped)"
+			d.Go = i18n.T(lang, "msg.doctor.no_go")
 		}
 	}
 	switch {
 	case err != nil:
-		d.Err, d.Hint = err.Error(), ai.Message(ai.Code(err))
+		d.Err, d.Hint = err.Error(), ai.Message(lang, ai.Code(err))
 	case !caps.Authenticated:
-		d.Hint = ai.Message("auth_required")
+		d.Hint = ai.Message(lang, "auth_required")
 	case model != "" && len(caps.Models) > 0 && !slices.Contains(caps.Models, model):
 		tool, tomlKey := adapterModelInfo(s.Adapter.Name())
-		d.ModelWarn = fmt.Sprintf("مدل «%s» در فهرست `%s` نیست؛ مدل دیگری را در همین صفحه انتخاب یا مقدار `%s` را در config.toml اصلاح کنید.", model, tool, tomlKey)
+		d.ModelWarn = i18n.T(lang, "msg.doctor.model_warn", model, tool, tomlKey)
 	}
 	return d
 }
@@ -116,7 +114,9 @@ func (a *app) doctor() *Doctor {
 // wait behind it, then caches the result.
 // shortcut: two concurrent reruns both probe (last write wins); add singleflight if that ever matters.
 func (a *app) probe(ctx context.Context) {
-	d := ProbeAdapter(ctx, a.settings)
+	s := a.settings
+	s.UILanguage = a.uiLang()
+	d := ProbeAdapter(ctx, s)
 	if ctx.Err() != nil { // client went away mid-probe; don't cache a canceled result
 		return
 	}
@@ -142,26 +142,26 @@ func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int,
 	ack, err := a.privacyAck(r.Context())
 	if err != nil {
 		slog.Error("reading privacy_ack", "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	ups, err := skills.Outdated(a.root)
 	if err != nil {
 		slog.Error("checking skill versions", "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	usage, err := jobs.UsageSince(r.Context(), a.settings.DB.Reader(), time.Now().AddDate(0, 0, -30))
 	if err != nil {
 		slog.Error("summing job usage", "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	var today int64
 	if a.settings.TokenBudget > 0 {
 		if today, err = jobs.TokensSince(r.Context(), a.settings.DB.Reader(), jobs.DayStart(time.Now())); err != nil {
 			slog.Error("summing today's token usage", "error", err)
-			http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+			http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 			return
 		}
 	}
@@ -169,14 +169,14 @@ func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int,
 	if a.settings.Maintenance != nil {
 		if backups, err = a.settings.Maintenance.Backups(); err != nil {
 			slog.Error("listing backups", "error", err)
-			http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+			http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 			return
 		}
 	}
 	profile, profileSHA, err := a.readProfile()
 	if err != nil {
 		slog.Error("reading profile.md", "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	if status == http.StatusUnprocessableEntity && r.PostForm.Has("profile") {
@@ -192,10 +192,10 @@ func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int,
 	a.probeMu.Lock()
 	live := a.lastLive
 	a.probeMu.Unlock()
-	a.render(w, status, "settings", "layout", &pageData{Title: "تنظیمات", Error: msg, Doctor: doc, ModelChoices: choices, ModelPicked: picked, Live: live, BaseDir: a.root.BaseDir(), DBPath: filepath.Join(a.root.BaseDir(), "app.db"),
-		Backups: backups, BackupsOn: a.settings.Maintenance != nil, BackupNote: backupNotes[r.URL.Query().Get("backup")],
+	a.render(w, status, "settings", "layout", &pageData{Title: a.t("msg.title.settings"), Error: msg, Doctor: doc, ModelChoices: choices, ModelPicked: picked, Live: live, BaseDir: a.root.BaseDir(), DBPath: filepath.Join(a.root.BaseDir(), "app.db"),
+		Backups: backups, BackupsOn: a.settings.Maintenance != nil, BackupNote: a.label("label.backup", r.URL.Query().Get("backup")),
 		Model: ai.ModelFor(a.settings.Adapter, a.settings.Model), Adapter: a.settings.Adapter.Name(), SkipPermissions: a.settings.SkipPermissions,
-		Adapters: a.adapterNames(), PrivacyAck: ack, Jalali: a.jalali.Load(), Privacy: PrivacyNotice, SkillUpdates: ups, Usage: usage,
+		Adapters: a.adapterNames(), PrivacyAck: ack, Jalali: a.jalali.Load(), Privacy: a.t("msg.privacy.notice"), SkillUpdates: ups, Usage: usage,
 		TokensToday: today, TokenBudget: a.settings.TokenBudget,
 		Profile: string(profile), ProfileSHA: profileSHA, ProfileSaved: r.URL.Query().Get("profile") == "saved",
 		NeedAck: r.URL.Query().Has("need_ack")})
@@ -279,7 +279,7 @@ func (a *app) whenIdle(ctx context.Context, fn func() error) error {
 func (a *app) selectAdapter(w http.ResponseWriter, r *http.Request) {
 	name := r.FormValue("adapter")
 	if a.settings.Switch == nil || !slices.Contains(a.settings.Switch.Names(), name) {
-		a.renderSettings(w, r, http.StatusUnprocessableEntity, "ابزار هوش مصنوعی نامعتبر است.")
+		a.renderSettings(w, r, http.StatusUnprocessableEntity, a.t("msg.adapter.invalid"))
 		return
 	}
 
@@ -293,12 +293,12 @@ func (a *app) selectAdapter(w http.ResponseWriter, r *http.Request) {
 
 	err := a.whenIdle(r.Context(), saveAndSwitch)
 	if errors.Is(err, domain.ErrScopeBusy) {
-		a.renderSettings(w, r, http.StatusConflict, "تا پایان کارهای در حال اجرا نمی‌توان ابزار هوش مصنوعی را عوض کرد.")
+		a.renderSettings(w, r, http.StatusConflict, a.t("msg.adapter.busy"))
 		return
 	}
 	if err != nil {
 		slog.Error("saving adapter_kind", "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 
@@ -336,12 +336,12 @@ func (a *app) selectModel(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case errors.Is(err, errBadModel):
-		a.renderSettings(w, r, http.StatusUnprocessableEntity, "مدل نامعتبر است؛ Doctor را اجرا کنید و از فهرست همان ابزار انتخاب کنید.")
+		a.renderSettings(w, r, http.StatusUnprocessableEntity, a.t("msg.model.invalid"))
 	case errors.Is(err, domain.ErrScopeBusy):
-		a.renderSettings(w, r, http.StatusConflict, "تا پایان کارهای در حال اجرا نمی‌توان مدل را عوض کرد.")
+		a.renderSettings(w, r, http.StatusConflict, a.t("msg.model.busy"))
 	case err != nil:
 		slog.Error("saving adapter_model", "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 	default:
 		a.probeMu.Lock()
 		a.lastLive = nil // it measured the previous model
@@ -368,7 +368,7 @@ const liveTimeout = 2 * time.Minute
 // the request, one at a time; a second click meanwhile gets 409.
 func (a *app) runLive(w http.ResponseWriter, r *http.Request) {
 	if !a.liveMu.TryLock() {
-		a.renderSettings(w, r, http.StatusConflict, "یک آزمون زنده در حال اجراست؛ کمی بعد دوباره امتحان کنید.")
+		a.renderSettings(w, r, http.StatusConflict, a.t("msg.live.busy"))
 		return
 	}
 	defer a.liveMu.Unlock()
@@ -380,10 +380,10 @@ func (a *app) runLive(w http.ResponseWriter, r *http.Request) {
 	}
 	l := &Live{At: time.Now(), Adapter: res.Adapter, RawLogDir: res.RawLogDir}
 	if err != nil {
-		l.Err, l.Detail = ai.Message(ai.Code(err)), err.Error()
+		l.Err, l.Detail = ai.Message(a.uiLang(), ai.Code(err)), err.Error()
 	} else {
 		tokens := cmp.Or(res.Usage.TotalTokens, res.Usage.InputTokens+res.Usage.OutputTokens)
-		l.OK = fmt.Sprintf("✓ پاسخ در %.1f ثانیه، %d توکن", res.Duration.Seconds(), tokens)
+		l.OK = a.t("msg.live.ok", res.Duration.Seconds(), tokens)
 	}
 	a.probeMu.Lock()
 	a.lastLive = l
@@ -395,10 +395,10 @@ func (a *app) runLive(w http.ResponseWriter, r *http.Request) {
 func (a *app) upgradeSkill(w http.ResponseWriter, r *http.Request) {
 	switch err := skills.Upgrade(a.root, r.PathValue("name")); {
 	case errors.Is(err, skills.ErrNotOutdated):
-		a.renderSettings(w, r, http.StatusNotFound, "نسخه جدیدتری برای این مهارت وجود ندارد.")
+		a.renderSettings(w, r, http.StatusNotFound, a.t("msg.skill.none"))
 	case err != nil:
 		slog.Error("upgrading skill", "skill", r.PathValue("name"), "error", err)
-		a.renderSettings(w, r, http.StatusInternalServerError, "به‌روزرسانی مهارت ناموفق بود: "+err.Error())
+		a.renderSettings(w, r, http.StatusInternalServerError, a.t("msg.skill.failed", err))
 	default:
 		http.Redirect(w, r, "/settings", http.StatusSeeOther)
 	}
@@ -411,7 +411,7 @@ func (a *app) rerunDoctor(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) ackPrivacy(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("ack") != "1" {
-		a.renderSettings(w, r, http.StatusUnprocessableEntity, "برای ادامه، متن حریم خصوصی را تأیید کنید.")
+		a.renderSettings(w, r, http.StatusUnprocessableEntity, a.t("msg.privacy.need"))
 		return
 	}
 	_, err := a.settings.DB.Writer().ExecContext(r.Context(),
@@ -419,7 +419,7 @@ func (a *app) ackPrivacy(w http.ResponseWriter, r *http.Request) {
 		time.Now().UTC().Format(time.RFC3339))
 	if err != nil {
 		slog.Error("saving privacy_ack", "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, "/topics", http.StatusSeeOther)
@@ -429,13 +429,13 @@ func (a *app) ackPrivacy(w http.ResponseWriter, r *http.Request) {
 func (a *app) selectCalendar(w http.ResponseWriter, r *http.Request) {
 	cal := r.FormValue("calendar")
 	if cal != "gregorian" && cal != "jalali" {
-		http.Error(w, "تقویم نامعتبر است", http.StatusBadRequest)
+		http.Error(w, a.t("msg.calendar.invalid"), http.StatusBadRequest)
 		return
 	}
 	if _, err := a.settings.DB.Writer().ExecContext(r.Context(),
 		`INSERT INTO meta (key, value) VALUES ('calendar', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, cal); err != nil {
 		slog.Error("saving calendar", "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	a.jalali.Store(cal == "jalali")
@@ -467,20 +467,16 @@ func (a *app) requireAck(h http.HandlerFunc) http.HandlerFunc {
 		switch {
 		case err != nil:
 			slog.Error("reading privacy_ack", "error", err)
-			http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+			http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		case ack != "":
 			h(w, r)
 		case r.Header.Get("HX-Request") == "true":
 			w.Header().Set("HX-Redirect", "/settings?need_ack=1")
-			http.Error(w, "ابتدا متن حریم خصوصی را در تنظیمات تأیید کنید.", http.StatusConflict)
+			http.Error(w, a.t("msg.privacy.first"), http.StatusConflict)
 		default:
 			http.Redirect(w, r, "/settings?need_ack=1", http.StatusSeeOther)
 		}
 	}
-}
-
-var backupNotes = map[string]string{
-	"made": "پشتیبان امروز با وضعیت همین لحظه ساخته شد.",
 }
 
 // backupNow runs the hourly maintenance pass but always remakes today's backup (T10.20, T13.3); CSRF is checked by the middleware.
@@ -491,7 +487,7 @@ func (a *app) backupNow(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := a.settings.Maintenance.Run(r.Context(), time.Now(), true); err != nil {
 		slog.Error("backup from settings", "error", err)
-		a.renderSettings(w, r, http.StatusInternalServerError, "پشتیبان‌گیری ناموفق بود: "+err.Error())
+		a.renderSettings(w, r, http.StatusInternalServerError, a.t("msg.backup.failed", err))
 		return
 	}
 	http.Redirect(w, r, "/settings?backup=made#backups", http.StatusSeeOther)
@@ -501,7 +497,7 @@ func (a *app) backupNow(w http.ResponseWriter, r *http.Request) {
 func (a *app) downloadBackup(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if a.settings.Maintenance == nil || !maintenance.IsBackupName(name) {
-		http.Error(w, "نام پشتیبان نامعتبر است.", http.StatusBadRequest)
+		http.Error(w, a.t("msg.backup.bad_name"), http.StatusBadRequest)
 		return
 	}
 	rel := maintenance.BackupRel(name)
@@ -517,7 +513,7 @@ func (a *app) downloadBackup(w http.ResponseWriter, r *http.Request) {
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/vnd.sqlite3")
@@ -542,7 +538,7 @@ func (a *app) readProfile() ([]byte, string, error) {
 func (a *app) saveProfile(w http.ResponseWriter, r *http.Request) {
 	text := []byte(strings.ReplaceAll(r.FormValue("profile"), "\r\n", "\n")) // browsers send CRLF from <textarea>
 	if len(text) > profileMax || !utf8.Valid(text) || bytes.IndexByte(text, 0) >= 0 {
-		a.renderSettings(w, r, http.StatusUnprocessableEntity, "پروفایل باید متن UTF-8 بدون نویسه NUL و حداکثر ۱۶ کیلوبایت باشد.")
+		a.renderSettings(w, r, http.StatusUnprocessableEntity, a.t("msg.profile.invalid"))
 		return
 	}
 	a.profileMu.Lock()
@@ -550,11 +546,11 @@ func (a *app) saveProfile(w http.ResponseWriter, r *http.Request) {
 	cur, sha, err := a.readProfile()
 	if err != nil {
 		slog.Error("reading profile.md", "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	if r.FormValue("sha") != sha {
-		a.renderSettings(w, r, http.StatusConflict, "profile.md از زمان باز شدن این صفحه تغییر کرده است؛ محتوای تازه نمایش داده شد. تغییرات خود را دوباره اعمال کنید.")
+		a.renderSettings(w, r, http.StatusConflict, a.t("msg.profile.changed"))
 		return
 	}
 	if bytes.Equal(cur, text) {
@@ -564,13 +560,13 @@ func (a *app) saveProfile(w http.ResponseWriter, r *http.Request) {
 	if cur != nil {
 		if err := a.profileBackup(cur); err != nil {
 			slog.Error("backing up profile.md", "error", err)
-			a.renderSettings(w, r, http.StatusInternalServerError, "پشتیبان‌گیری از پروفایل ناموفق بود؛ چیزی ذخیره نشد.")
+			a.renderSettings(w, r, http.StatusInternalServerError, a.t("msg.profile.backup_failed"))
 			return
 		}
 	}
 	if err := a.root.WriteAtomic("profile.md", text, 0o644); err != nil {
 		slog.Error("writing profile.md", "error", err)
-		a.renderSettings(w, r, http.StatusInternalServerError, "ذخیره پروفایل ناموفق بود.")
+		a.renderSettings(w, r, http.StatusInternalServerError, a.t("msg.profile.save_failed"))
 		return
 	}
 	http.Redirect(w, r, "/settings?profile=saved#profile", http.StatusSeeOther)

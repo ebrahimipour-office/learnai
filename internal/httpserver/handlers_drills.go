@@ -69,15 +69,15 @@ func (a *app) buildDrills(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("loading topic", "topic", id, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	switch {
 	case !a.settings.RunTests:
-		a.respond(w, r, http.StatusBadRequest, id, nil, "تمرین پیش‌بینی خروجی برنامه را اجرا می‌کند و فقط با evaluation.run_tests روشن ساخته می‌شود.")
+		a.respond(w, r, http.StatusBadRequest, id, nil, a.t("msg.drills.run_tests_off"))
 		return
 	case len(p.Lessons) == 0:
-		a.respond(w, r, http.StatusConflict, id, nil, "برای ساخت تمرین ابتدا درس این موضوع را تولید کنید.")
+		a.respond(w, r, http.StatusConflict, id, nil, a.t("msg.need_lesson.exercises"))
 		return
 	}
 	_, err = a.runner.Enqueue(r.Context(), jobs.Job{Kind: domain.JobKindDrills, Scope: topics.Scope(id), TopicID: id, Params: []byte("{}")})
@@ -95,7 +95,7 @@ func (a *app) answerDrill(w http.ResponseWriter, r *http.Request) {
 	choice, pred := r.FormValue("choice"), r.FormValue("prediction")
 	conf, confErr := strconv.Atoi(r.FormValue("confidence"))
 	if !topics.DrillChoices[choice] || confErr != nil || conf < 1 || conf > 3 || len(pred) > maxPrediction {
-		http.Error(w, "پاسخ نامعتبر است", http.StatusBadRequest)
+		http.Error(w, a.t("msg.answer.invalid"), http.StatusBadRequest)
 		return
 	}
 	ans, err := a.topics.AnswerDrill(r.Context(), id, drill, choice, pred, conf, time.Now())
@@ -105,7 +105,7 @@ func (a *app) answerDrill(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("answering drill", "topic", id, "drill", drill, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	to := "/topics/" + strconv.FormatInt(id, 10) + "#drills"

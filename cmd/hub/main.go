@@ -159,7 +159,7 @@ func runDoctor(args []string) {
 
 	adapter := newAdapter(cfg, nil, kind)
 	httpserver.ApplyModels(adapter, models)
-	d := httpserver.ProbeAdapter(ctx, httpserver.Settings{Adapter: adapter, Model: adapter.Model(), CompileCheck: cfg.Evaluation.CompileCheck || cfg.Evaluation.RunTests})
+	d := httpserver.ProbeAdapter(ctx, httpserver.Settings{Adapter: adapter, Model: adapter.Model(), CompileCheck: cfg.Evaluation.CompileCheck || cfg.Evaluation.RunTests, UILanguage: cfg.UILanguage})
 	ok := writeErr == "" && d.Ready()
 
 	if *asJSON {

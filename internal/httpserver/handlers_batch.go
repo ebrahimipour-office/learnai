@@ -50,7 +50,7 @@ func (a *app) batchJobs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !kok {
-		http.Error(w, "نوع کار یا فصل نامعتبر است.", http.StatusBadRequest)
+		http.Error(w, a.t("msg.batch.invalid"), http.StatusBadRequest)
 		return
 	}
 	b, err := a.topics.BatchTopics(r.Context(), rid, gid, kind)
@@ -60,7 +60,7 @@ func (a *app) batchJobs(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("listing batch topics", "roadmap", rid, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	v := &batchView{RoadmapID: rid, GroupID: gid, Kind: string(kind), Batch: b}
@@ -80,7 +80,7 @@ func (a *app) batchJobs(w http.ResponseWriter, r *http.Request) {
 			}
 			v.BudgetLeft = a.settings.TokenBudget - today
 		}
-		a.render(w, http.StatusOK, "batch", "layout", &pageData{Title: "تولید دسته‌ای", Batch: v})
+		a.render(w, http.StatusOK, "batch", "layout", &pageData{Title: a.t("msg.title.batch"), Batch: v})
 		return
 	}
 	v.Done = true
@@ -105,7 +105,7 @@ func (a *app) batchJobs(w http.ResponseWriter, r *http.Request) {
 			v.Skipped++
 		case err != nil:
 			slog.Error("queueing batch job", "topic", id, "error", err)
-			http.Error(w, "خطای داخلی؛ "+strconv.Itoa(v.Queued)+" کار پیش از خطا در صف رفت.", http.StatusInternalServerError)
+			http.Error(w, a.t("msg.batch.partial", v.Queued), http.StatusInternalServerError)
 			return
 		default:
 			v.Queued++
@@ -117,7 +117,7 @@ func (a *app) batchJobs(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	a.render(w, http.StatusOK, "batch", "layout", &pageData{Title: "تولید دسته‌ای", Batch: v})
+	a.render(w, http.StatusOK, "batch", "layout", &pageData{Title: a.t("msg.title.batch"), Batch: v})
 }
 
 // cancelBatch cancels the batch's still-queued jobs; running ones are left alone. CSRF is checked by the middleware.
@@ -131,7 +131,7 @@ func (a *app) cancelBatch(w http.ResponseWriter, r *http.Request) {
 	ids, err := a.topics.BatchQueued(r.Context(), rid, batch)
 	if err != nil {
 		slog.Error("listing batch jobs", "batch", batch, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	v := &batchView{RoadmapID: rid, CancelDone: true}
@@ -143,5 +143,5 @@ func (a *app) cancelBatch(w http.ResponseWriter, r *http.Request) {
 			v.Canceled++
 		}
 	}
-	a.render(w, http.StatusOK, "batch", "layout", &pageData{Title: "تولید دسته‌ای", Batch: v})
+	a.render(w, http.StatusOK, "batch", "layout", &pageData{Title: a.t("msg.title.batch"), Batch: v})
 }

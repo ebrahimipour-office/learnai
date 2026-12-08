@@ -61,7 +61,9 @@ func TestMDCache(t *testing.T) {
 	if _, err := c.get("gone.md"); err == nil || errors.Is(err, errTooLarge) {
 		t.Errorf("missing file: want an fs error, got %v", err)
 	}
-	if got := fileError(errTooLarge, "x: ", "a.md"); got != tooLargeMsg+"a.md" {
+	a := &app{}
+	a.lang.Store("en")
+	if got := a.fileError(errTooLarge, "msg.file.missing", "a.md"); got != "File is larger than the display limit: a.md" {
 		t.Errorf("fileError: %q", got)
 	}
 }

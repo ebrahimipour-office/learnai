@@ -9,10 +9,6 @@ import (
 	"learninghub/internal/domain"
 )
 
-var suggestionKindLabels = map[string]string{"prerequisite": "پیش‌نیاز", "supplementary": "تکمیلی"}
-
-var suggestionStatusLabels = map[string]string{"pending": "در انتظار تصمیم", "accepted": "تأییدشده", "rejected": "ردشده (بایگانی)"}
-
 func (a *app) showSuggestions(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {
@@ -34,7 +30,7 @@ func (a *app) renderSuggestions(w http.ResponseWriter, r *http.Request, topicID 
 	}
 	if err != nil {
 		slog.Error("loading suggestions", "topic", topicID, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	a.render(w, status, "topic", "layout", d)
@@ -68,9 +64,9 @@ func (a *app) decideSuggestion(w http.ResponseWriter, r *http.Request, decide fu
 	case errors.Is(err, domain.ErrNotFound):
 		http.NotFound(w, r)
 	case errors.Is(err, domain.ErrInvalidState):
-		a.renderSuggestions(w, r, topicID, http.StatusConflict, "درباره این پیشنهاد قبلاً تصمیم گرفته شده است.")
+		a.renderSuggestions(w, r, topicID, http.StatusConflict, a.t("msg.suggestion.decided"))
 	default:
 		slog.Error("deciding suggestion", "suggestion", id, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"learninghub/internal/i18n"
 	"time"
 )
 
@@ -143,20 +144,12 @@ func Code(err error) string {
 	}
 }
 
-// Message is the actionable Persian text shown for an error_code (TDD §6.1); "" when the
-// code is not an adapter error (the job's own error_message is shown instead).
-func Message(code string) string {
-	return messages[code]
-}
-
-var messages = map[string]string{
-	"auth_required":    "ابتدا یک‌بار در ترمینال ابزار انتخاب‌شده را اجرا و وارد شوید (`agy`، `claude` یا `codex login`)؛ برای Anthropic API متغیر محیطی `ANTHROPIC_API_KEY` را پیش از اجرای hub تنظیم کنید؛ سپس در صفحه تنظیمات بررسی را دوباره اجرا کنید.",
-	"adapter_missing":  "فایل اجرایی ابزار انتخاب‌شده پیدا نشد؛ آن را نصب کنید یا مسیرش را در config.toml اصلاح کنید (`adapter.binary`، `adapter.claude.binary` یا `adapter.codex.binary`).",
-	"timeout":          "زمان اجرا از سقف مجاز گذشت.",
-	"stalled":          "ابزار AI مدتی پاسخ نداد؛ دوباره تلاش کنید. اگر تکرار شد، `jobs.stall_timeout` را در config.toml افزایش دهید.",
-	"rate_limited":     "سهمیه یا محدودیت نرخ؛ بعداً دوباره تلاش کنید.",
-	"tool_error":       "ابزار AI با خطا پایان یافت (جزئیات در لاگ).",
-	"invalid_output":   "خروجی AI معتبر نبود.",
-	"source_too_large": "متن فصل بزرگ‌تر از سقف است؛ فصل را در پیش‌نمایش کوچک‌تر کنید یا سقف `limits.max_source_bytes` را در config.toml افزایش دهید.",
-	"source_missing":   "فایل متن فصل پیدا نشد؛ `source.md` فصل را بازگردانید یا نقشه راه را دوباره وارد کنید (جزئیات فنی مسیر را نشان می‌دهد).",
+// Message is the actionable text shown for an error_code (TDD §6.1) in UI language lang, from
+// the i18n catalog key ai.<code>; "" when the code is not an adapter error (the job's own
+// error_message is shown instead).
+func Message(lang, code string) string {
+	if k := "ai." + code; i18n.Has(k) {
+		return i18n.T(lang, k)
+	}
+	return ""
 }

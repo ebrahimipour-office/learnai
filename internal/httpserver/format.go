@@ -6,32 +6,41 @@ import (
 	"strings"
 	"time"
 
+	"learninghub/internal/i18n"
 	"learninghub/internal/services/topics"
 )
 
 var faDigits = strings.NewReplacer("0", "۰", "1", "۱", "2", "۲", "3", "۳", "4", "۴", "5", "۵", "6", "۶", "7", "۷", "8", "۸", "9", "۹")
 
-// faSize spells a byte limit in Persian: whole megabytes as «۱ مگابایت», anything else in kilobytes.
-func faSize(n int) string {
-	if n >= 1<<20 && n%(1<<20) == 0 {
-		return faDigits.Replace(strconv.Itoa(n>>20)) + " مگابایت"
+// digits shows s's ASCII digits as Persian digits when lang is fa; other languages keep Latin.
+func digits(lang, s string) string {
+	if lang == "fa" {
+		return faDigits.Replace(s)
 	}
-	return faDigits.Replace(strconv.Itoa(n>>10)) + " کیلوبایت"
+	return s
 }
 
-// localTime shows a stored RFC 3339 UTC timestamp in the machine's local zone (B8) in Persian digits,
-// as a Jalali date when the display option is on (O7); anything unparsable is shown as is.
-func localTime(s string, useJalali bool) string {
+// faSize spells a byte limit in lang: whole megabytes as «۱ مگابایت», anything else in kilobytes.
+func faSize(lang string, n int) string {
+	if n >= 1<<20 && n%(1<<20) == 0 {
+		return i18n.T(lang, "unit.mb", digits(lang, strconv.Itoa(n>>20)))
+	}
+	return i18n.T(lang, "unit.kb", digits(lang, strconv.Itoa(n>>10)))
+}
+
+// localTime shows a stored RFC 3339 UTC timestamp in the machine's local zone (B8) in lang's digits,
+// as a Jalali date when the display option is on (O7) and lang is fa; anything unparsable is shown as is.
+func localTime(lang, s string, useJalali bool) string {
 	t, err := time.Parse(time.RFC3339Nano, s)
 	if err != nil {
 		return s
 	}
 	t = t.Local()
-	if !useJalali {
-		return faDigits.Replace(t.Format("2006-01-02 15:04"))
+	if !useJalali || lang != "fa" {
+		return digits(lang, t.Format("2006-01-02 15:04"))
 	}
 	jy, jm, jd := jalali(t.Year(), int(t.Month()), t.Day())
-	return faDigits.Replace(fmt.Sprintf("%04d/%02d/%02d %s", jy, jm, jd, t.Format("15:04")))
+	return digits(lang, fmt.Sprintf("%04d/%02d/%02d %s", jy, jm, jd, t.Format("15:04")))
 }
 
 // jalali converts a Gregorian date to the Jalali (Solar Hijri) calendar with the standard arithmetic algorithm (33-year cycles).
@@ -56,23 +65,23 @@ func jalali(gy, gm, gd int) (jy, jm, jd int) {
 	return jy, 7 + (days-186)/30, 1 + (days-186)%30
 }
 
-// faDuration spells d in Persian, e.g. 2m57s ⇒ «۲ دقیقه و ۵۷ ثانیه»; zero parts are left out.
-func faDuration(d time.Duration) string {
+// faDuration spells d in lang, e.g. 2m57s ⇒ «۲ دقیقه و ۵۷ ثانیه»; zero parts are left out.
+func faDuration(lang string, d time.Duration) string {
 	s := int64(d.Round(time.Second) / time.Second)
 	var parts []string
 	for _, u := range []struct {
 		secs int64
-		name string
-	}{{3600, "ساعت"}, {60, "دقیقه"}, {1, "ثانیه"}} {
+		key  string
+	}{{3600, "unit.h"}, {60, "unit.min"}, {1, "unit.s"}} {
 		if n := s / u.secs; n > 0 {
-			parts = append(parts, faDigits.Replace(strconv.FormatInt(n, 10))+" "+u.name)
+			parts = append(parts, i18n.T(lang, u.key, digits(lang, strconv.FormatInt(n, 10))))
 			s %= u.secs
 		}
 	}
 	if len(parts) == 0 {
-		return "۰ ثانیه"
+		return i18n.T(lang, "unit.s", digits(lang, "0"))
 	}
-	return strings.Join(parts, " و ")
+	return strings.Join(parts, i18n.T(lang, "unit.and"))
 }
 
 // trendPoint is one attempt on the score chart, in viewBox units.

@@ -27,22 +27,6 @@ import (
 	"learninghub/internal/services/topics"
 )
 
-var answerStatusLabels = map[string]string{
-	topics.AnswerMissing: "گم‌شده", topics.AnswerEmpty: "بدون پاسخ",
-	topics.AnswerDone: "پاسخ‌داده‌شده", topics.AnswerChanged: "تغییرکرده پس از ارزیابی",
-	topics.AnswerTooLarge: "بزرگ‌تر از سقف",
-}
-
-var exerciseTypeLabels = map[string]string{
-	"coding": "کدنویسی", "conceptual": "مفهومی", "code_analysis": "تحلیل کد", "problem_solving": "حل مسئله",
-}
-
-var itemStatusLabels = map[string]string{"evaluated": "ارزیابی‌شده", "carried_over": "منتقل‌شده", "unanswered": "بدون پاسخ"}
-
-var evalModeLabels = map[string]string{topics.ModeIncremental: "افزایشی", topics.ModeFull: "کامل"}
-
-var difficultyLabels = map[string]string{"easy": "آسان", "medium": "متوسط", "hard": "دشوار"}
-
 // exerciseRow is one exercise with the state of its answer file on disk.
 type exerciseRow struct {
 	topics.Exercise
@@ -81,7 +65,7 @@ func (a *app) showReports(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			slog.Error("loading report item", "topic", id, "item", item, "error", err)
-			http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+			http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 			return
 		}
 		http.Redirect(w, r, fmt.Sprintf("/topics/%d/reports?v=%d&attempt=%d&ex=%s#report-qa", id, x.SetVersion, x.AttemptNo, url.QueryEscape(x.ExID)), http.StatusSeeOther)
@@ -106,7 +90,7 @@ func (a *app) showSetTab(w http.ResponseWriter, r *http.Request, tab string) {
 	}
 	if err != nil {
 		slog.Error("loading exercise set", "topic", id, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	a.render(w, http.StatusOK, "topic", "layout", d)
@@ -161,7 +145,7 @@ func (a *app) fillSet(r *http.Request, d *pageData) error {
 		m, err := a.md.get(d.Set.ExercisesRel)
 		if err != nil {
 			slog.Warn("reading exercises file", "path", d.Set.ExercisesRel, "error", err)
-			d.Error = fileError(err, "فایل تمرین‌ها روی دیسک پیدا نشد: ", d.Set.ExercisesRel)
+			d.Error = a.fileError(err, "msg.file.exercises_missing", d.Set.ExercisesRel)
 			return nil
 		}
 		d.ExercisesMD = m.HTML
@@ -198,7 +182,7 @@ func (a *app) revealHint(w http.ResponseWriter, r *http.Request) {
 	}
 	level, err := strconv.Atoi(r.FormValue("level"))
 	if err != nil || level < 1 {
-		http.Error(w, "سطح راهنما نامعتبر است", http.StatusBadRequest)
+		http.Error(w, a.t("msg.hint.invalid"), http.StatusBadRequest)
 		return
 	}
 	ex, rubric, err := a.topics.CurrentExercise(r.Context(), id, q)
@@ -211,7 +195,7 @@ func (a *app) revealHint(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("revealing hint", "topic", id, "exercise", q, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	http.Redirect(w, r, "/topics/"+strconv.FormatInt(id, 10)+"/exercises#hint-"+url.PathEscape(q), http.StatusSeeOther)
@@ -255,7 +239,7 @@ func (a *app) fillReports(r *http.Request, d *pageData) error {
 			m, err := a.md.get(x.ReportRel)
 			if err != nil {
 				slog.Warn("reading report file", "path", x.ReportRel, "error", err)
-				d.Error = fileError(err, "فایل گزارش روی دیسک پیدا نشد: ", x.ReportRel)
+				d.Error = a.fileError(err, "msg.file.report_missing", x.ReportRel)
 				return nil
 			}
 			d.ReportMD = m.HTML
@@ -288,24 +272,23 @@ func (a *app) generateExercises(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("loading topic", "topic", id, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	if len(p.Lessons) == 0 {
-		a.respond(w, r, http.StatusConflict, id, nil, "برای ساخت تمرین ابتدا درس این موضوع را تولید کنید.")
+		a.respond(w, r, http.StatusConflict, id, nil, a.t("msg.need_lesson.exercises"))
 		return
 	}
 	confirm := r.FormValue("confirm_new_version") == "1"
 	if len(sets) > 0 && !confirm {
-		a.respond(w, r, http.StatusConflict, id, nil, "مجموعه جدید نیاز به تأیید دارد؛ فایل‌های مجموعه فعلی و پاسخ‌هایتان دست‌نخورده می‌مانند.")
+		a.respond(w, r, http.StatusConflict, id, nil, a.t("msg.exercises.need_confirm"))
 		return
 	}
 	count := 0 // 0 = config count_default
 	if s := strings.TrimSpace(r.FormValue("count")); s != "" {
 		c := a.settings.Exercises
 		if count, err = strconv.Atoi(s); err != nil || count < c.CountMin || count > c.CountMax {
-			a.respond(w, r, http.StatusUnprocessableEntity, id, nil,
-				"تعداد تمرین باید بین "+strconv.Itoa(c.CountMin)+" و "+strconv.Itoa(c.CountMax)+" باشد.")
+			a.respond(w, r, http.StatusUnprocessableEntity, id, nil, a.t("msg.exercises.count", c.CountMin, c.CountMax))
 			return
 		}
 	}
@@ -328,24 +311,24 @@ func (a *app) serveFile(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("loading file", "file", id, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	if f.Locked {
-		http.Error(w, "معیار ارزیابی پیش از ارزیابی همه تمرین‌های این مجموعه نمایش داده نمی‌شود.", http.StatusForbidden)
+		http.Error(w, a.t("msg.rubric.hidden"), http.StatusForbidden)
 		return
 	}
 	file, err := a.root.Open(f.RelPath)
 	if err != nil {
 		slog.Warn("reading file", "path", f.RelPath, "error", err)
-		http.Error(w, "فایل روی دیسک پیدا نشد.", http.StatusNotFound)
+		http.Error(w, a.t("msg.file.missing"), http.StatusNotFound)
 		return
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil {
 		slog.Warn("stating file", "path", f.RelPath, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	name := path.Base(f.RelPath)
@@ -376,21 +359,21 @@ func (a *app) openFile(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("loading file", "file", id, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	if f.Locked {
-		http.Error(w, "معیار ارزیابی پیش از ارزیابی همه تمرین‌های این مجموعه نمایش داده نمی‌شود.", http.StatusForbidden)
+		http.Error(w, a.t("msg.rubric.hidden"), http.StatusForbidden)
 		return
 	}
 	if !a.root.Exists(f.RelPath) {
-		http.Error(w, "فایل روی دیسک پیدا نشد.", http.StatusNotFound)
+		http.Error(w, a.t("msg.file.missing"), http.StatusNotFound)
 		return
 	}
 	editorBin, err := exec.LookPath(a.settings.Editor)
 	if err != nil {
 		slog.Error("resolving editor", "editor", a.settings.Editor, "error", err)
-		http.Error(w, "ویرایشگر پیکربندی‌شده پیدا نشد.", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.editor.missing"), http.StatusInternalServerError)
 		return
 	}
 	if fsx.IsBatchShim(editorBin) {
@@ -398,14 +381,14 @@ func (a *app) openFile(w http.ResponseWriter, r *http.Request) {
 			editorBin = exe
 		} else {
 			slog.Error("refusing batch shim editor", "editor", editorBin)
-			http.Error(w, "اجرای فایل‌های دسته‌ای (.cmd/.bat) به عنوان ویرایشگر در ویندوز پشتیبانی نمی‌شود؛ لطفاً مسیر فایل اصلی .exe را تنظیم کنید.", http.StatusBadRequest)
+			http.Error(w, a.t("msg.editor.batch"), http.StatusBadRequest)
 			return
 		}
 	}
 	cmd := exec.Command(editorBin, filepath.Join(a.root.BaseDir(), filepath.FromSlash(f.RelPath)))
 	if err := cmd.Start(); err != nil {
 		slog.Error("starting editor", "editor", editorBin, "error", err)
-		http.Error(w, "اجرای ویرایشگر پیکربندی‌شده ناموفق بود.", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.editor.failed"), http.StatusInternalServerError)
 		return
 	}
 	go func() { _ = cmd.Wait() }() // reap the editor; it outlives the request
@@ -436,7 +419,7 @@ func (a *app) evaluate(w http.ResponseWriter, r *http.Request) {
 	}
 	mode := cmp.Or(r.FormValue("mode"), topics.ModeIncremental)
 	if mode != topics.ModeIncremental && mode != topics.ModeFull {
-		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, "حالت ارزیابی باید «افزایشی» یا «کامل» باشد.")
+		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, a.t("msg.eval.mode"))
 		return
 	}
 	if _, err := a.topics.Panel(r.Context(), id); errors.Is(err, domain.ErrNotFound) {
@@ -446,7 +429,7 @@ func (a *app) evaluate(w http.ResponseWriter, r *http.Request) {
 	// T10.18: the answers-tab form always posts an empty only=, so choosing nothing is not a full run.
 	only := slices.DeleteFunc(slices.Clone(r.Form["only"]), func(s string) bool { return s == "" })
 	if len(r.Form["only"]) > 0 && len(only) == 0 {
-		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, "هیچ تمرینی برای ارزیابی دوباره انتخاب نشده است.")
+		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, a.t("msg.eval.none_selected"))
 		return
 	}
 	var list []topics.Exercise
@@ -461,23 +444,23 @@ func (a *app) evaluate(w http.ResponseWriter, r *http.Request) {
 		sel, err = topics.SelectForEvaluation(a.root, list, mode, only, a.settings.MaxAnswerBytes)
 	}
 	if errors.Is(err, domain.ErrInvalidInput) {
-		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, "تمرین انتخاب‌شده در مجموعه جاری نیست.")
+		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, a.t("msg.eval.not_in_set"))
 		return
 	}
 	if errors.Is(err, domain.ErrNothingToEvaluate) {
-		msg := "پاسخ جدید یا تغییرکرده‌ای برای ارزیابی نیست."
+		msg := a.t("msg.eval.nothing_new")
 		if len(only) > 0 {
-			msg = "تمرین‌های انتخاب‌شده پاسخی برای ارزیابی ندارند."
+			msg = a.t("msg.eval.selected_empty")
 		}
 		if n := len(sel.Review); n > 0 {
-			msg += " " + strconv.Itoa(n) + " پاسخ بزرگ‌تر از سقف یا غیرمتنی است و نیازمند بازبینی دستی است."
+			msg += " " + a.t("msg.eval.too_large", n)
 		}
 		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, msg)
 		return
 	}
 	if err != nil {
 		slog.Error("selecting answers", "topic", id, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	params, _ := json.Marshal(evaluation.Params{Mode: mode, Only: only})
@@ -494,12 +477,12 @@ func (a *app) exportTopic(w http.ResponseWriter, r *http.Request) {
 	}
 	dir, err := a.topics.Dir(r.Context(), id)
 	if errors.Is(err, domain.ErrNotFound) {
-		http.Error(w, "پوشه این موضوع هنوز ساخته نشده است.", http.StatusNotFound)
+		http.Error(w, a.t("msg.topic.no_folder"), http.StatusNotFound)
 		return
 	}
 	if err != nil {
 		slog.Error("finding topic dir", "topic", id, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/zip")

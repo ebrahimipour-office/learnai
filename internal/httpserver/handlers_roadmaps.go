@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"learninghub/internal/ai"
 	"learninghub/internal/domain"
@@ -177,28 +178,28 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 		sync: &syncsvc.Service{DB: settings.DB, Root: root},
 		md:   &mdCache{root: root, max: cmp.Or(settings.MaxViewBytes, 1<<20), entries: map[mdKey]rendered{}}}
 	funcs := template.FuncMap{
-		"statusLabel": func(s string) string { return statusLabels[s] },
-		"jobStatus":   func(s string) string { return jobStatusLabels[s] },
-		"jobPhase":    func(s string) string { return jobPhaseLabels[s] },
-		"jobKind":     func(s string) string { return jobKindLabels[s] },
-		"aiMessage":   ai.Message,
-		"uploadLimit": func() string { return faSize(a.drafts.MaxBytes) },
-		"size":        func(n int64) string { return faSize(int(n)) },
+		"statusLabel": func(s string) string { return a.label("label.status", s) },
+		"jobStatus":   func(s string) string { return a.label("label.job_status", s) },
+		"jobPhase":    func(s string) string { return a.label("label.job_phase", s) },
+		"jobKind":     func(s string) string { return a.label("label.job_kind", s) },
+		"aiMessage":   func(code string) string { return ai.Message(a.uiLang(), code) },
+		"uploadLimit": func() string { return faSize(a.uiLang(), a.drafts.MaxBytes) },
+		"size":        func(n int64) string { return faSize(a.uiLang(), int(n)) },
 		"base":        path.Base,
-		"answerLabel": func(s string) string { return answerStatusLabels[s] },
-		"exType":      func(s string) string { return exerciseTypeLabels[s] },
-		"difficulty":  func(s string) string { return difficultyLabels[s] },
-		"itemStatus":  func(s string) string { return itemStatusLabels[s] },
-		"evalMode":    func(s string) string { return evalModeLabels[s] },
-		"num":         func(f float64) string { return faDigits.Replace(strconv.FormatFloat(f, 'f', 2, 64)) },
-		"fa":          func(v any) string { return faDigits.Replace(fmt.Sprint(v)) }, // display counts only; ids, paths and attribute values stay Latin
-		"localTime":   func(s string) string { return localTime(s, a.jalali.Load()) },
-		"faDuration":  faDuration,
-		"sugKind":     func(s string) string { return suggestionKindLabels[s] },
-		"sugStatus":   func(s string) string { return suggestionStatusLabels[s] },
-		"fileKind":    func(s string) string { return fileKindLabels[s] },
+		"answerLabel": func(s string) string { return a.label("label.answer", s) },
+		"exType":      func(s string) string { return a.label("label.extype", s) },
+		"difficulty":  func(s string) string { return a.label("label.difficulty", s) },
+		"itemStatus":  func(s string) string { return a.label("label.item", s) },
+		"evalMode":    func(s string) string { return a.label("label.mode", s) },
+		"num":         func(f float64) string { return a.digits(strconv.FormatFloat(f, 'f', 2, 64)) },
+		"fa":          func(v any) string { return a.digits(fmt.Sprint(v)) }, // display counts only; ids, paths and attribute values stay Latin
+		"localTime":   func(s string) string { return localTime(a.uiLang(), s, a.jalali.Load()) },
+		"faDuration":  func(d time.Duration) string { return faDuration(a.uiLang(), d) },
+		"sugKind":     func(s string) string { return a.label("label.sug_kind", s) },
+		"sugStatus":   func(s string) string { return a.label("label.sug_status", s) },
+		"fileKind":    func(s string) string { return a.label("label.file", s) },
 		"scoreTrend":  scoreTrend,
-		"errorType":   func(s string) string { return cmp.Or(errorTypeLabels[s], s) },
+		"errorType":   func(s string) string { return cmp.Or(a.label("label.error", s), s) },
 		"t":           a.t,
 		"th":          func(key string, args ...any) template.HTML { return i18n.HTML(a.uiLang(), key, args...) },
 		"lang":        a.uiLang,
@@ -233,13 +234,25 @@ func (a *app) uiLang() string { return a.lang.Load().(string) }
 // t is i18n.T in the current interface language.
 func (a *app) t(key string, args ...any) string { return i18n.T(a.uiLang(), key, args...) }
 
+// label is the catalog entry prefix.v for a stored value (status, kind, …); "" when the catalog
+// does not know v, as the old label maps returned.
+func (a *app) label(prefix, v string) string {
+	if k := prefix + "." + v; i18n.Has(k) {
+		return a.t(k)
+	}
+	return ""
+}
+
+// digits shows a number in the interface language: Persian digits in fa, Latin otherwise.
+func (a *app) digits(s string) string { return digits(a.uiLang(), s) }
+
 // render executes into a buffer first so a template error never sends a half page.
 func (a *app) render(w http.ResponseWriter, status int, page, name string, d *pageData) {
 	d.CSRF, d.Page = a.sm.CSRFToken(), page
 	var buf bytes.Buffer
 	if err := a.pages[page].ExecuteTemplate(&buf, name, d); err != nil {
 		slog.Error("rendering template", "page", page, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -254,7 +267,7 @@ func (a *app) renderNew(w http.ResponseWriter, r *http.Request, status int, msg 
 		slog.Error("listing roadmaps", "error", err)
 	}
 	rid, _ := strconv.ParseInt(r.FormValue("roadmap_id"), 10, 64)
-	a.render(w, status, "new", "layout", &pageData{Title: "ورود نقشه راه", Error: msg, Roadmaps: list, RoadmapID: rid})
+	a.render(w, status, "new", "layout", &pageData{Title: a.t("msg.title.new"), Error: msg, Roadmaps: list, RoadmapID: rid})
 }
 
 func (a *app) newRoadmap(w http.ResponseWriter, r *http.Request) {
@@ -267,16 +280,16 @@ func (a *app) createDraft(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			fail(http.StatusRequestEntityTooLarge, "حجم فایل بیش از "+faSize(a.drafts.MaxBytes)+" است.")
+			fail(http.StatusRequestEntityTooLarge, a.t("msg.upload.too_large", faSize(a.uiLang(), a.drafts.MaxBytes)))
 			return
 		}
-		fail(http.StatusBadRequest, "فایلی انتخاب نشده است.")
+		fail(http.StatusBadRequest, a.t("msg.upload.none"))
 		return
 	}
 	defer file.Close()
 	content, err := io.ReadAll(io.LimitReader(file, int64(a.drafts.MaxBytes)+1))
 	if err != nil {
-		fail(http.StatusBadRequest, "خواندن فایل ناموفق بود.")
+		fail(http.StatusBadRequest, a.t("msg.upload.read_failed"))
 		return
 	}
 
@@ -284,7 +297,7 @@ func (a *app) createDraft(w http.ResponseWriter, r *http.Request) {
 	if v := r.FormValue("roadmap_id"); v != "" {
 		rid, perr := strconv.ParseInt(v, 10, 64)
 		if perr != nil || rid <= 0 {
-			fail(http.StatusUnprocessableEntity, "نقشه راه انتخاب‌شده نامعتبر است.")
+			fail(http.StatusUnprocessableEntity, a.t("msg.roadmap.invalid"))
 			return
 		}
 		id, err = a.drafts.CreateReimport(r.Context(), rid, hdr.Filename, content)
@@ -293,14 +306,14 @@ func (a *app) createDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case errors.Is(err, roadmaps.ErrTooLarge):
-		fail(http.StatusRequestEntityTooLarge, "حجم فایل بیش از "+faSize(a.drafts.MaxBytes)+" است.")
+		fail(http.StatusRequestEntityTooLarge, a.t("msg.upload.too_large", faSize(a.uiLang(), a.drafts.MaxBytes)))
 	case errors.Is(err, roadmaps.ErrNoRoadmap):
-		fail(http.StatusUnprocessableEntity, "نقشه راه انتخاب‌شده پیدا نشد.")
+		fail(http.StatusUnprocessableEntity, a.t("msg.roadmap.missing"))
 	case errors.Is(err, roadmaps.ErrInvalidSource):
-		fail(http.StatusUnprocessableEntity, "فایل باید Markdown (.md)، غیرخالی و با کدگذاری UTF-8 باشد.")
+		fail(http.StatusUnprocessableEntity, a.t("msg.upload.format"))
 	case err != nil:
 		slog.Error("creating draft", "error", err)
-		fail(http.StatusInternalServerError, "ساخت پیش‌نویس ناموفق بود.")
+		fail(http.StatusInternalServerError, a.t("msg.draft.create_failed"))
 	default:
 		a.autoDetect(r, id)
 		http.Redirect(w, r, "/roadmaps/drafts/"+id, http.StatusSeeOther)
@@ -335,12 +348,12 @@ func (a *app) loadDraft(w http.ResponseWriter, r *http.Request) *roadmaps.Draft 
 func (a *app) loadDraftWith(w http.ResponseWriter, r *http.Request, load func(context.Context, string) (*roadmaps.Draft, error)) *roadmaps.Draft {
 	d, err := load(r.Context(), r.PathValue("id"))
 	if errors.Is(err, roadmaps.ErrDraftNotFound) {
-		a.renderNew(w, r, http.StatusNotFound, "پیش‌نویس پیدا نشد یا منقضی شده است؛ فایل را دوباره بارگذاری کنید.")
+		a.renderNew(w, r, http.StatusNotFound, a.t("msg.draft.expired_upload"))
 		return nil
 	}
 	if err != nil {
 		slog.Error("loading draft", "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return nil
 	}
 	return d
@@ -379,7 +392,7 @@ func (a *app) updateSelection(w http.ResponseWriter, r *http.Request) {
 		rule, ok = parseRule(value)
 	}
 	if !ok {
-		a.renderDraft(w, r, http.StatusUnprocessableEntity, d, "قاعده انتخاب نامعتبر است.")
+		a.renderDraft(w, r, http.StatusUnprocessableEntity, d, a.t("msg.draft.bad_rule"))
 		return
 	}
 	c := roadmaps.Choice{Rule: rule}
@@ -387,7 +400,7 @@ func (a *app) updateSelection(w http.ResponseWriter, r *http.Request) {
 	if value == r.FormValue("shown_rule") {
 		sel, err := d.Preview(c)
 		if err != nil {
-			a.renderDraft(w, r, http.StatusUnprocessableEntity, d, selectionError(err, "قاعده انتخاب نامعتبر است."))
+			a.renderDraft(w, r, http.StatusUnprocessableEntity, d, selectionError(err, a.t("msg.draft.bad_rule")))
 			return
 		}
 		ticked := map[string]bool{}
@@ -402,18 +415,18 @@ func (a *app) updateSelection(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := a.drafts.SetChoice(r.Context(), d, c); err != nil {
 		if errors.Is(err, roadmaps.ErrDraftNotFound) {
-			http.Error(w, "پیش‌نویس منقضی شده است.", http.StatusNotFound)
+			http.Error(w, a.t("msg.draft.expired"), http.StatusNotFound)
 			return
 		}
 		slog.Error("saving draft selection", "error", err)
-		a.renderDraft(w, r, http.StatusUnprocessableEntity, d, selectionError(err, "ذخیره انتخاب ناموفق بود."))
+		a.renderDraft(w, r, http.StatusUnprocessableEntity, d, selectionError(err, a.t("msg.draft.save_failed")))
 		return
 	}
 	// A chapter suggestion also carries a title; it fills the title field of a first import only (§12.5).
 	if value == "ai" && d.RoadmapID == 0 && d.AI.Title != "" {
 		if err := a.drafts.SetTitle(r.Context(), d, d.AI.Title); err != nil {
 			slog.Error("saving suggested title", "error", err)
-			a.renderDraft(w, r, http.StatusUnprocessableEntity, d, "ذخیره عنوان پیشنهادی ناموفق بود.")
+			a.renderDraft(w, r, http.StatusUnprocessableEntity, d, a.t("msg.draft.title_failed"))
 			return
 		}
 	}
@@ -431,29 +444,29 @@ func (a *app) confirmDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	// Section 7: sensitive actions need the explicit confirm parameter on the server too.
 	if r.FormValue("confirm") != "1" {
-		a.renderDraft(w, r, http.StatusConflict, d, "برای ثبت، تأیید لازم است.")
+		a.renderDraft(w, r, http.StatusConflict, d, a.t("msg.draft.need_confirm"))
 		return
 	}
 	// §13.3: confirm only after the AI suggestion, or when the user explicitly chose «ادامه بدون AI».
 	j, err := a.runner.Latest(r.Context(), roadmaps.DraftScope(d.ID), "")
 	if err != nil {
 		slog.Error("loading draft job", "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	if j != nil && j.Active() {
-		a.renderDraft(w, r, http.StatusConflict, d, "تشخیص سرفصل‌ها با AI هنوز در جریان است؛ پس از پایان آن تأیید کنید.")
+		a.renderDraft(w, r, http.StatusConflict, d, a.t("msg.draft.detecting"))
 		return
 	}
 	if d.AI == nil && r.FormValue("no_ai") != "1" {
-		a.renderDraft(w, r, http.StatusConflict, d, "پیشنهاد AI هنوز آماده نیست؛ صبر کنید یا «ادامه بدون AI» را انتخاب کنید.")
+		a.renderDraft(w, r, http.StatusConflict, d, a.t("msg.draft.ai_pending"))
 		return
 	}
 	// The «ادامه بدون AI» button imports with every heading as a record (I10); ticks under tree are kept.
 	if r.FormValue("rule") == string(roadmap.RuleTree) && d.Choice.Rule.Kind != roadmap.RuleTree {
 		if err := a.drafts.SetChoice(r.Context(), d, roadmaps.Choice{Rule: roadmap.Rule{Kind: roadmap.RuleTree}}); err != nil {
 			slog.Error("saving no-AI selection", "error", err)
-			a.renderDraft(w, r, http.StatusUnprocessableEntity, d, "ذخیره انتخاب ناموفق بود.")
+			a.renderDraft(w, r, http.StatusUnprocessableEntity, d, a.t("msg.draft.save_failed"))
 			return
 		}
 	}
@@ -465,10 +478,10 @@ func (a *app) confirmDraft(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := a.drafts.SetTitle(r.Context(), d, title); err != nil {
 			if errors.Is(err, roadmaps.ErrDraftNotFound) {
-				a.renderNew(w, r, http.StatusNotFound, "پیش‌نویس پیدا نشد، منقضی شده یا قبلاً ثبت شده است.")
+				a.renderNew(w, r, http.StatusNotFound, a.t("msg.draft.gone"))
 				return
 			}
-			a.renderDraft(w, r, http.StatusUnprocessableEntity, d, fmt.Sprintf("عنوان نقشه راه حداکثر %d نویسه است.", roadmaps.MaxTitleRunes))
+			a.renderDraft(w, r, http.StatusUnprocessableEntity, d, a.t("msg.draft.title_long", roadmaps.MaxTitleRunes))
 			return
 		}
 	}
@@ -477,7 +490,7 @@ func (a *app) confirmDraft(w http.ResponseWriter, r *http.Request) {
 	for _, v := range r.Form["link"] {
 		newKey, oldKey, ok := strings.Cut(v, "=")
 		if _, dup := links[newKey]; !ok || newKey == "" || oldKey == "" || dup {
-			a.renderDraft(w, r, http.StatusUnprocessableEntity, d, "پیوند موضوع نامعتبر است.")
+			a.renderDraft(w, r, http.StatusUnprocessableEntity, d, a.t("msg.draft.bad_link"))
 			return
 		}
 		links[newKey] = oldKey
@@ -485,16 +498,16 @@ func (a *app) confirmDraft(w http.ResponseWriter, r *http.Request) {
 	_, _, err = a.drafts.ConfirmLinked(r.Context(), d.ID, links)
 	switch {
 	case errors.Is(err, roadmaps.ErrBadLink):
-		a.renderDraft(w, r, http.StatusUnprocessableEntity, d, "پیوند موضوع نامعتبر است؛ هر موضوع جدید فقط به یک موضوع ناپدیدشده پیوند می‌خورد.")
+		a.renderDraft(w, r, http.StatusUnprocessableEntity, d, a.t("msg.draft.link_once"))
 	case errors.Is(err, roadmaps.ErrNothingSelected):
-		a.renderDraft(w, r, http.StatusUnprocessableEntity, d, "هیچ موضوعی انتخاب نشده است.")
+		a.renderDraft(w, r, http.StatusUnprocessableEntity, d, a.t("msg.draft.none"))
 	case errors.Is(err, roadmaps.ErrTooManyTopics):
-		a.renderDraft(w, r, http.StatusUnprocessableEntity, d, faDigits.Replace(fmt.Sprintf("حداکثر %d رکورد در یک ورود؛ تیک برخی سرفصل‌ها را بردارید.", a.drafts.TreeCap)))
+		a.renderDraft(w, r, http.StatusUnprocessableEntity, d, a.digits(a.t("msg.draft.tree_cap", a.drafts.TreeCap)))
 	case errors.Is(err, roadmaps.ErrDraftNotFound):
-		a.renderNew(w, r, http.StatusNotFound, "پیش‌نویس پیدا نشد، منقضی شده یا قبلاً ثبت شده است.")
+		a.renderNew(w, r, http.StatusNotFound, a.t("msg.draft.gone"))
 	case err != nil:
 		slog.Error("confirming draft", "error", err)
-		a.renderDraft(w, r, http.StatusInternalServerError, d, "ثبت ناموفق بود؛ هیچ تغییری ذخیره نشد.")
+		a.renderDraft(w, r, http.StatusInternalServerError, d, a.t("msg.commit_failed"))
 	default:
 		http.Redirect(w, r, "/topics", http.StatusSeeOther)
 	}
@@ -505,7 +518,7 @@ func (a *app) renderDraft(w http.ResponseWriter, r *http.Request, status int, d 
 	sel, err := d.Preview(d.Choice)
 	if err != nil {
 		slog.Error("previewing draft", "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	excluded := map[string]bool{}
@@ -516,7 +529,7 @@ func (a *app) renderDraft(w http.ResponseWriter, r *http.Request, status int, d 
 	diff, err := a.drafts.Diff(r.Context(), d)
 	if err != nil {
 		slog.Error("diffing draft", "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	var chapters []chapterRow
@@ -544,12 +557,12 @@ func (a *app) renderDraft(w http.ResponseWriter, r *http.Request, status int, d 
 	value := ruleValue(d.Choice.Rule)
 	data := &pageData{
 		Chapters:     chapters,
-		Title:        "پیش‌نمایش ورود",
+		Title:        a.t("msg.title.draft"),
 		Error:        errMsg,
 		Draft:        d,
-		Expires:      faDigits.Replace(d.ExpiresAt.Local().Format("2006-01-02 15:04")),
+		Expires:      a.digits(d.ExpiresAt.Local().Format("2006-01-02 15:04")),
 		RuleValue:    value,
-		Rules:        ruleOptions(value),
+		Rules:        a.ruleOptions(value),
 		Items:        items,
 		Included:     included,
 		Total:        len(sel.Topics),
@@ -561,7 +574,7 @@ func (a *app) renderDraft(w http.ResponseWriter, r *http.Request, status int, d 
 	}
 	if err := a.draftAI(r, d, data); err != nil {
 		slog.Error("loading draft analysis", "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	name := "layout"
@@ -577,13 +590,13 @@ func (a *app) draftAI(r *http.Request, d *roadmaps.Draft, data *pageData) error 
 	if d.AI != nil {
 		data.AIRule = ruleValue(d.AI.Rule)
 		data.AIApplied = reflect.DeepEqual(d.AI.Rule, d.Choice.Rule)
-		for _, o := range ruleOptions(data.AIRule) {
+		for _, o := range a.ruleOptions(data.AIRule) {
 			if o.Selected {
 				data.AILabel = o.Label
 			}
 		}
 		if k := d.AI.Rule.Kind; k == roadmap.RuleChapters || k == roadmap.RuleTree {
-			data.AILabel = faDigits.Replace(fmt.Sprintf("%d فصل", len(d.AI.Rule.Chapters)))
+			data.AILabel = a.digits(a.t("msg.draft.chapters", len(d.AI.Rule.Chapters)))
 		}
 	}
 	ack, err := a.privacyAck(r.Context())
@@ -607,7 +620,7 @@ func (a *app) renderDraftAI(w http.ResponseWriter, r *http.Request, status int, 
 	data := &pageData{Notice: notice}
 	if err := a.draftAI(r, d, data); err != nil {
 		slog.Error("loading draft analysis", "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	a.render(w, status, "draft", "draft-ai", data)
@@ -627,7 +640,7 @@ func (a *app) draftAIStatus(w http.ResponseWriter, r *http.Request) {
 	data := &pageData{}
 	if err := a.draftAI(r, d, data); err != nil {
 		slog.Error("loading draft analysis", "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	if poll && (data.Job == nil || !data.Job.Active()) {
@@ -651,10 +664,10 @@ func (a *app) enqueueDraftJob(w http.ResponseWriter, r *http.Request, kind domai
 	status, notice := http.StatusAccepted, ""
 	switch {
 	case errors.Is(err, domain.ErrScopeBusy):
-		status, notice = http.StatusConflict, "تحلیل دیگری روی این پیش‌نویس در جریان است."
+		status, notice = http.StatusConflict, a.t("msg.draft.busy")
 	case err != nil:
 		slog.Error("enqueueing draft job", "kind", kind, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	if r.Header.Get("HX-Request") != "true" {
@@ -780,15 +793,15 @@ func selectionError(err error, fallback string) string {
 	return fallback
 }
 
-func ruleOptions(selected string) []ruleOption {
-	opts := []ruleOption{{Value: "deepest", Label: "سرفصل‌های بدون زیرسرفصل (پیش‌فرض)"}}
+func (a *app) ruleOptions(selected string) []ruleOption {
+	opts := []ruleOption{{Value: "deepest", Label: a.t("msg.rule.deepest")}}
 	for n := 1; n <= 6; n++ {
-		opts = append(opts, ruleOption{Value: fmt.Sprintf("level-%d", n), Label: faDigits.Replace(fmt.Sprintf("سرفصل‌های سطح %d", n))})
+		opts = append(opts, ruleOption{Value: fmt.Sprintf("level-%d", n), Label: a.digits(a.t("msg.rule.level", n))})
 	}
-	opts = append(opts, ruleOption{Value: "items", Label: "آیتم‌های لیست"},
-		ruleOption{Value: string(roadmap.RuleTree), Label: "هر سرفصل یک رکورد"})
+	opts = append(opts, ruleOption{Value: "items", Label: a.t("msg.rule.items")},
+		ruleOption{Value: string(roadmap.RuleTree), Label: a.t("msg.rule.tree")})
 	if selected == string(roadmap.RuleChapters) { // only reachable through an applied chapter suggestion
-		opts = append(opts, ruleOption{Value: selected, Label: "فصل‌ها"})
+		opts = append(opts, ruleOption{Value: selected, Label: a.t("msg.rule.chapters")})
 	}
 	for i := range opts {
 		opts[i].Selected = opts[i].Value == selected

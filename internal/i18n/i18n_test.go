@@ -2,7 +2,11 @@ package i18n
 
 import (
 	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -80,5 +84,50 @@ func TestTemplates(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestGoKeys (T19.5c): every literal key the Go code passes to the catalog exists, every label
+// prefix has entries, and httpserver keeps no Persian outside comments, the digit table and the
+// bilingual stale-CSRF page.
+func TestGoKeys(t *testing.T) {
+	key := regexp.MustCompile(`(?:\ba\.t|i18n\.T|i18n\.HTML|fileError)\([^"()]*?"([a-z_.]+)"`)
+	prefix := regexp.MustCompile(`a\.label\("([a-z_.]+)"`)
+	persian := regexp.MustCompile(`[\x{0600}-\x{06FF}]+`)
+	files, _ := filepath.Glob("../*/*.go")
+	more, _ := filepath.Glob("../*/*/*.go")
+	n := 0
+	for _, f := range append(files, more...) {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(b)
+		for _, m := range key.FindAllStringSubmatch(s, -1) {
+			n++
+			if !Has(m[1]) {
+				t.Errorf("%s: key %q not in catalog", f, m[1])
+			}
+		}
+		for _, m := range prefix.FindAllStringSubmatch(s, -1) {
+			if !slices.ContainsFunc(slices.Collect(maps.Keys(fa)), func(k string) bool { return strings.HasPrefix(k, m[1]+".") }) {
+				t.Errorf("%s: label prefix %q has no entries", f, m[1])
+			}
+		}
+		if !strings.Contains(f, "/httpserver/") {
+			continue
+		}
+		for i, line := range strings.Split(s, "\n") {
+			code, _, _ := strings.Cut(line, "//")
+			if persian.MatchString(code) && !strings.Contains(line, "faDigits = ") && !strings.HasSuffix(f, "middleware.go") {
+				t.Errorf("%s:%d: Persian text outside the catalog: %s", f, i+1, strings.TrimSpace(line))
+			}
+		}
+	}
+	if n < 150 {
+		t.Errorf("only %d catalog calls found; the scan regexp is broken", n)
 	}
 }

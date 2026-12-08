@@ -150,7 +150,7 @@ func TestSettingsLiveCheck(t *testing.T) {
 
 	e.ad.Scenario = fake.RateLimited
 	e.post("/settings/doctor/live", nil, false)
-	if b := e.settingsPage(false); !strings.Contains(b, ai.Message("rate_limited")) {
+	if b := e.settingsPage(false); !strings.Contains(b, ai.Message("fa", "rate_limited")) {
 		t.Fatalf("rate_limited not shown\n%s", b)
 	}
 

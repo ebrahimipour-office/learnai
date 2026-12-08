@@ -17,6 +17,7 @@
 {{end}}
 </section>
 
+{{if eq lang "fa"}}{{/* Jalali dates are offered only in Persian (§16.9) */}}
 <section id="calendar">
 <h2>{{t "settings.calendar"}}</h2>
 <form method="post" action="/settings/calendar">
@@ -30,6 +31,7 @@
 </form>
 <p class="note">{{t "settings.calendar.note"}}</p>
 </section>
+{{end}}
 
 <section id="language">
 <h2>{{t "settings.language"}}</h2>

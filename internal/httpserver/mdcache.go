@@ -14,8 +14,6 @@ import (
 // errTooLarge: the file is bigger than the display cap; the page says so instead of loading it (T10.6).
 var errTooLarge = errors.New("file too large to display")
 
-const tooLargeMsg = "فایل بزرگ‌تر از حد نمایش است: "
-
 // rendered is one Markdown file as the panel shows it.
 type rendered struct {
 	HTML template.HTML
@@ -42,11 +40,11 @@ type mdCache struct {
 const mdCacheSize = 64
 
 // fileError is the page notice for a file get could not show; missing is the "not found on disk" text.
-func fileError(err error, missing, rel string) string {
+func (a *app) fileError(err error, missingKey, rel string) string {
 	if errors.Is(err, errTooLarge) {
-		return tooLargeMsg + rel
+		return a.t("msg.file.too_large", rel)
 	}
-	return missing + rel
+	return a.t(missingKey, rel)
 }
 
 // get returns the rendered file. Errors are fs errors (missing file) or errTooLarge.

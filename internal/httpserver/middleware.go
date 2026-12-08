@@ -173,8 +173,10 @@ func (sm *SecurityManager) SecurityMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-const csrfStalePage = `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>نشست منقضی شده</title></head>
-<body><p>نشست منقضی شده است؛ صفحه را تازه کنید و دوباره بفرستید.</p><p><a href="/topics">بازگشت به موضوع‌ها</a></p></body></html>`
+// csrfStalePage is in both UI languages: the middleware runs before the app knows which one is chosen.
+const csrfStalePage = `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>نشست منقضی شده · Session expired</title></head>
+<body><p>نشست منقضی شده است؛ صفحه را تازه کنید و دوباره بفرستید.</p><p><a href="/topics">بازگشت به موضوع‌ها</a></p>
+<p lang="en" dir="ltr">The session has expired; reload the page and submit again. <a href="/topics">Back to topics</a></p></body></html>`
 
 func (sm *SecurityManager) validateCSRF(token string) bool {
 	if token == "" {

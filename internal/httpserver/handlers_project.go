@@ -33,7 +33,7 @@ func (a *app) buildProject(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("loading topic", "topic", id, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	chapter := false
@@ -41,7 +41,7 @@ func (a *app) buildProject(w http.ResponseWriter, r *http.Request) {
 		chapter = chapter || !c.Archived
 	}
 	if !chapter {
-		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, "پروژه فصل فقط برای گروه فصل در نقشه درختی ساخته می‌شود.")
+		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, a.t("msg.project.not_chapter"))
 		return
 	}
 	_, err = a.runner.Enqueue(r.Context(), jobs.Job{Kind: domain.JobKindProject, Scope: topics.Scope(id), TopicID: id, Params: []byte("{}")})
@@ -58,11 +58,11 @@ func (a *app) evaluateProject(w http.ResponseWriter, r *http.Request) {
 	var n int
 	if err := a.settings.DB.Reader().QueryRowContext(r.Context(), `SELECT COUNT(*) FROM projects WHERE topic_id = ?`, id).Scan(&n); err != nil {
 		slog.Error("counting projects", "topic", id, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	if n == 0 {
-		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, "این موضوع هنوز پروژه فصل ندارد.")
+		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, a.t("msg.project.none"))
 		return
 	}
 	_, err := a.runner.Enqueue(r.Context(), jobs.Job{Kind: domain.JobKindProjectEvaluate, Scope: topics.Scope(id), TopicID: id, Params: []byte("{}")})
@@ -104,7 +104,7 @@ func (a *app) showProject(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("loading chapter project", "topic", id, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	a.render(w, http.StatusOK, "topic", "layout", d)
@@ -159,10 +159,10 @@ func (a *app) fillProject(r *http.Request, d *pageData) error {
 	var spec schema.Project
 	if b, err := a.root.ReadFile(specRel); err != nil {
 		slog.Warn("reading project spec", "path", specRel, "error", err)
-		d.Error = fileError(err, "فایل شرح پروژه روی دیسک پیدا نشد: ", specRel)
+		d.Error = a.fileError(err, "msg.file.project_spec_missing", specRel)
 	} else if err := json.Unmarshal(b, &spec); err != nil {
 		slog.Warn("parsing project spec", "path", specRel, "error", err)
-		d.Error = "فایل شرح پروژه خوانا نیست: " + specRel
+		d.Error = a.t("msg.project.spec_unreadable", specRel)
 	} else {
 		p.Brief = render.Markdown([]byte(spec.Brief))
 	}
@@ -179,11 +179,11 @@ func (a *app) fillProject(r *http.Request, d *pageData) error {
 	var rep projects.Report
 	if b, err := a.root.ReadFile(repRel); err != nil {
 		slog.Warn("reading project report", "path", repRel, "error", err)
-		d.Error = fileError(err, "فایل گزارش پروژه روی دیسک پیدا نشد: ", repRel)
+		d.Error = a.fileError(err, "msg.file.project_report_missing", repRel)
 		return nil
 	} else if err := json.Unmarshal(b, &rep); err != nil {
 		slog.Warn("parsing project report", "path", repRel, "error", err)
-		d.Error = "فایل گزارش پروژه خوانا نیست: " + repRel
+		d.Error = a.t("msg.project.report_unreadable", repRel)
 		return nil
 	}
 	p.Report = &rep

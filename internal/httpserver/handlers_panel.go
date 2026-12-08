@@ -1,9 +1,9 @@
 package httpserver
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"html/template"
 	"log/slog"
 	"net/http"
@@ -17,18 +17,6 @@ import (
 	"learninghub/internal/services/topics"
 )
 
-var jobStatusLabels = map[string]string{
-	"queued": "در صف", "running": "در حال اجرا", "succeeded": "موفق", "failed": "ناموفق", "canceled": "لغوشده",
-}
-
-var jobPhaseLabels = map[string]string{
-	"prepare": "آماده‌سازی", "ai": "تولید با هوش مصنوعی", "validate": "اعتبارسنجی", "commit": "ثبت",
-}
-
-var jobKindLabels = map[string]string{
-	"lesson": "تولید درس", "exercises": "تولید تمرین", "evaluate": "ارزیابی", "roadmap_analyze": "تحلیل نقشه راه", "chapter_detect": "تشخیص فصل‌ها", "qa": "پرسش درباره درس", "flashcards": "ساخت کارت‌های مرور", "drills": "ساخت تمرین پیش‌بینی خروجی", "project": "ساخت پروژه فصل", "project_evaluate": "ارزیابی پروژه فصل",
-}
-
 func pathID(r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	return id, err == nil && id > 0
@@ -38,11 +26,6 @@ func pathID(r *http.Request) (int64, bool) {
 var tabJobKind = map[string]domain.JobKind{
 	"": domain.JobKindLesson, "exercises": domain.JobKindExercises, "answers": domain.JobKindExercises, "reports": domain.JobKindEvaluate,
 	"project": domain.JobKindProject,
-}
-
-// tabTitles names each tab in the page <title> so browser tabs and history tell them apart (T10.3).
-var tabTitles = map[string]string{
-	"": "درس", "source": "متن فصل", "exercises": "تمرین‌ها", "answers": "فایل‌های پاسخ", "reports": "گزارش‌ها", "suggestions": "پیشنهادها", "project": "پروژه فصل",
 }
 
 var lessonTabKinds = map[string][]domain.JobKind{"": {domain.JobKindQA, domain.JobKindFlashcards, domain.JobKindDrills}, "reports": {domain.JobKindQA}, "project": {domain.JobKindProjectEvaluate}}
@@ -77,7 +60,7 @@ func (a *app) panelData(r *http.Request, id int64, tab string, job *jobs.Info) (
 			slog.Warn("recording topic open", "topic", id, "error", err) // the card is a convenience; still show the page
 		}
 	}
-	title := tabTitles[tab] + " · " + p.Title
+	title := a.label("label.tab", cmp.Or(tab, "lesson")) + " · " + p.Title
 	if job != nil && job.Active() {
 		title = "⏳ " + title // T10.13: visible on a background browser tab
 	}
@@ -98,12 +81,12 @@ func (a *app) showTopic(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("loading topic panel", "topic", id, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	if d.MergeFrom, err = a.topics.MergeCandidates(r.Context(), id); err != nil {
 		slog.Error("listing merge candidates", "topic", id, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	a.fillLesson(r, d)
@@ -124,12 +107,12 @@ func (a *app) showSource(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("loading topic panel", "topic", id, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	if m, err := a.md.get(d.Panel.Source.RelPath); err != nil {
 		slog.Warn("reading chapter source", "path", d.Panel.Source.RelPath, "error", err)
-		d.Error = fileError(err, "فایل متن فصل روی دیسک پیدا نشد: ", d.Panel.Source.RelPath)
+		d.Error = a.fileError(err, "msg.file.source_missing", d.Panel.Source.RelPath)
 	} else {
 		d.Lesson = m.HTML
 	}
@@ -178,7 +161,7 @@ func (a *app) fillLesson(r *http.Request, d *pageData) {
 	m, err := a.md.get(d.Viewing.RelPath)
 	if err != nil {
 		slog.Warn("reading lesson file", "path", d.Viewing.RelPath, "error", err)
-		d.Error = fileError(err, "فایل درس روی دیسک پیدا نشد: ", d.Viewing.RelPath)
+		d.Error = a.fileError(err, "msg.file.lesson_missing", d.Viewing.RelPath)
 		return
 	}
 	d.Lesson, d.TOC = m.HTML, m.TOC
@@ -194,7 +177,7 @@ func (a *app) respond(w http.ResponseWriter, r *http.Request, status int, topicI
 	d, err := a.panelData(r, topicID, tabOf(r), job)
 	if err != nil {
 		slog.Error("loading topic panel", "topic", topicID, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	d.Notice = notice
@@ -234,12 +217,12 @@ func (a *app) generateLesson(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("loading topic", "topic", id, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	confirm := r.FormValue("confirm_regenerate") == "1"
 	if len(p.Lessons) > 0 && !confirm {
-		a.respond(w, r, http.StatusConflict, id, nil, "بازتولید درس نیاز به تأیید دارد؛ نسخه فعلی در تاریخچه نگه داشته می‌شود.")
+		a.respond(w, r, http.StatusConflict, id, nil, a.t("msg.lesson.need_confirm"))
 		return
 	}
 	params, _ := json.Marshal(map[string]bool{"confirm_regenerate": confirm})
@@ -268,7 +251,7 @@ func (a *app) askQuestion(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("loading topic", "topic", id, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	var item int64
@@ -279,17 +262,17 @@ func (a *app) askQuestion(w http.ResponseWriter, r *http.Request) {
 			return
 		} else if err != nil {
 			slog.Error("loading report item", "topic", id, "item", item, "error", err)
-			http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+			http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 			return
 		}
 	}
 	q, err := qa.CheckQuestion(r.FormValue("question"))
 	if err != nil {
-		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, "پرسش باید بین ۱ تا "+faDigits.Replace(fmt.Sprint(qa.MaxQuestion))+" نویسه باشد.")
+		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, a.digits(a.t("msg.qa.length", qa.MaxQuestion)))
 		return
 	}
 	if len(p.Lessons) == 0 {
-		a.respond(w, r, http.StatusConflict, id, nil, "برای پرسیدن ابتدا درس این موضوع را تولید کنید.")
+		a.respond(w, r, http.StatusConflict, id, nil, a.t("msg.need_lesson.qa"))
 		return
 	}
 	params, _ := json.Marshal(qa.Params{Question: q, AttemptItemID: item})
@@ -314,15 +297,15 @@ func (a *app) buildCards(w http.ResponseWriter, r *http.Request) {
 	d, err := a.topics.Deck(r.Context(), id, time.Now())
 	if err != nil {
 		slog.Error("loading flashcards", "topic", id, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	switch {
 	case d.Keywords == 0:
-		a.respond(w, r, http.StatusConflict, id, nil, "درس جاری کلیدواژه‌ای ندارد؛ کارت‌ها از کلیدواژه‌ها ساخته می‌شوند.")
+		a.respond(w, r, http.StatusConflict, id, nil, a.t("msg.cards.no_keywords"))
 		return
 	case d.Total > 0:
-		a.respond(w, r, http.StatusConflict, id, nil, "کارت‌های این نسخه درس پیش‌تر ساخته شده‌اند.")
+		a.respond(w, r, http.StatusConflict, id, nil, a.t("msg.cards.exist"))
 		return
 	}
 	_, err = a.runner.Enqueue(r.Context(), jobs.Job{Kind: domain.JobKindFlashcards, Scope: topics.Scope(id), TopicID: id, Params: []byte("{}")})
@@ -340,7 +323,7 @@ func (a *app) gradeCard(w http.ResponseWriter, r *http.Request) {
 	}
 	box, boxErr := strconv.Atoi(r.FormValue("box"))
 	if (knew != "0" && knew != "1") || boxErr != nil {
-		http.Error(w, "پاسخ نامعتبر است", http.StatusBadRequest)
+		http.Error(w, a.t("msg.answer.invalid"), http.StatusBadRequest)
 		return
 	}
 	err = a.topics.GradeCard(r.Context(), id, card, box, knew == "1", time.Now())
@@ -350,7 +333,7 @@ func (a *app) gradeCard(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("grading flashcard", "topic", id, "card", card, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
 	to := "/topics/" + strconv.FormatInt(id, 10) + "#cards"
@@ -365,12 +348,12 @@ func (a *app) afterEnqueue(w http.ResponseWriter, r *http.Request, topicID int64
 	case err == nil:
 		a.respond(w, r, http.StatusAccepted, topicID, nil, "")
 	case errors.Is(err, domain.ErrScopeBusy):
-		a.respond(w, r, http.StatusConflict, topicID, nil, "کار دیگری روی این موضوع در جریان است.")
+		a.respond(w, r, http.StatusConflict, topicID, nil, a.t("msg.topic.busy"))
 	case errors.Is(err, domain.ErrInvalidState):
-		a.respond(w, r, http.StatusConflict, topicID, nil, "فقط کار ناموفق قابل تکرار است.")
+		a.respond(w, r, http.StatusConflict, topicID, nil, a.t("msg.job.retry_failed_only"))
 	default:
 		slog.Error("enqueueing job", "topic", topicID, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 	}
 }
 
@@ -388,7 +371,7 @@ func (a *app) loadJob(w http.ResponseWriter, r *http.Request) *jobs.Info {
 	}
 	if err != nil {
 		slog.Error("loading job", "job", id, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return nil
 	}
 	return j
@@ -414,10 +397,10 @@ func (a *app) cancelJob(w http.ResponseWriter, r *http.Request) {
 	late, err := a.runner.Cancel(r.Context(), j.ID)
 	switch {
 	case errors.Is(err, domain.ErrInvalidState):
-		a.respond(w, r, http.StatusConflict, j.TopicID, nil, "این کار پایان یافته و قابل لغو نیست.")
+		a.respond(w, r, http.StatusConflict, j.TopicID, nil, a.t("msg.job.finished"))
 	case err != nil:
 		slog.Error("canceling job", "job", j.ID, "error", err)
-		http.Error(w, "خطای داخلی", http.StatusInternalServerError)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 	case late:
 		a.respond(w, r, http.StatusOK, j.TopicID, nil, jobs.LateCancelMessage)
 	default:

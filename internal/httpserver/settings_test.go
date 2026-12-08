@@ -19,6 +19,7 @@ import (
 	"learninghub/internal/config"
 	"learninghub/internal/domain"
 	"learninghub/internal/httpserver"
+	"learninghub/internal/i18n"
 	"learninghub/internal/jobs"
 	"learninghub/skills"
 )
@@ -45,7 +46,7 @@ func TestSettingsDoctor(t *testing.T) {
 	req.Header.Set("Sec-Fetch-Site", "cross-site")
 	req.Header.Set("Sec-Fetch-Dest", "document")
 	if rec := e.do(req); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "آماده است") ||
-		strings.Contains(html.UnescapeString(rec.Body.String()), ai.Message("adapter_missing")) || !strings.Contains(rec.Body.String(), "هنوز بررسی نشده") {
+		strings.Contains(html.UnescapeString(rec.Body.String()), ai.Message("fa", "adapter_missing")) || !strings.Contains(rec.Body.String(), "هنوز بررسی نشده") {
 		t.Fatalf("GET /settings probed or hid the run button: %d\n%s", rec.Code, rec.Body.String())
 	}
 	e.ad.ProbeErr = nil
@@ -61,13 +62,13 @@ func TestSettingsDoctor(t *testing.T) {
 	if b := e.settingsPage(false); !strings.Contains(b, "آماده است") {
 		t.Fatal("result must be cached until rerun")
 	}
-	if b := e.settingsPage(true); !strings.Contains(b, ai.Message("adapter_missing")) || strings.Contains(b, "آماده است") {
+	if b := e.settingsPage(true); !strings.Contains(b, ai.Message("fa", "adapter_missing")) || strings.Contains(b, "آماده است") {
 		t.Fatalf("adapter_missing hint missing:\n%s", b)
 	}
 
 	e.ad.ProbeErr = nil
 	e.ad.Caps = &ai.Capabilities{Version: "1.4.12", Notes: []string{"Eligibility check failed"}}
-	if b := e.settingsPage(true); !strings.Contains(b, ai.Message("auth_required")) || !strings.Contains(b, "1.4.12") ||
+	if b := e.settingsPage(true); !strings.Contains(b, ai.Message("fa", "auth_required")) || !strings.Contains(b, "1.4.12") ||
 		!strings.Contains(b, "Eligibility check failed") {
 		t.Fatalf("auth_required hint missing:\n%s", b)
 	}
@@ -85,7 +86,7 @@ func TestSettingsDoctor(t *testing.T) {
 func TestSettingsPrivacyAck(t *testing.T) {
 	e := newEnv(t)
 	e.unack()
-	if b := e.settingsPage(false); !strings.Contains(b, httpserver.PrivacyNotice) || !strings.Contains(b, `name="ack"`) {
+	if b := e.settingsPage(false); !strings.Contains(b, i18n.T("fa", "msg.privacy.notice")) || !strings.Contains(b, `name="ack"`) {
 		t.Fatalf("privacy notice/form missing:\n%s", b)
 	}
 	if rec := e.post("/settings/privacy", url.Values{}, false); rec.Code != http.StatusUnprocessableEntity {
@@ -143,7 +144,7 @@ func TestJobCardPersianError(t *testing.T) {
 	id, _ := e.lastJob()
 	e.pollUntilDone(id)
 	b := html.UnescapeString(e.get("/topics/1").Body.String())
-	if !strings.Contains(b, ai.Message("tool_error")) || !strings.Contains(b, "جزئیات فنی") || !strings.Contains(b, "unknown scenario") {
+	if !strings.Contains(b, ai.Message("fa", "tool_error")) || !strings.Contains(b, "جزئیات فنی") || !strings.Contains(b, "unknown scenario") {
 		t.Fatalf("persian error/details missing:\n%s", b)
 	}
 }
@@ -532,10 +533,17 @@ func TestSettingsUILanguage(t *testing.T) {
 		t.Fatalf("select en: %d", rec.Code)
 	}
 	b := e.settingsPage(false)
-	for _, want := range []string{`<html lang="en" dir="ltr">`, "<h1>Settings</h1>", ">Topics</a>", `value="en" lang="en" selected`} {
-		if !strings.Contains(b, want) {
+	for _, want := range []string{`<html lang="en" dir="ltr">`, "<h1>Settings</h1>", ">Topics</a>", `value="en" lang="en" selected`,
+		"Answers and learning content are sent to the AI service"} {
+		if !strings.Contains(html.UnescapeString(b), want) {
 			t.Errorf("missing %q after switching to en", want)
 		}
+	}
+	if strings.Contains(b, `id="calendar"`) {
+		t.Error("the Jalali calendar option is Persian-only (§16.9)")
+	}
+	if rec := e.post("/settings/model", url.Values{"model": {"no-such-model"}}, false); !strings.Contains(html.UnescapeString(rec.Body.String()), "Invalid model;") {
+		t.Errorf("handler messages must follow the UI language: %d %s", rec.Code, rec.Body.String())
 	}
 	var v string
 	if err := e.db.Writer().QueryRow(`SELECT value FROM meta WHERE key = 'ui_language'`).Scan(&v); err != nil || v != "en" {

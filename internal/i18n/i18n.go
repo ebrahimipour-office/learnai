@@ -17,6 +17,9 @@ var catalogs = map[string]map[string]string{"fa": fa, "en": en}
 // Valid reports whether lang has a catalog.
 func Valid(lang string) bool { _, ok := catalogs[lang]; return ok }
 
+// Has reports whether key is in the catalog.
+func Has(key string) bool { _, ok := fa[key]; return ok }
+
 // Dir is the text direction of lang for <html dir>.
 func Dir(lang string) string {
 	if lang == "fa" {
