@@ -157,7 +157,7 @@ func TestFirstLesson(t *testing.T) {
 	if n := e.count(`SELECT COUNT(*) FROM topics WHERE id = 2 AND status = 'content_ready'`); n != 1 {
 		t.Error("topic status not content_ready")
 	}
-	if n := e.count(`SELECT COUNT(*) FROM jobs WHERE skill = 'lesson-generator' AND skill_version = '1.2.0' AND model = 'm1' AND result_ref IS NOT NULL`); n != 1 {
+	if n := e.count(`SELECT COUNT(*) FROM jobs WHERE skill = 'lesson-generator' AND skill_version = '1.3.0' AND model = 'm1' AND result_ref IS NOT NULL`); n != 1 {
 		t.Error("job metadata not recorded")
 	}
 	if e.root.Exists(".app/work/1") {
@@ -289,7 +289,34 @@ func TestTaskInputs(t *testing.T) {
 	if task["topic"] != "HTTP" || task["group"] != "Web" || task["previous_topic"] != "Intro" || task["next_topic"] != "Routing" || task["language"] != "fa" {
 		t.Errorf("task.json: %v", task)
 	}
+	if _, ok := task["request"]; ok {
+		t.Error("no note: task.json must not have request")
+	}
 	e.runner.Cancel(context.Background(), id)
+}
+
+// T20.3: the learner note reaches task.json as request; an over-long one fails the job.
+func TestNote(t *testing.T) {
+	e := setup(t)
+	e.ad.Scenario = fake.Hang
+	id, err := e.runner.Enqueue(context.Background(), jobs.Job{Kind: domain.JobKindLesson, Scope: "topic:2", TopicID: 2, Params: json.RawMessage(`{"note":"simpler"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel := prompt.WorkRel(id) + "/inputs/task.json"
+	for !e.root.Exists(rel) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	var task map[string]string
+	if err := json.Unmarshal([]byte(e.read(rel)), &task); err != nil || task["request"] != "simpler" {
+		t.Errorf("task.json request = %q (%v)", task["request"], err)
+	}
+	e.runner.Cancel(context.Background(), id)
+
+	e2 := setup(t)
+	if st, _ := e2.run(output("x"), `{"note":"`+strings.Repeat("ا", lessons.MaxNote+1)+`"}`); st != "failed" {
+		t.Errorf("501-char note: status %s, want failed", st)
+	}
 }
 
 // withSource gives topic 2 a chapter source.md the way roadmaps.Confirm records it (TDD §12.6).

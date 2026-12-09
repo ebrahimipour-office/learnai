@@ -553,3 +553,12 @@ func TestPanelFormsPlacement(t *testing.T) {
 		t.Error("a failed job's card must always render")
 	}
 }
+
+// T20.3: an over-long regeneration note is rejected before a job is queued.
+func TestLessonNoteTooLong(t *testing.T) {
+	e := newEnv(t)
+	e.seedTopics()
+	if rec := e.post("/topics/1/jobs/lesson", url.Values{"note": {strings.Repeat("ا", 501)}}, true); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("501-char note: want 422, got %d", rec.Code)
+	}
+}

@@ -47,7 +47,8 @@
     <ul>{{range .Panel.Lessons}}
       <li><a href="/topics/{{$.Panel.ID}}/lesson?v={{.Version}}"{{if and $.Viewing (eq $.Viewing.Version .Version)}} aria-current="true"{{end}}>{{t "topic.version" (fa .Version)}}</a>
         {{if .Current}}<span class="badge">{{t "common.current"}}</span>{{end}}
-        <span class="note"><bdi>{{localTime .CreatedAt}}</bdi>{{with .Model}} · <bdi>{{.}}</bdi>{{end}}</span></li>{{end}}
+        <span class="note"><bdi>{{localTime .CreatedAt}}</bdi>{{with .Model}} · <bdi>{{.}}</bdi>{{end}}</span>
+        {{with .Note}}<br><span class="note">{{t "lesson.note"}}: <bdi>{{.}}</bdi></span>{{end}}</li>{{end}}
     </ul>
   </details>
   {{if ge (len .TOC) 3}}<details class="toc"><summary>{{t "topic.toc"}}</summary>
@@ -357,6 +358,8 @@
   <form method="post" action="/topics/{{.Panel.ID}}/jobs/lesson" hx-post="/topics/{{.Panel.ID}}/jobs/lesson" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     {{if .Panel.Lessons}}
+    <label>{{t "lesson.note"}}<textarea name="note" maxlength="500" rows="2"{{if $busy}} disabled{{end}}></textarea></label>
+    <p class="note">{{t "lesson.note.hint"}}</p>
     <label><input type="checkbox" name="confirm_regenerate" value="1" required{{if $busy}} disabled{{end}}>
       {{t "job.regen.confirm"}}</label>
     <button type="submit"{{if $busy}} disabled{{end}} class="primary">{{t "job.regen"}}</button>

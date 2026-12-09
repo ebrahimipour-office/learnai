@@ -8,11 +8,14 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"learninghub/internal/domain"
 	"learninghub/internal/jobs"
 	"learninghub/internal/render"
+	"learninghub/internal/services/lessons"
 	"learninghub/internal/services/qa"
 	"learninghub/internal/services/topics"
 )
@@ -225,7 +228,12 @@ func (a *app) generateLesson(w http.ResponseWriter, r *http.Request) {
 		a.respond(w, r, http.StatusConflict, id, nil, a.t("msg.lesson.need_confirm"))
 		return
 	}
-	params, _ := json.Marshal(map[string]bool{"confirm_regenerate": confirm})
+	note := strings.TrimSpace(r.FormValue("note"))
+	if !utf8.ValidString(note) || utf8.RuneCountInString(note) > lessons.MaxNote {
+		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, a.t("msg.lesson.note", lessons.MaxNote))
+		return
+	}
+	params, _ := json.Marshal(lessons.Params{ConfirmRegenerate: confirm, Note: note})
 	_, err = a.runner.Enqueue(r.Context(), jobs.Job{Kind: domain.JobKindLesson, Scope: topics.Scope(id), TopicID: id, Params: params})
 	a.afterEnqueue(w, r, id, err)
 }

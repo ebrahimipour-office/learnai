@@ -11,6 +11,7 @@ import (
 	"path"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"learninghub/internal/ai"
 	"learninghub/internal/ai/prompt"
@@ -27,8 +28,12 @@ const skillName = "lesson-generator"
 
 // Params is jobs.params for a lesson job.
 type Params struct {
-	ConfirmRegenerate bool `json:"confirm_regenerate"`
+	ConfirmRegenerate bool   `json:"confirm_regenerate"`
+	Note              string `json:"note,omitempty"` // T20.3: learner's steer for a regeneration, ≤ MaxNote runes
 }
+
+// MaxNote caps Params.Note (characters, not bytes).
+const MaxNote = 500
 
 type Service struct {
 	DB        *store.DB
@@ -96,7 +101,10 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 	if cur.ID != 0 && !p.ConfirmRegenerate {
 		return fmt.Errorf("%w: topic %d already has a lesson; regenerating needs confirm_regenerate", domain.ErrInvalidState, t.ID)
 	}
-	in, err := s.input(j.ID, t)
+	if !utf8.ValidString(p.Note) || utf8.RuneCountInString(p.Note) > MaxNote {
+		return fmt.Errorf("%w: note must be valid UTF-8 of at most %d characters", domain.ErrInvalidInput, MaxNote)
+	}
+	in, err := s.input(j.ID, t, p.Note)
 	if err != nil {
 		return err
 	}
@@ -198,7 +206,7 @@ func (s *Service) current(ctx context.Context, topicID int64) (current, error) {
 }
 
 // input reads AGENTS.md, profile.md and the skill from the base dir (installed by skills.Install).
-func (s *Service) input(jobID int64, t topic) (prompt.Input, error) {
+func (s *Service) input(jobID int64, t topic, note string) (prompt.Input, error) {
 	read := func(rel string) ([]byte, error) {
 		b, err := s.Root.ReadFile(rel)
 		if err != nil {
@@ -220,10 +228,14 @@ func (s *Service) input(jobID int64, t topic) (prompt.Input, error) {
 	if in.Schema, err = schema.GetSchemaBytes("ai-lesson-output.schema.json"); err != nil {
 		return in, err
 	}
-	task, err := json.MarshalIndent(map[string]string{
+	fields := map[string]string{
 		"topic": t.Title, "group": t.Group, "roadmap": t.Roadmap,
 		"previous_topic": t.Prev, "next_topic": t.Next, "language": s.Language,
-	}, "", "  ")
+	}
+	if note != "" {
+		fields["request"] = note
+	}
+	task, err := json.MarshalIndent(fields, "", "  ")
 	if err != nil {
 		return in, err
 	}

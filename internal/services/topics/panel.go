@@ -42,6 +42,7 @@ type LessonVersion struct {
 	Current   bool
 	Model     string
 	CreatedAt string
+	Note      string // learner note that steered this version (T20.3); "" = none
 }
 
 // Scope is the job scope key of a topic.
@@ -114,8 +115,8 @@ func (s *Service) JobPanel(ctx context.Context, id int64) (*Panel, error) {
 
 func (s *Service) lessons(ctx context.Context, p *Panel) error {
 	rows, err := s.db.Reader().QueryContext(ctx, `
-		SELECT v.version, f.rel_path, v.is_current, COALESCE(v.model, ''), v.created_at
-		FROM lesson_versions v JOIN files f ON f.id = v.file_id
+		SELECT v.version, f.rel_path, v.is_current, COALESCE(v.model, ''), v.created_at, COALESCE(json_extract(j.params, '$.note'), '')
+		FROM lesson_versions v JOIN files f ON f.id = v.file_id LEFT JOIN jobs j ON j.id = v.job_id
 		WHERE v.topic_id = ? ORDER BY v.version DESC`, p.ID)
 	if err != nil {
 		return err
@@ -123,7 +124,7 @@ func (s *Service) lessons(ctx context.Context, p *Panel) error {
 	defer rows.Close()
 	for rows.Next() {
 		var v LessonVersion
-		if err := rows.Scan(&v.Version, &v.RelPath, &v.Current, &v.Model, &v.CreatedAt); err != nil {
+		if err := rows.Scan(&v.Version, &v.RelPath, &v.Current, &v.Model, &v.CreatedAt, &v.Note); err != nil {
 			return err
 		}
 		p.Lessons = append(p.Lessons, v)
