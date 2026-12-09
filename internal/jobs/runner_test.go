@@ -3,7 +3,9 @@ package jobs_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -153,6 +155,35 @@ func TestFIFOWithOneSlot(t *testing.T) {
 		if order[i] != scopes[i] {
 			t.Fatalf("want FIFO %v, got %v", scopes, order)
 		}
+	}
+}
+
+func TestSingleJobsRunBeforeBatch(t *testing.T) {
+	r, db := newRunner(t)
+	var mu sync.Mutex
+	var order []string
+	r.Register(domain.JobKindLesson, func(_ context.Context, j jobs.Job) error {
+		mu.Lock()
+		order = append(order, j.Scope)
+		mu.Unlock()
+		return nil
+	})
+	var ids []int64
+	for _, c := range []struct{ scope, params string }{
+		{"topic:1", `{"batch":"b1"}`}, {"topic:2", `{"batch":"b1"}`}, {"topic:3", `{}`},
+	} {
+		id, err := r.Enqueue(context.Background(), jobs.Job{Kind: domain.JobKindLesson, Scope: c.scope, Params: json.RawMessage(c.params)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	start(t, r)
+	for _, id := range ids {
+		waitStatus(t, db, id, domain.JobStatusSucceeded)
+	}
+	if want := []string{"topic:3", "topic:1", "topic:2"}; fmt.Sprint(order) != fmt.Sprint(want) {
+		t.Fatalf("want %v, got %v", want, order)
 	}
 }
 

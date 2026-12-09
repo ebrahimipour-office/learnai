@@ -5,6 +5,7 @@
 <p class="note" role="status">{{t "batch.canceled" (fa .Canceled)}}</p>
 {{else}}
 <p><bdi>{{.Roadmap}}</bdi>{{with .Group}} — {{th "batch.chapter" .}}{{end}} · {{jobKind .Kind}}</p>
+<p class="note">{{t "batch.priority_note"}}</p>
 {{if .Done}}
 <p class="note" role="status">{{t "batch.queued" (fa .Queued) (fa .Skipped)}}{{if .Left}} {{t "batch.left" (fa .Left)}}{{end}}</p>
 {{if .BatchID}}<form method="post" action="/roadmaps/{{.RoadmapID}}/jobs/batch/{{.BatchID}}/cancel">

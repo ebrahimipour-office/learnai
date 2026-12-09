@@ -392,9 +392,10 @@ func (r *Runner) claim(ctx context.Context) (*Job, error) {
 		var j Job
 		var topic, roadmap, retry sql.NullInt64
 		var params string
-		// Order strictly by id for monotonic FIFO claiming (CR-I6).
+		// Single jobs (no params.batch) go first; within each group strictly by id (CR-I6, T20.1).
 		err := r.db.Writer().QueryRowContext(ctx, `SELECT id, kind, scope_key, topic_id, roadmap_id, params, retry_of
-			FROM jobs WHERE status = 'queued' AND (not_before IS NULL OR not_before <= `+nowSQL+`) ORDER BY id LIMIT 1`).
+			FROM jobs WHERE status = 'queued' AND (not_before IS NULL OR not_before <= `+nowSQL+`)
+			ORDER BY CASE WHEN json_extract(params, '$.batch') IS NULL THEN 0 ELSE 1 END, id LIMIT 1`).
 			Scan(&j.ID, &j.Kind, &j.Scope, &topic, &roadmap, &params, &retry)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
