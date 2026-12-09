@@ -27,6 +27,7 @@
   <a href="/topics/{{.Panel.ID}}/answers"{{if eq .Tab "answers"}} aria-current="page"{{end}}>{{t "topic.tab.answers"}}</a>
   <a href="/topics/{{.Panel.ID}}/reports"{{if eq .Tab "reports"}} aria-current="page"{{end}}>{{t "topic.tab.reports"}}</a>
   <a href="/topics/{{.Panel.ID}}/suggestions"{{if eq .Tab "suggestions"}} aria-current="page"{{end}}>{{t "topic.tab.suggestions"}}</a>
+  <a href="/jobs?topic={{.Panel.ID}}">{{t "jobs.tab"}}</a>
   {{if .Panel.Children}}<a href="/topics/{{.Panel.ID}}/project"{{if eq .Tab "project"}} aria-current="page"{{end}}>{{t "topic.tab.project"}}</a>{{end}}
 </nav>
 {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}

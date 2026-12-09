@@ -77,10 +77,11 @@ const (
 	tokensOut = `CASE WHEN json_valid(usage) THEN COALESCE(json_extract(usage, '$.output_tokens'), 0) ELSE 0 END`
 )
 
-func (r *Runner) scanInfo(ctx context.Context, where string, args ...any) (*Info, error) {
+type rowScanner interface{ Scan(...any) error }
+
+func (r *Runner) scanRow(ctx context.Context, row rowScanner) (*Info, error) {
 	var i Info
-	// T13.10: the read pool, so job card polls never queue behind the writer.
-	err := r.db.Reader().QueryRowContext(ctx, infoCols+where, args...).Scan(&i.ID, &i.TopicID, &i.Kind, &i.Status,
+	err := row.Scan(&i.ID, &i.TopicID, &i.Kind, &i.Status,
 		&i.Phase, &i.Done, &i.Total, &i.ErrorCode, &i.ErrorMessage, &i.CancelRequested, &i.EnqueuedAt, &i.StartedAt, &i.FinishedAt,
 		&i.AutoAttempt, &i.NotBefore, &i.InputTokens, &i.OutputTokens, &i.AttemptItemID)
 	i.AutoMax = r.AutoRetry
@@ -98,6 +99,11 @@ func (r *Runner) scanInfo(ctx context.Context, where string, args ...any) (*Info
 		r.mu.Unlock()
 	}
 	return &i, err
+}
+
+func (r *Runner) scanInfo(ctx context.Context, where string, args ...any) (*Info, error) {
+	// T13.10: the read pool, so job card polls never queue behind the writer.
+	return r.scanRow(ctx, r.db.Reader().QueryRowContext(ctx, infoCols+where, args...))
 }
 
 // Get returns job id or domain.ErrNotFound.
@@ -176,4 +182,93 @@ func DailyBudget(db *sql.DB, limit int64) func(context.Context) bool {
 		}
 		return n >= limit
 	}
+}
+
+// PageSize is how many jobs /jobs shows per page (T20.6).
+const PageSize = 50
+
+// Filter narrows List; zero fields match everything.
+type Filter struct {
+	Status, Kind string
+	TopicID      int64
+	Page         int // 0-based
+}
+
+// List returns one page of jobs, newest first, and whether a further page exists.
+func (r *Runner) List(ctx context.Context, f Filter) ([]*Info, bool, error) {
+	rows, err := r.db.Reader().QueryContext(ctx, infoCols+`WHERE (? = '' OR status = ?) AND (? = '' OR kind = ?) AND (? = 0 OR topic_id = ?)
+		ORDER BY id DESC LIMIT ? OFFSET ?`, f.Status, f.Status, f.Kind, f.Kind, f.TopicID, f.TopicID, PageSize+1, max(f.Page, 0)*PageSize)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	var out []*Info
+	for rows.Next() {
+		i, err := r.scanRow(ctx, rows)
+		if err != nil {
+			return nil, false, err
+		}
+		out = append(out, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	more := len(out) > PageSize
+	return out[:min(len(out), PageSize)], more, nil
+}
+
+// Step is one job_steps checkpoint.
+type Step struct{ Key, Status, ErrorCode, ErrorMessage string }
+
+// Detail is a job with everything /jobs/{id} shows (T20.6). LogDir is a path to copy; it is never served.
+type Detail struct {
+	*Info
+	Params, Adapter, Model, Skill, SkillVersion, LogDir string
+	RetryOf                                             int64
+	RetriedBy                                           []int64
+	Steps                                               []Step
+}
+
+// GetDetail returns job id with its steps and retry chain, or domain.ErrNotFound.
+func (r *Runner) GetDetail(ctx context.Context, id int64) (*Detail, error) {
+	i, err := r.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	d := &Detail{Info: i}
+	db := r.db.Reader()
+	if err := db.QueryRowContext(ctx, `SELECT params, COALESCE(adapter, ''), COALESCE(model, ''), COALESCE(skill, ''),
+		COALESCE(skill_version, ''), COALESCE(log_dir, ''), COALESCE(retry_of, 0) FROM jobs WHERE id = ?`, id).
+		Scan(&d.Params, &d.Adapter, &d.Model, &d.Skill, &d.SkillVersion, &d.LogDir, &d.RetryOf); err != nil {
+		return nil, err
+	}
+	rows, err := db.QueryContext(ctx, `SELECT step_key, status, COALESCE(error_code, ''), COALESCE(error_message, '')
+		FROM job_steps WHERE job_id = ? ORDER BY step_key`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var s Step
+		if err := rows.Scan(&s.Key, &s.Status, &s.ErrorCode, &s.ErrorMessage); err != nil {
+			return nil, err
+		}
+		d.Steps = append(d.Steps, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rb, err := db.QueryContext(ctx, `SELECT id FROM jobs WHERE retry_of = ? ORDER BY id`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rb.Close()
+	for rb.Next() {
+		var n int64
+		if err := rb.Scan(&n); err != nil {
+			return nil, err
+		}
+		d.RetriedBy = append(d.RetriedBy, n)
+	}
+	return d, rb.Err()
 }

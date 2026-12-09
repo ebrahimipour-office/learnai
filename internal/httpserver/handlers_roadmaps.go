@@ -92,6 +92,12 @@ type pageData struct {
 	NextCard            *cardRow          // Next's card, rendered
 	Left                topics.DueCounts  // due items left, Next included
 	RevealTopic         int64             // topic of the drill answer /review reveals
+	JobList             []*jobs.Info      // T20.6: /jobs rows
+	JobFilter           jobs.Filter
+	JobMore             bool
+	JobKinds            []string
+	JobStatuses         []string
+	JobDetail           *jobs.Detail // T20.6: /jobs/{id}; nil on the list
 
 	Panel     *topics.Panel
 	Viewing   *topics.LessonVersion // lesson version shown; nil = none
@@ -182,6 +188,8 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 		"statusLabel": func(s string) string { return a.label("label.status", s) },
 		"jobStatus":   func(s string) string { return a.label("label.job_status", s) },
 		"jobPhase":    func(s string) string { return a.label("label.job_phase", s) },
+		"prev":        func(n int) int { return n - 1 },
+		"nextp":       func(n int) int { return n + 1 },
 		"jobKind":     func(s string) string { return a.label("label.job_kind", s) },
 		"aiMessage":   func(code string) string { return ai.Message(a.uiLang(), code) },
 		"uploadLimit": func() string { return faSize(a.uiLang(), a.drafts.MaxBytes) },
@@ -212,7 +220,7 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 			return itemData{TopicID: topicID, CSRF: csrf, Return: ret, X: x}
 		},
 	}
-	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync", "batch", "review"} {
+	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync", "batch", "review", "jobs"} {
 		a.pages[p] = template.Must(template.New(p).Funcs(funcs).ParseFS(ui.FS, "templates/layout.html", "templates/items.html", "templates/"+p+".html"))
 	}
 	var cal string
