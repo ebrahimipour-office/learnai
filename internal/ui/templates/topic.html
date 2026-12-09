@@ -285,6 +285,11 @@
         {{else if .CarriedFrom}}<a href="/topics/{{$.Panel.ID}}/reports?v={{$.Set.Version}}&amp;attempt={{.CarriedFrom}}&amp;ex={{.ExID}}">{{t "rep.report.of" (fa .CarriedFrom)}}</a>{{end}}</td>
     </tr>{{end}}</tbody>
   </table>
+  {{if $.Attempt}}<form method="post" action="/topics/{{$.Panel.ID}}/jobs/flashcards" hx-post="/topics/{{$.Panel.ID}}/jobs/flashcards" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="tab" value="reports">
+    <input type="hidden" name="attempt_id" value="{{$.Attempt.ID}}">
+    <button type="submit"{{if $.Panel.Busy}} disabled{{end}}>{{t "rep.cards"}}</button>
+  </form>{{end}}
   {{with .ReportItem}}
   <h2 id="report">{{th "rep.report.title" .ExID (fa $.Attempt.No)}}</h2>
   <p class="note"><a href="/files/{{.ReportFileID}}">{{base .ReportRel}}</a></p>

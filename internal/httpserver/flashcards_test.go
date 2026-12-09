@@ -145,3 +145,62 @@ func TestFlashcards(t *testing.T) {
 		t.Errorf("old cards must stay: %d", n)
 	}
 }
+
+// T20.8: cards from an attempt's weak reports: only the report is sent, cards are marked, retire keeps them.
+func TestMistakeCards(t *testing.T) {
+	e := newEnv(t)
+	e.exerciseSet()
+	e.evaluate("q01", "q02")
+	e.reportItem("# گزارش\nREPORT-BODY خطای منطقی")
+	run := func() string {
+		id, _ := e.lastJob()
+		e.pollUntilDone(id)
+		_, st := e.lastJob()
+		return st
+	}
+	e.ad.Scenario = fake.OK
+	e.ad.Output = lessonOutput("درس")
+	e.post("/topics/1/jobs/lesson", nil, true)
+	run()
+	mk := func(topic, attempt string) int {
+		return e.post("/topics/"+topic+"/jobs/flashcards", url.Values{"attempt_id": {attempt}}, true).Code
+	}
+	if c := mk("1", "x"); c != http.StatusBadRequest {
+		t.Errorf("bad attempt id: %d", c)
+	}
+	if c := mk("1", "999"); c != http.StatusNotFound {
+		t.Errorf("unknown attempt: %d", c)
+	}
+	if _, err := e.db.Writer().Exec(`UPDATE attempt_items SET score = 100`); err != nil {
+		t.Fatal(err)
+	}
+	if c := mk("1", "1"); c != http.StatusUnprocessableEntity {
+		t.Errorf("no weak item: %d", c)
+	}
+	if _, err := e.db.Writer().Exec(`UPDATE attempt_items SET score = 10 WHERE report_file IS NOT NULL`); err != nil {
+		t.Fatal(err)
+	}
+	e.ad.Output, _ = json.Marshal(map[string]any{"cards": []map[string]string{{"front": "چرا؟", "back": "چون"}}})
+	if c := mk("1", "1"); c != http.StatusAccepted {
+		t.Fatalf("want 202, got %d", c)
+	}
+	if st := run(); st != "succeeded" {
+		t.Fatalf("job %s", st)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM flashcards WHERE source = 'mistake' AND attempt_id = 1`); n != 1 {
+		t.Errorf("mistake cards = %d, want 1", n)
+	}
+	in := e.ad.Inputs()
+	last := in[len(in)-1]
+	if r := last["report.md"]; !strings.Contains(r, "REPORT-BODY") || last["rubric.json"] != "" {
+		t.Errorf("inputs: report %q, rubric %q", r, last["rubric.json"])
+	}
+	// Retire hides lesson cards of older versions but keeps mistake cards.
+	e.ad.Output = lessonOutput("درس تازه")
+	e.post("/topics/1/jobs/lesson", url.Values{"confirm_regenerate": {"1"}}, true)
+	run()
+	e.post("/topics/1/cards/retire", url.Values{"confirm": {"1"}}, true)
+	if n := e.count(`SELECT COUNT(*) FROM flashcards WHERE source = 'mistake' AND retired_at IS NULL`); n != 1 {
+		t.Errorf("mistake card retired: %d active, want 1", n)
+	}
+}

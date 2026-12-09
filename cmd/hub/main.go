@@ -445,7 +445,7 @@ func runServe(args []string) error {
 	}).Handle)
 	runner.Register(domain.JobKindFlashcards, (&flashcards.Service{
 		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
-		Timeout: cfg.Jobs.TimeoutLesson, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
+		Timeout: cfg.Jobs.TimeoutLesson, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes, ScoreBelow: cfg.Review.ScoreBelow,
 	}).Handle)
 	runner.Register(domain.JobKindDrills, (&drills.Service{
 		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,

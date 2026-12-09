@@ -15,6 +15,7 @@ import (
 	"learninghub/internal/domain"
 	"learninghub/internal/jobs"
 	"learninghub/internal/render"
+	"learninghub/internal/services/flashcards"
 	"learninghub/internal/services/lessons"
 	"learninghub/internal/services/qa"
 	"learninghub/internal/services/topics"
@@ -309,15 +310,35 @@ func (a *app) buildCards(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
+	var p flashcards.Params
+	if v := r.FormValue("attempt_id"); v != "" { // T20.8: cards from one attempt's mistakes; allowed even when lesson cards exist
+		if p.AttemptID, err = strconv.ParseInt(v, 10, 64); err != nil || p.AttemptID <= 0 {
+			http.Error(w, a.t("msg.answer.invalid"), http.StatusBadRequest)
+			return
+		}
+		switch err := a.topics.Mistakes(r.Context(), id, p.AttemptID, cmp.Or(a.settings.Review.ScoreBelow, 70)); {
+		case errors.Is(err, domain.ErrNotFound):
+			http.NotFound(w, r)
+			return
+		case errors.Is(err, domain.ErrInvalidInput):
+			a.respond(w, r, http.StatusUnprocessableEntity, id, nil, a.t("msg.cards.no_mistakes"))
+			return
+		case err != nil:
+			slog.Error("loading mistakes", "topic", id, "error", err)
+			http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
+			return
+		}
+	}
 	switch {
 	case d.Keywords == 0:
 		a.respond(w, r, http.StatusConflict, id, nil, a.t("msg.cards.no_keywords"))
 		return
-	case d.Current > 0:
+	case d.Current > 0 && p.AttemptID == 0:
 		a.respond(w, r, http.StatusConflict, id, nil, a.t("msg.cards.exist"))
 		return
 	}
-	_, err = a.runner.Enqueue(r.Context(), jobs.Job{Kind: domain.JobKindFlashcards, Scope: topics.Scope(id), TopicID: id, Params: []byte("{}")})
+	params, _ := json.Marshal(p)
+	_, err = a.runner.Enqueue(r.Context(), jobs.Job{Kind: domain.JobKindFlashcards, Scope: topics.Scope(id), TopicID: id, Params: params})
 	a.afterEnqueue(w, r, id, err)
 }
 

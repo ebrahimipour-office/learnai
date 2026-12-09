@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"learninghub/internal/services/flashcards"
 	"time"
 
 	"learninghub/internal/domain"
@@ -135,7 +136,11 @@ func (s *Service) CardStats(ctx context.Context, since time.Time) ([]CardStat, e
 func (s *Service) RetireCards(ctx context.Context, topicID int64, now time.Time) error {
 	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
 		for _, tbl := range []string{"flashcards", "drills"} {
-			if _, err := tx.ExecContext(ctx, `UPDATE `+tbl+` SET retired_at = ? WHERE topic_id = ? AND retired_at IS NULL
+			keep := ""
+			if tbl == "flashcards" {
+				keep = " AND source = 'lesson'" // T20.8: mistake cards come from the learner's errors, not lesson text
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE `+tbl+` SET retired_at = ? WHERE topic_id = ? AND retired_at IS NULL`+keep+`
 				AND lesson_version_id IN (SELECT id FROM lesson_versions WHERE topic_id = ? AND is_current = 0)`,
 				now.UTC().Format(dbTime), topicID, topicID); err != nil {
 				return err
@@ -230,4 +235,11 @@ func (s *Service) dueTopics(ctx context.Context, q string, now time.Time) ([]Due
 		out = append(out, d)
 	}
 	return out, rows.Err()
+}
+
+// Mistakes checks that an attempt of the topic has a weak evaluated item to make cards from (T20.8):
+// domain.ErrNotFound for another topic's attempt, domain.ErrInvalidInput for none.
+func (s *Service) Mistakes(ctx context.Context, topicID, attemptID int64, below float64) error {
+	_, err := flashcards.Mistakes(ctx, s.db.Reader(), topicID, attemptID, below)
+	return err
 }

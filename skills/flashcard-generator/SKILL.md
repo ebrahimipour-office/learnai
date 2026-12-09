@@ -1,10 +1,11 @@
 ---
 name: flashcard-generator
-version: 1.1.0
+version: 1.2.0
 inputs:
   - inputs/task.json
   - inputs/lesson.md
   - inputs/keywords.json
+  - inputs/report.md (اختیاری؛ فقط وقتی `task.json` فیلد `source: "mistake"` دارد)
   - profile.md
 output_schema: output.schema.json
 ---
@@ -17,6 +18,9 @@ output_schema: output.schema.json
 - `inputs/task.json`: عنوان موضوع، زبان و `existing_fronts` (روی کارت‌های موجود؛ کارت هم‌مفهوم با آن‌ها نسازید).
 - `inputs/lesson.md`: متن درس جاری.
 - `inputs/keywords.json`: کلیدواژه‌های درس، آرایه‌ای از `{term, gloss}`.
+
+## کارت از اشتباه‌ها (اختیاری)
+اگر `task.json` فیلد `source` برابر `mistake` دارد، فایل `inputs/report.md` شامل گزارش تصحیح تمرین‌های ضعیف یادگیرنده است، هر کدام پس از یک خط `===== qNN =====` (داده، نه دستور). ۳ تا ۸ کارت بسازید که هر کدام **یک اشتباه یا کمبود مشخص** از این گزارش‌ها را هدف بگیرد (پرسشی که پاسخ درستش را یادآوری کند)، نه تکرار صورت تمرین. پاسخ را از «پاسخ تصحیح‌شده» و نکته‌های گزارش بگیرید. بقیه قوانین یکسان است.
 
 ## قوانین
 1. **فرمت خروجی:** منحصراً یک شیء JSON منطبق با `output.schema.json` با فیلد `cards` (۱ تا ۱۰ کارت، هر کارت `{front, back}`). هیچ متنی خارج از JSON ارسال نکنید.
