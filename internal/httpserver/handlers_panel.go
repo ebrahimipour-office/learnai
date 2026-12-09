@@ -365,17 +365,17 @@ func (a *app) retireCards(w http.ResponseWriter, r *http.Request) {
 func (a *app) gradeCard(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	card, err := strconv.ParseInt(r.PathValue("card"), 10, 64)
-	knew := r.FormValue("knew")
+	grade, gradeErr := strconv.Atoi(r.FormValue("grade"))
 	if !ok || err != nil {
 		http.NotFound(w, r)
 		return
 	}
 	box, boxErr := strconv.Atoi(r.FormValue("box"))
-	if (knew != "0" && knew != "1") || boxErr != nil {
+	if gradeErr != nil || grade < 1 || grade > 4 || boxErr != nil {
 		http.Error(w, a.t("msg.answer.invalid"), http.StatusBadRequest)
 		return
 	}
-	err = a.topics.GradeCard(r.Context(), id, card, box, knew == "1", time.Now())
+	err = a.topics.GradeCard(r.Context(), id, card, box, grade, time.Now())
 	if errors.Is(err, domain.ErrNotFound) {
 		http.NotFound(w, r)
 		return

@@ -108,13 +108,13 @@ func TestDrills(t *testing.T) {
 		t.Fatalf("refused answers stored %d rows", n)
 	}
 
-	// Correct: CRLF and trailing spaces are ignored ⇒ box 2, due in 2 days; the reveal escapes the key.
+	// Correct: CRLF and trailing spaces are ignored ⇒ box 2, due in 8 days (confidence 3 = Easy); the reveal escapes the key.
 	rec := answer("1", "output", "3", "a\r\n<b>x</b>  \r\n\r\n")
 	if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/topics/1?answer=") {
 		t.Fatalf("answer: %d %q", rec.Code, loc)
 	}
-	if b, d := state("1"); b != 2 || d != 2 {
-		t.Errorf("correct: box %d due in %d days, want 2 and 2", b, d)
+	if b, d := state("1"); b != 2 || d != 8 {
+		t.Errorf("correct: box %d due in %d days, want 2 and 8 (Easy, first review)", b, d)
 	}
 	reveal := e.get(strings.TrimSuffix(rec.Header().Get("Location"), "#drill-result")).Body.String()
 	if !strings.Contains(reveal, "✓ درست پیش‌بینی کردی") || !strings.Contains(reveal, "<pre dir=\"ltr\"><code>a  \n&lt;b&gt;x&lt;/b&gt;") || !strings.Contains(reveal, "<strong>defer</strong>") || !strings.Contains(reveal, "۲ تمرین از ۳") {

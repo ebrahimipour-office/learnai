@@ -104,7 +104,7 @@ func TestFlashcards(t *testing.T) {
 		if len(box) > 0 {
 			b = box[0]
 		}
-		return e.post("/topics/1/cards/"+itoa(id), url.Values{"knew": {knew}, "box": {b}}, false).Code
+		return e.post("/topics/1/cards/"+itoa(id), url.Values{"grade": {knew}, "box": {b}}, false).Code
 	}
 	if c := grade(card, "x"); c != http.StatusBadRequest {
 		t.Errorf("bad grade: want 400, got %d", c)
@@ -112,13 +112,13 @@ func TestFlashcards(t *testing.T) {
 	if c := grade(card+100, "1"); c != http.StatusNotFound {
 		t.Errorf("unknown card: want 404, got %d", c)
 	}
-	if c := grade(card, "1"); c != http.StatusSeeOther {
+	if c := grade(card, "3"); c != http.StatusSeeOther {
 		t.Fatalf("grade: want 303, got %d", c)
 	}
 	if n := e.count(`SELECT box FROM flashcards WHERE id = ` + itoa(card)); n != 2 {
 		t.Errorf("known card: box %d, want 2", n)
 	}
-	if c := grade(card, "1"); c != http.StatusSeeOther { // T13.8(a): a double-click's second submit, still box=1
+	if c := grade(card, "3"); c != http.StatusSeeOther { // T13.8(a): a double-click's second submit, still box=1
 		t.Fatalf("double grade: want 303, got %d", c)
 	}
 	if n := e.count(`SELECT box FROM flashcards WHERE id = ` + itoa(card)); n != 2 {
@@ -127,7 +127,7 @@ func TestFlashcards(t *testing.T) {
 	if !strings.Contains(e.get("/topics/1").Body.String(), "۱ کارت از ۲") {
 		t.Error("a graded card is no longer due")
 	}
-	grade(card, "0", "2")
+	grade(card, "1", "2")
 	if n := e.count(`SELECT box FROM flashcards WHERE id = ` + itoa(card)); n != 1 {
 		t.Errorf("unknown answer: box %d, want 1", n)
 	}

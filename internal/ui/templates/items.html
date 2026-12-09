@@ -7,8 +7,10 @@
           <input type="hidden" name="csrf_token" value="{{.CSRF}}">
           {{with .Return}}<input type="hidden" name="return" value="{{.}}">{{end}}
           <input type="hidden" name="box" value="{{.X.Box}}">
-          <button type="submit" name="knew" value="1">{{t "items.knew"}}</button>
-          <button type="submit" name="knew" value="0">{{t "items.forgot"}}</button>
+          <button type="submit" name="grade" value="1">{{t "items.again"}}</button>
+          <button type="submit" name="grade" value="2">{{t "items.hard"}}</button>
+          <button type="submit" name="grade" value="3">{{t "items.good"}}</button>
+          <button type="submit" name="grade" value="4">{{t "items.easy"}}</button>
         </form>
       </details>
     </div>{{end}}

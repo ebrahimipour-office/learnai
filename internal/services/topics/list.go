@@ -62,7 +62,11 @@ const masteredSQL = `COALESCE(l.topic_score >= ? AND NOT l.is_partial AND NOT l.
 type Service struct {
 	db   *store.DB
 	root *fsx.Root // topics/ folders, for NextTopicSeq on suggestion accept
+	// Retention is the FSRS target recall (config review.retention); 0 = DefaultRetention.
+	Retention float64
 }
+
+func (s *Service) retention() float64 { return cmp.Or(s.Retention, DefaultRetention) }
 
 func NewService(db *store.DB, root *fsx.Root) *Service { return &Service{db: db, root: root} }
 

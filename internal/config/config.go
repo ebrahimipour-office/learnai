@@ -55,6 +55,7 @@ type EvalConfig struct {
 type ReviewConfig struct {
 	ScoreBelow float64 `toml:"score_below"` // latest score under this is "low"
 	StaleDays  int     `toml:"stale_days"`  // latest evaluation older than this is "stale"
+	Retention  float64 `toml:"retention"`   // T21.1: FSRS target recall, 0.7..0.99
 	MasteryAt  float64 `toml:"mastery_at"`  // T20.5: latest full, unflagged score at or above this = mastered
 }
 
@@ -179,7 +180,7 @@ func DefaultConfig(defaultBaseDir string) Config {
 		Editor: EditorConfig{
 			Command: "",
 		},
-		Review: ReviewConfig{ScoreBelow: 70, StaleDays: 14, MasteryAt: 85},
+		Review: ReviewConfig{ScoreBelow: 70, StaleDays: 14, MasteryAt: 85, Retention: 0.9},
 	}
 }
 
@@ -378,6 +379,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Review.MasteryAt <= 0 || c.Review.MasteryAt > 100 {
 		c.Review.MasteryAt = 85
+	}
+	if c.Review.Retention < 0.7 || c.Review.Retention > 0.99 {
+		c.Review.Retention = 0.9
 	}
 	if c.Review.StaleDays < 1 {
 		c.Review.StaleDays = 14

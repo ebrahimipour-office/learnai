@@ -30,15 +30,15 @@ func TestCardReviewsLogAndStats(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for id, knew := range []bool{true, true, true, false} {
-		if err := s.GradeCard(ctx, a, int64(id+1), 1, knew, now); err != nil {
+	for id, grade := range []int{3, 3, 3, 1} {
+		if err := s.GradeCard(ctx, a, int64(id+1), 1, grade, now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := s.GradeCard(ctx, a, 1, 1, true, now); err != nil { // double-click: card left box 1, no-op, no row
+	if err := s.GradeCard(ctx, a, 1, 1, 3, now); err != nil { // double-click: card left box 1, no-op, no row
 		t.Fatal(err)
 	}
-	if err := s.GradeCard(ctx, a+999, 1, 2, true, now); err == nil { // wrong topic: error, no row
+	if err := s.GradeCard(ctx, a+999, 1, 2, 3, now); err == nil { // wrong topic: error, no row
 		t.Fatal("want ErrNotFound")
 	}
 	st, err := s.CardStats(ctx, now.AddDate(0, 0, -30))

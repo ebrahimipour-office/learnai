@@ -129,3 +129,5 @@ score_below = 70
 stale_days = 14
 # «مسلط»: آخرین تلاش کامل (نه ناقص) بدون پرچم compile_failed/tests_failed با نمره حداقل mastery_at (۱ تا ۱۰۰)
 mastery_at = 85
+# بازیابی هدف زمان‌بندی FSRS کارت‌ها و تمرین‌های پیش‌بینی (۰.۷ تا ۰.۹۹)
+retention = 0.9

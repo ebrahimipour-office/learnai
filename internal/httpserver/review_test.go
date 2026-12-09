@@ -51,7 +51,7 @@ func TestReviewSession(t *testing.T) {
 		t.Fatalf("first item: want card 2 with counts\n%s", b)
 	}
 	grade := func(card string, ret string) *httptest.ResponseRecorder {
-		return e.post("/topics/1/cards/"+card, url.Values{"knew": {"1"}, "box": {"1"}, "return": {ret}}, false)
+		return e.post("/topics/1/cards/"+card, url.Values{"grade": {"3"}, "box": {"1"}, "return": {ret}}, false)
 	}
 	if rec := grade("2", "review"); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/review" {
 		t.Fatalf("grade from /review: %d %s", rec.Code, rec.Header().Get("Location"))

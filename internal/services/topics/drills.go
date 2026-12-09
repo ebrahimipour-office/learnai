@@ -95,8 +95,10 @@ func (s *Service) AnswerDrill(ctx context.Context, topicID, drillID int64, choic
 		var kind, expected string
 		var box int
 		var due bool
-		err := tx.QueryRowContext(ctx, `SELECT kind, expected, box, due_at <= ? FROM drills WHERE id = ? AND topic_id = ? AND retired_at IS NULL`,
-			now.UTC().Format(dbTime), drillID, topicID).Scan(&kind, &expected, &box, &due)
+		var stab, diff sql.NullFloat64
+		var last sql.NullString
+		err := tx.QueryRowContext(ctx, `SELECT kind, expected, box, due_at <= ?, stability, difficulty, last_review_at FROM drills WHERE id = ? AND topic_id = ? AND retired_at IS NULL`,
+			now.UTC().Format(dbTime), drillID, topicID).Scan(&kind, &expected, &box, &due, &stab, &diff, &last)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: drill %d", domain.ErrNotFound, drillID)
 		}
@@ -111,16 +113,22 @@ func (s *Service) AnswerDrill(ctx context.Context, topicID, drillID int64, choic
 			return err
 		}
 		correct := choice == kind && (kind != "output" || DiffLine(prediction, expected) == 0)
-		res, err := tx.ExecContext(ctx, `INSERT INTO drill_answers (drill_id, prediction, choice, confidence, correct) VALUES (?, ?, ?, ?, ?)`,
-			drillID, prediction, choice, confidence, correct)
+		grade := 1 // wrong = Again; right = Hard/Good/Easy by confidence 1/2/3
+		if correct {
+			grade = confidence + 1
+		}
+		res, err := tx.ExecContext(ctx, `INSERT INTO drill_answers (drill_id, prediction, choice, confidence, correct, grade) VALUES (?, ?, ?, ?, ?, ?)`,
+			drillID, prediction, choice, confidence, correct, grade)
 		if err != nil {
 			return err
 		}
 		if answerID, err = res.LastInsertId(); err != nil {
 			return err
 		}
-		box, wait := NextBox(box, correct)
-		_, err = tx.ExecContext(ctx, `UPDATE drills SET box = ?, due_at = ? WHERE id = ?`, box, now.Add(wait).UTC().Format(dbTime), drillID)
+		box, _ = NextBox(box, correct)
+		st, d, wait := Schedule(stab, diff, last, grade, now, s.retention())
+		_, err = tx.ExecContext(ctx, `UPDATE drills SET box = ?, due_at = ?, stability = ?, difficulty = ?, last_review_at = ? WHERE id = ?`,
+			box, now.Add(wait).UTC().Format(dbTime), st, d, now.UTC().Format(dbTime), drillID)
 		return err
 	})
 	return answerID, err

@@ -79,13 +79,20 @@ func (s *Service) Deck(ctx context.Context, topicID int64, now time.Time) (*Deck
 	return d, rows.Err()
 }
 
-// GradeCard moves a due-or-not card of the topic to its next Leitner box.
+// GradeCard schedules a due-or-not card of the topic with an FSRS grade (1 Again … 4 Easy, T21.1) and
+// still moves its Leitner box (kept for stats and the double-click guard).
 // A card of another topic or a retired one is domain.ErrNotFound. seenBox is the box the
 // page showed: a card no longer in it was already graded (a double-click), so this grade is a no-op.
-func (s *Service) GradeCard(ctx context.Context, topicID, cardID int64, seenBox int, knew bool, now time.Time) error {
+func (s *Service) GradeCard(ctx context.Context, topicID, cardID int64, seenBox, grade int, now time.Time) error {
+	if grade < 1 || grade > 4 {
+		return fmt.Errorf("%w: grade %d", domain.ErrInvalidInput, grade)
+	}
 	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
 		var box int
-		err := tx.QueryRowContext(ctx, `SELECT box FROM flashcards WHERE id = ? AND topic_id = ? AND retired_at IS NULL`, cardID, topicID).Scan(&box)
+		var stab, diff sql.NullFloat64
+		var last sql.NullString
+		err := tx.QueryRowContext(ctx, `SELECT box, stability, difficulty, last_review_at FROM flashcards WHERE id = ? AND topic_id = ? AND retired_at IS NULL`,
+			cardID, topicID).Scan(&box, &stab, &diff, &last)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: card %d", domain.ErrNotFound, cardID)
 		}
@@ -95,12 +102,15 @@ func (s *Service) GradeCard(ctx context.Context, topicID, cardID int64, seenBox 
 		if box != seenBox {
 			return nil
 		}
-		after, wait := NextBox(box, knew)
-		if _, err = tx.ExecContext(ctx, `UPDATE flashcards SET box = ?, due_at = ? WHERE id = ?`, after, now.Add(wait).UTC().Format(dbTime), cardID); err != nil {
+		after, _ := NextBox(box, grade > 1)
+		st, d, wait := Schedule(stab, diff, last, grade, now, s.retention())
+		at := now.UTC().Format(dbTime)
+		if _, err = tx.ExecContext(ctx, `UPDATE flashcards SET box = ?, due_at = ?, stability = ?, difficulty = ?, last_review_at = ? WHERE id = ?`,
+			after, now.Add(wait).UTC().Format(dbTime), st, d, at, cardID); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO card_reviews (card_id, knew, box_before, box_after, reviewed_at) VALUES (?, ?, ?, ?, ?)`,
-			cardID, knew, box, after, now.UTC().Format(dbTime))
+		_, err = tx.ExecContext(ctx, `INSERT INTO card_reviews (card_id, knew, grade, box_before, box_after, reviewed_at) VALUES (?, ?, ?, ?, ?, ?)`,
+			cardID, grade > 1, grade, box, after, at)
 		return err
 	})
 }
