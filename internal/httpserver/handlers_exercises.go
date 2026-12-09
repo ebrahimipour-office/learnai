@@ -201,6 +201,33 @@ func (a *app) revealHint(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/topics/"+strconv.FormatInt(id, 10)+"/exercises#hint-"+url.PathEscape(q), http.StatusSeeOther)
 }
 
+// flagExercise marks an exercise of the current set broken or restores it (T21.2). Past attempts keep
+// their stored score; the next evaluation leaves a flagged exercise out of the topic score.
+func (a *app) flagExercise(broken bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := pathID(r)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		ex, _, err := a.topics.CurrentExercise(r.Context(), id, r.PathValue("q"))
+		if errors.Is(err, domain.ErrNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		reason := []rune(strings.TrimSpace(r.FormValue("reason")))
+		if err == nil {
+			err = a.topics.SetBroken(r.Context(), ex, broken, string(reason[:min(len(reason), 500)]))
+		}
+		if err != nil {
+			slog.Error("flagging exercise", "topic", id, "exercise", r.PathValue("q"), "error", err)
+			http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
+			return
+		}
+		http.Redirect(w, r, "/topics/"+strconv.FormatInt(id, 10)+"/exercises#h-"+url.PathEscape(r.PathValue("q")), http.StatusSeeOther)
+	}
+}
+
 // answerStatus hashes the answer file only when it is within the evaluation size cap,
 // so a huge file never costs a full read on each page view.
 func (a *app) answerStatus(x *topics.Exercise) string {

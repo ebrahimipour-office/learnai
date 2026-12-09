@@ -122,8 +122,9 @@ type ResultItem struct {
 	CarriedFromAttempt *int            `json:"carried_from_attempt,omitempty"`
 	CriteriaScores     []CriteriaScore `json:"criteria_scores,omitempty"`
 	ErrorTypes         []string        `json:"error_types,omitempty"`
-	Compile            *Compile        `json:"compile,omitempty"` // T11.4: go vet result; nil = check off or not Go
-	Tests              *Compile        `json:"tests,omitempty"`   // T12.4: go test result; nil = off, not Go or no go_test
+	Excluded           bool            `json:"excluded,omitempty"` // T21.2: the user flagged the exercise broken; it is left out of the aggregate
+	Compile            *Compile        `json:"compile,omitempty"`  // T11.4: go vet result; nil = check off or not Go
+	Tests              *Compile        `json:"tests,omitempty"`    // T12.4: go test result; nil = off, not Go or no go_test
 }
 
 // Compile is the result of an optional check of a Go answer: go vet (T11.4, never runs the code)

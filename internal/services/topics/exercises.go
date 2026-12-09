@@ -23,7 +23,8 @@ type SetVersion struct {
 // Exercise is one exercise of a set with its answer file. The rubric is never part of it (.internal stays hidden).
 type Exercise struct {
 	ID                            int64
-	Revealed                      int // hints revealed so far (T17.5)
+	Revealed                      int  // hints revealed so far (T17.5)
+	Broken                        bool // flagged by the user, left out of the score (T21.2)
 	ExID, Title, Type, Difficulty string
 	Weight                        float64
 	AnswerFileID                  int64
@@ -81,7 +82,7 @@ func (s *Service) Sets(ctx context.Context, topicID int64) ([]SetVersion, error)
 // Exercises returns the exercises of a set in order.
 func (s *Service) Exercises(ctx context.Context, setID int64) ([]Exercise, error) {
 	rows, err := s.db.Reader().QueryContext(ctx, `
-		SELECT e.id, (SELECT COUNT(*) FROM hint_reveals h WHERE h.exercise_id = e.id), e.ex_id, e.title, e.type, e.difficulty, e.weight, f.id, f.rel_path, f.presence, e.template_sha256, COALESCE(e.template_norm_sha256, ''), e.external_deps,
+		SELECT e.id, (SELECT COUNT(*) FROM hint_reveals h WHERE h.exercise_id = e.id), EXISTS(SELECT 1 FROM exercise_flags f WHERE f.exercise_id = e.id), e.ex_id, e.title, e.type, e.difficulty, e.weight, f.id, f.rel_path, f.presence, e.template_sha256, COALESCE(e.template_norm_sha256, ''), e.external_deps,
 			COALESCE((SELECT i.answer_sha256 FROM attempt_items i JOIN attempts a ON a.id = i.attempt_id
 				WHERE i.exercise_id = e.id AND i.status = 'evaluated' AND i.answer_sha256 IS NOT NULL
 				ORDER BY a.attempt_no DESC LIMIT 1), '')
@@ -95,7 +96,7 @@ func (s *Service) Exercises(ctx context.Context, setID int64) ([]Exercise, error
 	for rows.Next() {
 		var x Exercise
 		var deps string
-		if err := rows.Scan(&x.ID, &x.Revealed, &x.ExID, &x.Title, &x.Type, &x.Difficulty, &x.Weight, &x.AnswerFileID, &x.AnswerRel, &x.Presence,
+		if err := rows.Scan(&x.ID, &x.Revealed, &x.Broken, &x.ExID, &x.Title, &x.Type, &x.Difficulty, &x.Weight, &x.AnswerFileID, &x.AnswerRel, &x.Presence,
 			&x.TemplateSHA, &x.TemplateNormSHA, &deps, &x.EvaluatedSHA); err != nil {
 			return nil, err
 		}

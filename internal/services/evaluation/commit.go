@@ -139,8 +139,13 @@ func (s *Service) commit(ctx context.Context, j jobs.Job, mode string, set setIn
 	res := &schema.Result{Topic: schema.ManifestTopic{StableKey: set.StableKey, Title: set.TopicTitle}, SetVersion: set.Version,
 		AttemptNo: k, Mode: mode, RubricVersion: set.RubricVersion, StartedAt: started, FinishedAt: now, JobID: j.ID,
 		Evaluator: schema.ManifestGenerator{Adapter: s.Adapter.Name(), Model: ai.ModelFor(s.Adapter, s.Model), Skill: skillName, SkillVersion: skillVersion, JobID: j.ID}}
+	broken, err := s.flaggedBroken(ctx, set.ID)
+	if err != nil {
+		return err
+	}
 	flagged := map[string]bool{}
 	for _, r := range rows {
+		r.item.Excluded = broken[r.item.ExerciseID]
 		res.Items = append(res.Items, r.item)
 		flagged[r.item.ExerciseID] = len(r.flags) > 0
 	}
@@ -305,3 +310,21 @@ var beforeCommitTx = func() {}
 
 // inCommitTx runs first inside the commit transaction; tests replace it to inject a panic (CR-33).
 var inCommitTx = func() {}
+
+// flaggedBroken is the exercise ids of a set the user marked broken (T21.2).
+func (s *Service) flaggedBroken(ctx context.Context, setID int64) (map[string]bool, error) {
+	rows, err := s.DB.Writer().QueryContext(ctx, `SELECT e.ex_id FROM exercise_flags f JOIN exercises e ON e.id = f.exercise_id WHERE e.set_id = ?`, setID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}

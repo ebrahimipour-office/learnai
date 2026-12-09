@@ -41,12 +41,21 @@ func TestAggregate(t *testing.T) {
 		{"one of five answered", []schema.ResultItem{it(1, ev, 100), it(1, un, 0), it(1, un, 0), it(1, un, 0), it(1, un, 0)}, 20, 1, true},
 		{"three of five answered", []schema.ResultItem{it(1, ev, 90), it(1, co, 80), it(1, ev, 70), it(1, un, 0), it(1, un, 0)}, 48, 3, true},
 		{"empty", nil, 0, 0, false},
+		{"excluded item leaves score and counts", []schema.ResultItem{it(1, ev, 80), {ExerciseID: "q02", Weight: 1, Status: ev, Score: 0, Excluded: true}, it(1, ev, 60)}, 70, 2, false},
+		{"excluded unanswered is not partial", []schema.ResultItem{it(1, ev, 100), {ExerciseID: "q02", Weight: 1, Status: un, Excluded: true}}, 100, 1, false},
+		{"all excluded", []schema.ResultItem{{ExerciseID: "q01", Weight: 1, Status: ev, Score: 90, Excluded: true}}, 0, 0, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			a := scoring.Aggregate(c.items)
-			if a.WeightedScore != c.ws || a.AnsweredCount != c.answered || a.Partial != c.partial || a.TotalCount != len(c.items) {
-				t.Fatalf("got %+v, want ws=%v answered=%d partial=%v total=%d", a, c.ws, c.answered, c.partial, len(c.items))
+			total := 0
+			for _, it := range c.items {
+				if !it.Excluded {
+					total++
+				}
+			}
+			if a.WeightedScore != c.ws || a.AnsweredCount != c.answered || a.Partial != c.partial || a.TotalCount != total {
+				t.Fatalf("got %+v, want ws=%v answered=%d partial=%v total=%d", a, c.ws, c.answered, c.partial, total)
 			}
 			if a.Formula != scoring.Formula || a.ComputedBy != "app" {
 				t.Fatalf("formula/computed_by: %+v", a)
@@ -114,5 +123,18 @@ func TestProjectScore(t *testing.T) {
 	}
 	if got, _ := scoring.ProjectScore(2, 2, nil); got != 60 {
 		t.Errorf("no criteria: got %d, want 60", got)
+	}
+}
+
+func TestAggregateExcludedPassesCrossCheck(t *testing.T) {
+	m := &schema.Manifest{Exercises: []schema.ManifestExercise{{ID: "q01", Weight: 1}, {ID: "q02", Weight: 1}, {ID: "q03", Weight: 1}}}
+	res := &schema.Result{Items: []schema.ResultItem{
+		{ExerciseID: "q01", Weight: 1, Status: ev, Score: 80},
+		{ExerciseID: "q02", Weight: 1, Status: un, Excluded: true},
+		{ExerciseID: "q03", Weight: 1, Status: ev, Score: 60},
+	}}
+	res.Aggregate = scoring.Aggregate(res.Items)
+	if err := schema.CrossCheckResult(res, m); err != nil || res.Aggregate.WeightedScore != 70 {
+		t.Fatalf("score %v, err %v", res.Aggregate.WeightedScore, err)
 	}
 }

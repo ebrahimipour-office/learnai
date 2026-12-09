@@ -136,11 +136,10 @@ func CrossCheckResult(res *Result, m *Manifest) error {
 	}
 
 	manifestWeights := make(map[string]float64)
-	totalWeight := 0.0
 	for _, ex := range m.Exercises {
 		manifestWeights[ex.ID] = ex.Weight
-		totalWeight += ex.Weight
 	}
+	totalWeight, counted := 0.0, 0 // excluded items (T21.2) count in neither
 
 	weightedScoreSum := 0.0
 	answeredCount := 0
@@ -154,6 +153,11 @@ func CrossCheckResult(res *Result, m *Manifest) error {
 			return fmt.Errorf("weight mismatch for %s: got %f, want %f", item.ExerciseID, item.Weight, w)
 		}
 
+		if item.Excluded {
+			continue
+		}
+		counted++
+		totalWeight += item.Weight
 		if item.Status != "unanswered" {
 			answeredCount++
 			weightedScoreSum += float64(item.Score) * item.Weight
@@ -170,7 +174,7 @@ func CrossCheckResult(res *Result, m *Manifest) error {
 		return fmt.Errorf("%w: recorded %f, calculated %f", ErrScoreMismatch, res.Aggregate.WeightedScore, expectedWeightedScore)
 	}
 
-	expectedPartial := answeredCount < len(m.Exercises)
+	expectedPartial := answeredCount < counted
 	if res.Aggregate.Partial != expectedPartial {
 		return fmt.Errorf("%w: got %v, expected %v", ErrPartialMismatch, res.Aggregate.Partial, expectedPartial)
 	}

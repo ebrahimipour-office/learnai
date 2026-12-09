@@ -159,6 +159,12 @@
       <span class="badge">{{exType .Type}}</span> <span class="badge">{{difficulty .Difficulty}}</span> <span class="note">{{t "set.weight" .Weight}}</span>
       {{if .External}}<span class="badge warn">{{t "set.external"}}</span>
       <ul class="note">{{range .External}}<li><bdi>{{.Topic}}</bdi> — <bdi>{{.Note}}</bdi></li>{{end}}</ul>{{end}}
+      {{if .Broken}}<span class="badge warn">{{t "set.broken"}}</span>
+      <form method="post" action="/topics/{{$.Panel.ID}}/exercises/{{.ExID}}/unflag" class="inline">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit" class="small">{{t "set.unflag"}}</button></form>
+      {{else if $.Set.Current}}<form method="post" action="/topics/{{$.Panel.ID}}/exercises/{{.ExID}}/flag" class="inline">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input name="reason" maxlength="500" placeholder="{{t "set.flag.reason"}}" aria-label="{{t "set.flag.reason"}}">
+        <button type="submit" class="small">{{t "set.flag"}}</button></form>{{end}}
       {{if .HintTotal}}<div class="hints" id="hint-{{.ExID}}">
         {{with .Hints}}<ol>{{range .}}<li class="md" dir="{{contentDir}}">{{.}}</li>{{end}}</ol>{{end}}
         {{if le .NextHint .HintTotal}}<form method="post" action="/topics/{{$.Panel.ID}}/exercises/{{.ExID}}/hints" class="inline">

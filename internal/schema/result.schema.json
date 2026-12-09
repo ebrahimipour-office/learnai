@@ -86,6 +86,7 @@
               }
             }
           },
+          "excluded": { "type": "boolean" },
           "error_types": {
             "type": "array",
             "items": { "enum": ["conceptual", "logical", "technical", "style", "omission"] }

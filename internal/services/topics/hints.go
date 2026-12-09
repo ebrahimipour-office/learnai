@@ -31,3 +31,28 @@ func (s *Service) RevealHint(ctx context.Context, exerciseID int64, level, n int
 		exerciseID, level, n)
 	return err
 }
+
+// SetBroken flags or unflags an exercise of the current set as broken (T21.2). The reason stays in the DB
+// and never reaches the evaluator (RK5).
+func (s *Service) SetBroken(ctx context.Context, exerciseID int64, broken bool, reason string) error {
+	q, args := `DELETE FROM exercise_flags WHERE exercise_id = ?`, []any{exerciseID}
+	if broken {
+		q, args = `INSERT OR IGNORE INTO exercise_flags (exercise_id, reason) VALUES (?, ?)`, []any{exerciseID, reason}
+	}
+	tx, err := s.db.Writer().BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, q, args...)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		action := map[bool]string{true: "flag_exercise", false: "unflag_exercise"}[broken]
+		if _, err := tx.ExecContext(ctx, `INSERT INTO audit_log (action, target_type, target_id) VALUES (?, 'exercise', ?)`, action, exerciseID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}

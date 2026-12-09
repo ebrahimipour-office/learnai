@@ -249,6 +249,8 @@ func Summary(res *schema.Result, titles map[string]string, flagged map[string]bo
 			st = fmt.Sprintf("%s از تلاش %d", st, *it.CarriedFromAttempt)
 		}
 		switch {
+		case it.Excluded:
+			st = "مستثنا توسط شما (تمرین خراب)"
 		case flagged[it.ExerciseID] && it.Status == "unanswered": // only needs_review flags an unanswered item
 			st = "⚠ نیازمند بازبینی دستی (ارسال نشد؛ نمره ۰)"
 		case flagged[it.ExerciseID]:

@@ -711,3 +711,23 @@ func TestHintsOnlyInRubric(t *testing.T) {
 		t.Errorf("3 hints of 500 runes: %v", err)
 	}
 }
+
+// T21.2: titles the user flagged broken reach focus.avoid, even before any attempt.
+func TestWeaknessesAvoidFlagged(t *testing.T) {
+	e := setup(t)
+	if st, code := e.run(2, good(), `{}`); st != "succeeded" {
+		t.Fatalf("status %s (%s)", st, code)
+	}
+	if _, err := e.db.Writer().Exec(`INSERT INTO exercise_flags (exercise_id, reason) SELECT id, 'x' FROM exercises WHERE ex_id = 'q02'`); err != nil {
+		t.Fatal(err)
+	}
+	f, ok, err := exercises.Weaknesses(context.Background(), e.db.Reader(), 2, 70)
+	if err != nil || !ok || len(f.Avoid) != 1 || f.Weak == nil {
+		t.Fatalf("%+v %v %v", f, ok, err)
+	}
+	var title string
+	_ = e.db.Reader().QueryRow(`SELECT title FROM exercises WHERE ex_id = 'q02'`).Scan(&title)
+	if f.Avoid[0] != title {
+		t.Errorf("avoid %q, want %q", f.Avoid[0], title)
+	}
+}

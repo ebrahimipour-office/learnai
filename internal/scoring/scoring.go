@@ -26,8 +26,12 @@ func ExerciseScore(criteria []schema.CriteriaScore, aiReported int) (score int, 
 // manifest weight). Unanswered items count as 0 whatever their Score field says.
 func Aggregate(items []schema.ResultItem) schema.ResultAggregate {
 	var sum, total float64
-	answered := 0
+	answered, counted := 0, 0
 	for _, it := range items {
+		if it.Excluded {
+			continue
+		}
+		counted++
 		total += it.Weight
 		if it.Status == "unanswered" {
 			continue
@@ -42,8 +46,8 @@ func Aggregate(items []schema.ResultItem) schema.ResultAggregate {
 	return schema.ResultAggregate{
 		WeightedScore: ws,
 		AnsweredCount: answered,
-		TotalCount:    len(items),
-		Partial:       answered < len(items),
+		TotalCount:    counted,
+		Partial:       answered < counted,
 		Formula:       Formula,
 		ComputedBy:    ComputedBy,
 	}
