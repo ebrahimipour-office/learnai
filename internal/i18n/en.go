@@ -129,6 +129,8 @@ var en = map[string]string{
 	"review.next":       "Next",
 	"review.topicpage":  "Topic page",
 	"review.left.both":  "Left: %s cards and %s drills",
+	"review.stats":      "Last 30 days: %s card reviews, %s recalled",
+	"review.stats.box":  "Box %s: %s reviews, %s recalled",
 	"review.left.cards": "Left: %s cards",
 	"review.done":       "Today’s review is done.",
 	"review.weak":       "Weak topics",

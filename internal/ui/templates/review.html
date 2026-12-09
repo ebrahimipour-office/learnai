@@ -15,4 +15,6 @@
 </section>{{end}}
 <p><a href="/topics">{{t "common.back"}}</a></p>
 {{end}}{{end}}
+{{with .CardStats}}{{with index . 0}}<p class="note">{{t "review.stats" (fa .Reviews) (pct .Known .Reviews)}}</p>{{end}}
+<ul class="note">{{range slice . 1}}<li>{{t "review.stats.box" (fa .Box) (fa .Reviews) (pct .Known .Reviews)}}</li>{{end}}</ul>{{end}}
 {{end}}

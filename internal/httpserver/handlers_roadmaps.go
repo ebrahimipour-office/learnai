@@ -83,6 +83,7 @@ type pageData struct {
 	Topics              []*topics.Node
 	Matched, TopicTotal int
 	Resume              *topics.Resume    // T10.4: last opened topic; nil = none
+	CardStats           []topics.CardStat // T20.4: last 30 days on /review; nil = no reviews
 	Review              *topics.Review    // T10.17: «برای مرور»; nil = nothing evaluated yet
 	DueCards            []topics.DueTopic // T11.3: topics with due review cards
 	DueDrills           []topics.DueTopic // T16.6: topics with due drills; nil with run_tests off
@@ -192,7 +193,8 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 		"itemStatus":  func(s string) string { return a.label("label.item", s) },
 		"evalMode":    func(s string) string { return a.label("label.mode", s) },
 		"num":         func(f float64) string { return a.digits(strconv.FormatFloat(f, 'f', 2, 64)) },
-		"fa":          func(v any) string { return a.digits(fmt.Sprint(v)) }, // display counts only; ids, paths and attribute values stay Latin
+		"pct":         func(n, d int) string { return a.digits(fmt.Sprintf("%d%%", (n*100+d/2)/d)) }, // d > 0: only called with Reviews > 0
+		"fa":          func(v any) string { return a.digits(fmt.Sprint(v)) },                         // display counts only; ids, paths and attribute values stay Latin
 		"localTime":   func(s string) string { return localTime(a.uiLang(), s, a.jalali.Load()) },
 		"faDuration":  func(d time.Duration) string { return faDuration(a.uiLang(), d) },
 		"sugKind":     func(s string) string { return a.label("label.sug_kind", s) },

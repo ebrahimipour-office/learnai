@@ -94,10 +94,41 @@ func (s *Service) GradeCard(ctx context.Context, topicID, cardID int64, seenBox 
 		if box != seenBox {
 			return nil
 		}
-		box, wait := NextBox(box, knew)
-		_, err = tx.ExecContext(ctx, `UPDATE flashcards SET box = ?, due_at = ? WHERE id = ?`, box, now.Add(wait).UTC().Format(dbTime), cardID)
+		after, wait := NextBox(box, knew)
+		if _, err = tx.ExecContext(ctx, `UPDATE flashcards SET box = ?, due_at = ? WHERE id = ?`, after, now.Add(wait).UTC().Format(dbTime), cardID); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO card_reviews (card_id, knew, box_before, box_after, reviewed_at) VALUES (?, ?, ?, ?, ?)`,
+			cardID, knew, box, after, now.UTC().Format(dbTime))
 		return err
 	})
+}
+
+// CardStat is the review count and recalled count for one box (Box 0 = all boxes, in CardStats' first row).
+type CardStat struct{ Box, Reviews, Known int }
+
+// CardStats counts card reviews since the given time: the first row is the total (Box 0), then one row per box, by box before the grade.
+func (s *Service) CardStats(ctx context.Context, since time.Time) ([]CardStat, error) {
+	rows, err := s.db.Reader().QueryContext(ctx, `SELECT box_before, COUNT(*), SUM(knew) FROM card_reviews WHERE reviewed_at >= ? GROUP BY box_before ORDER BY box_before`,
+		since.UTC().Format(dbTime))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []CardStat{{}}
+	for rows.Next() {
+		var c CardStat
+		if err := rows.Scan(&c.Box, &c.Reviews, &c.Known); err != nil {
+			return nil, err
+		}
+		out[0].Reviews += c.Reviews
+		out[0].Known += c.Known
+		out = append(out, c)
+	}
+	if out[0].Reviews == 0 {
+		return nil, rows.Err()
+	}
+	return out, rows.Err()
 }
 
 // RetireCards hides the topic's cards and drills of older lesson versions from review (T20.2); rows are kept.
