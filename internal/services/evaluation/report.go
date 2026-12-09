@@ -20,6 +20,7 @@ type Evaluation struct {
 		CriterionID string `json:"criterion_id"`
 		Awarded     int    `json:"awarded"`
 		Comment     string `json:"comment"`
+		Evidence    string `json:"evidence"`
 	} `json:"criteria_scores"`
 	Score  int `json:"score"`
 	Errors []struct {
@@ -71,9 +72,15 @@ func Report(in ReportInput) ([]byte, schema.ResultItem, []string) {
 	}
 	awarded := map[string]int{}
 	comments := map[string]string{}
+	evidence := map[string]string{}
+	unmatched := false
 	var cs []schema.CriteriaScore
 	for _, c := range in.Eval.CriteriaScores {
 		awarded[c.CriterionID], comments[c.CriterionID] = c.Awarded, c.Comment
+		if c.Evidence != "" {
+			evidence[c.CriterionID] = c.Evidence
+			unmatched = unmatched || c.Awarded > 0 && !QuoteInAnswer(in.Answer, c.Evidence)
+		}
 	}
 	for _, c := range in.Rubric.Criteria { // rubric order, so reports and result.json are stable
 		cs = append(cs, schema.CriteriaScore{CriterionID: c.ID, Awarded: awarded[c.ID], Max: c.MaxPoints})
@@ -81,6 +88,9 @@ func Report(in ReportInput) ([]byte, schema.ResultItem, []string) {
 	score, mismatch := scoring.ExerciseScore(cs, in.Eval.Score)
 	sha := fsx.HashBytes(in.Answer)
 	flags := Flags(in.Answer, in.TemplateNormSHA, score)
+	if unmatched {
+		flags = append(flags, FlagEvidenceUnmatched)
+	}
 	if in.Compile != nil && in.Compile.Status == compileFailed {
 		flags = append(flags, FlagCompileFailed)
 	}
@@ -113,6 +123,15 @@ func Report(in ReportInput) ([]byte, schema.ResultItem, []string) {
 	b.WriteString("| معیار | شرح | امتیاز | حداکثر | نظر |\n|---|---|---|---|---|\n")
 	for _, c := range in.Rubric.Criteria {
 		fmt.Fprintf(&b, "| %s | %s | %d | %d | %s |\n", cell(c.ID), cell(c.Description), awarded[c.ID], c.MaxPoints, cell(comments[c.ID]))
+	}
+	var quotes []string
+	for _, c := range in.Rubric.Criteria {
+		if e := evidence[c.ID]; e != "" {
+			quotes = append(quotes, fmt.Sprintf("- %s: «%s»", c.ID, cell(e)))
+		}
+	}
+	if len(quotes) > 0 {
+		b.WriteString("\n**نقل‌قول از پاسخ برای هر معیار:**\n\n" + strings.Join(quotes, "\n") + "\n")
 	}
 
 	for _, c := range []struct {

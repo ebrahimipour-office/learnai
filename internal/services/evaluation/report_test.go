@@ -149,3 +149,35 @@ func TestFlags(t *testing.T) {
 		t.Errorf("unknown template hash flagged: %v", f)
 	}
 }
+
+// T20.7: a real quote is shown, a fabricated one on an awarded criterion flags, the score never moves.
+func TestReportEvidence(t *testing.T) {
+	run := func(c1, c2 string, a1 int) (string, int, []string) {
+		ev := testEval(t)
+		for i := range ev.CriteriaScores {
+			switch ev.CriteriaScores[i].CriterionID {
+			case "c1":
+				ev.CriteriaScores[i].Evidence, ev.CriteriaScores[i].Awarded = c1, a1
+			case "c2":
+				ev.CriteriaScores[i].Evidence = c2
+			}
+		}
+		md, item, flags := Report(ReportInput{Weight: 1, Question: []byte("## [q01] a\n"), Answer: []byte("مقدار   صفر است"), Rubric: testRubric, Eval: ev})
+		return string(md), item.Score, flags
+	}
+	if md, _, f := run("مقدار صفر", "", 50); len(f) != 0 || !strings.Contains(md, "«مقدار صفر»") {
+		t.Errorf("real quote: flags %v", f)
+	}
+	if _, s, f := run("ساختگی", "", 50); len(f) != 1 || f[0] != FlagEvidenceUnmatched || s != 80 {
+		t.Errorf("fabricated: flags %v score %d", f, s)
+	}
+	if _, _, f := run("", "", 50); len(f) != 0 {
+		t.Errorf("no evidence: flags %v", f)
+	}
+	if _, _, f := run("", "ساختگی", 50); len(f) != 1 { // c2 has 30 awarded
+		t.Errorf("c2 fabricated: flags %v", f)
+	}
+	if _, _, f := run("ساختگی", "", 0); len(f) != 0 {
+		t.Errorf("awarded 0: flags %v", f)
+	}
+}

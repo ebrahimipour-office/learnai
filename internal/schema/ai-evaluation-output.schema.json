@@ -25,7 +25,8 @@
         "properties": {
           "criterion_id": { "type": "string" },
           "awarded": { "type": "integer", "minimum": 0 },
-          "comment": { "type": "string", "maxLength": 2000 }
+          "comment": { "type": "string", "maxLength": 2000 },
+          "evidence": { "type": "string", "maxLength": 300 }
         }
       }
     },

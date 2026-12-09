@@ -2,6 +2,7 @@ package evaluation
 
 import (
 	"regexp"
+	"strings"
 
 	"learninghub/internal/fsx"
 )
@@ -14,6 +15,7 @@ const (
 	FlagNeedsReview       = "needs_review"        // over max_answer_bytes or binary: never sent, scored 0 (RK17, CR-09)
 	FlagCompileFailed     = "compile_failed"      // T11.4: go vet rejected the Go answer
 	FlagTestsFailed       = "tests_failed"        // T12.4: the rubric's go test failed against the answer
+	FlagEvidenceUnmatched = "evidence_unmatched"  // T20.7: a quoted evidence is not in the answer
 )
 
 // templateHighScore is the score from which an unchanged template is suspicious.
@@ -23,6 +25,7 @@ var flagText = map[string]string{
 	FlagInjection:         "پاسخ شامل متنی شبیه دستور به ارزیاب است؛ نمره فقط جمع امتیاز معیارهاست و باید بازبینی شود.",
 	FlagTemplateHighScore: "پاسخ جز فاصله‌گذاری با قالب اولیه فرقی ندارد ولی نمره بالا گرفته است.",
 	FlagCompileFailed:     "پاسخ Go با `go vet` کامپایل نشد؛ خطا در بخش «بررسی کامپایل» آمده است.",
+	FlagEvidenceUnmatched: "نقل‌قولی که AI برای امتیاز یک معیار آورده در پاسخ شما پیدا نشد؛ نمره این معیار را بازبینی کنید.",
 	FlagTestsFailed:       "آزمون‌های پنهان (`go test`) روی پاسخ رد شدند؛ خروجی در بخش «آزمون‌ها» آمده است. آزمون را AI نوشته و ممکن است خودش خطا داشته باشد.",
 }
 
@@ -44,4 +47,11 @@ func Flags(answer []byte, templateNormSHA string, score int) []string {
 		f = append(f, FlagTemplateHighScore)
 	}
 	return f
+}
+
+// QuoteInAnswer reports whether quote appears in the answer text, ignoring whitespace differences.
+// An empty quote never matches.
+func QuoteInAnswer(answer []byte, quote string) bool {
+	q := strings.Join(strings.Fields(quote), " ")
+	return q != "" && strings.Contains(strings.Join(strings.Fields(fsx.ExtractAnswerContent(answer)), " "), q)
 }
