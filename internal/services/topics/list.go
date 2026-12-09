@@ -2,6 +2,7 @@
 package topics
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -16,9 +17,10 @@ import (
 
 // Filter narrows the list. Empty fields match everything.
 type Filter struct {
-	Query    string // matched against titles and lesson text after lessons.SearchFold
-	Status   string // topics.status
-	Archived bool   // also list archived topics (T9.12); hidden by default
+	Query     string  // matched against titles and lesson text after lessons.SearchFold
+	Status    string  // topics.status
+	Archived  bool    // also list archived topics (T9.12); hidden by default
+	MasteryAt float64 // config review.mastery_at; 0 = 85 (T20.5)
 }
 
 // Node is a roadmap, a group or a topic. A topic's Items are its tree-rule children (§13.6).
@@ -32,6 +34,7 @@ type Node struct {
 	Status, State, Origin string
 	Score                 sql.NullFloat64 // latest attempt of the current exercise set
 	Partial               bool
+	Mastered              bool   // T20.5: latest attempt is full, unflagged and at or above the threshold
 	Busy                  bool   // has a queued or running job
 	Missing               int    // registered files last seen missing by sync
 	InLesson              bool   // the query matched only the current lesson's text (T9.15)
@@ -39,6 +42,7 @@ type Node struct {
 
 	// Roadmap fields (T9.8): over all active topics of the roadmap, whatever the filter
 	Done, Total int             // evaluated / all active topics
+	MasteredN   int             // of Total (T20.5)
 	Avg         sql.NullFloat64 // mean latest score of the topics that have one
 	NextID      int64           // first active topic in roadmap order with work under way, else the first not started (T10.4); 0 = all done
 	NextTitle   string
@@ -48,8 +52,12 @@ type Node struct {
 const latestAttempt = `
 		WITH latest AS (
 		  SELECT s.topic_id, a.topic_score, a.is_partial,
+		         EXISTS (SELECT 1 FROM attempt_items i, json_each(i.flags) f WHERE i.attempt_id = a.id AND f.value IN ('compile_failed', 'tests_failed')) AS flagged,
 		         ROW_NUMBER() OVER (PARTITION BY s.topic_id ORDER BY a.attempt_no DESC) AS rn
 		  FROM attempts a JOIN exercise_sets s ON s.id = a.set_id AND s.is_current = 1)`
+
+// masteredSQL is true for a topic whose latest attempt (alias l) is full, unflagged and scores at least ? (T20.5).
+const masteredSQL = `COALESCE(l.topic_score >= ? AND NOT l.is_partial AND NOT l.flagged, 0)`
 
 type Service struct {
 	db   *store.DB
@@ -62,6 +70,7 @@ func NewService(db *store.DB, root *fsx.Root) *Service { return &Service{db: db,
 // topic. total is the number of topics before filtering, so the page can tell "no match" from "empty".
 func (s *Service) List(ctx context.Context, f Filter) (tree []*Node, matched, total int, err error) {
 	q := roadmap.Normalize(f.Query)
+	mastery := cmp.Or(f.MasteryAt, 85)
 	if err = s.db.Reader().QueryRowContext(ctx, `SELECT COUNT(*) FROM topics`).Scan(&total); err != nil {
 		return nil, 0, 0, err
 	}
@@ -116,7 +125,7 @@ func (s *Service) List(ctx context.Context, f Filter) (tree []*Node, matched, to
 	}
 
 	baseQuery := latestAttempt + `
-		SELECT r.id, r.title, t.id, t.group_id, t.parent_id, t.title, t.status, t.state, t.origin, l.topic_score, COALESCE(l.is_partial, 0),
+		SELECT r.id, r.title, t.id, t.group_id, t.parent_id, t.title, t.status, t.state, t.origin, l.topic_score, COALESCE(l.is_partial, 0), COALESCE(l.flagged, 0),
 		       IN_LESSON,
 		       EXISTS (SELECT 1 FROM jobs j WHERE j.topic_id = t.id AND j.status IN ('queued','running')),
 		       (SELECT COUNT(*) FROM files f WHERE f.topic_id = t.id AND f.presence = 'missing')
@@ -197,10 +206,12 @@ func (s *Service) List(ctx context.Context, f Filter) (tree []*Node, matched, to
 		var rid int64
 		var rtitle string
 		var gid, pid sql.NullInt64
+		var flagged bool
 		t := &Node{Kind: "topic", Query: f.Query}
-		if err := rows.Scan(&rid, &rtitle, &t.ID, &gid, &pid, &t.Title, &t.Status, &t.State, &t.Origin, &t.Score, &t.Partial, &t.InLesson, &t.Busy, &t.Missing); err != nil {
+		if err := rows.Scan(&rid, &rtitle, &t.ID, &gid, &pid, &t.Title, &t.Status, &t.State, &t.Origin, &t.Score, &t.Partial, &flagged, &t.InLesson, &t.Busy, &t.Missing); err != nil {
 			return nil, 0, 0, err
 		}
+		t.Mastered = t.Score.Valid && t.Score.Float64 >= mastery && !t.Partial && !flagged
 		rm := roadmaps[rid]
 		if rm == nil {
 			rm = &Node{Kind: "roadmap", ID: rid, Title: rtitle}
@@ -218,25 +229,26 @@ func (s *Service) List(ctx context.Context, f Filter) (tree []*Node, matched, to
 	if err := rows.Err(); err != nil {
 		return nil, 0, 0, err
 	}
-	return tree, matched, total, s.progress(ctx, roadmaps)
+	return tree, matched, total, s.progress(ctx, roadmaps, mastery)
 }
 
 // progress fills the roadmap nodes' T9.8 fields. It ignores the filter on purpose: the bar shows how
 // far the whole roadmap is, so a search does not make it look finished.
-func (s *Service) progress(ctx context.Context, roadmaps map[int64]*Node) error {
+func (s *Service) progress(ctx context.Context, roadmaps map[int64]*Node, mastery float64) error {
 	if len(roadmaps) == 0 {
 		return nil
 	}
 	rows, err := s.db.Reader().QueryContext(ctx, latestAttempt+`,
 		next AS (
-		  SELECT roadmap_id, id, title, ROW_NUMBER() OVER (PARTITION BY roadmap_id ORDER BY status = 'created', ord) AS rn
-		  FROM topics WHERE state = 'active' AND status <> 'evaluated')
-		SELECT t.roadmap_id, COUNT(*), SUM(t.status = 'evaluated'), AVG(l.topic_score), COALESCE(n.id, 0), COALESCE(n.title, '')
+		  SELECT t.roadmap_id, t.id, t.title, ROW_NUMBER() OVER (PARTITION BY t.roadmap_id ORDER BY t.status = 'created', t.ord) AS rn
+		  FROM topics t LEFT JOIN latest l ON l.topic_id = t.id AND l.rn = 1
+		  WHERE t.state = 'active' AND NOT `+masteredSQL+`)
+		SELECT t.roadmap_id, COUNT(*), SUM(t.status = 'evaluated'), SUM(`+masteredSQL+`), AVG(l.topic_score), COALESCE(n.id, 0), COALESCE(n.title, '')
 		FROM topics t
 		LEFT JOIN latest l ON l.topic_id = t.id AND l.rn = 1
 		LEFT JOIN next n ON n.roadmap_id = t.roadmap_id AND n.rn = 1
 		WHERE t.state = 'active'
-		GROUP BY t.roadmap_id`)
+		GROUP BY t.roadmap_id`, mastery, mastery)
 	if err != nil {
 		return fmt.Errorf("roadmap progress: %w", err)
 	}
@@ -244,11 +256,11 @@ func (s *Service) progress(ctx context.Context, roadmaps map[int64]*Node) error 
 	for rows.Next() {
 		var rid int64
 		var p Node
-		if err := rows.Scan(&rid, &p.Total, &p.Done, &p.Avg, &p.NextID, &p.NextTitle); err != nil {
+		if err := rows.Scan(&rid, &p.Total, &p.Done, &p.MasteredN, &p.Avg, &p.NextID, &p.NextTitle); err != nil {
 			return err
 		}
 		if rm := roadmaps[rid]; rm != nil {
-			rm.Total, rm.Done, rm.Avg, rm.NextID, rm.NextTitle = p.Total, p.Done, p.Avg, p.NextID, p.NextTitle
+			rm.Total, rm.Done, rm.MasteredN, rm.Avg, rm.NextID, rm.NextTitle = p.Total, p.Done, p.MasteredN, p.Avg, p.NextID, p.NextTitle
 		}
 	}
 	return rows.Err()

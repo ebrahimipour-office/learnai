@@ -17,7 +17,7 @@ var statusOrder = []domain.TopicStatus{domain.StatusCreated, domain.StatusConten
 
 func (a *app) listTopics(w http.ResponseWriter, r *http.Request) {
 	f := topics.Filter{Query: r.URL.Query().Get("q"), Status: r.URL.Query().Get("status"),
-		Archived: r.URL.Query().Get("archived") == "1"}
+		Archived: r.URL.Query().Get("archived") == "1", MasteryAt: a.settings.Review.MasteryAt}
 	if a.label("label.status", f.Status) == "" {
 		f.Status = "" // unknown status: show everything rather than an empty page
 	}

@@ -234,6 +234,8 @@ var en = map[string]string{
 	"topics.batch.all":       "Whole roadmap",
 	"topics.batch.lessons":   "Lessons",
 	"topics.batch.exercises": "Exercises",
+	"topics.mastered":        "%s of %s mastered",
+	"status.mastered":        "Mastered",
 	"topics.partial":         "partial",
 	"topics.inlesson":        "in lesson text",
 	"topics.busy":            "running",

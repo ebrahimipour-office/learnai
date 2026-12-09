@@ -55,6 +55,7 @@ type EvalConfig struct {
 type ReviewConfig struct {
 	ScoreBelow float64 `toml:"score_below"` // latest score under this is "low"
 	StaleDays  int     `toml:"stale_days"`  // latest evaluation older than this is "stale"
+	MasteryAt  float64 `toml:"mastery_at"`  // T20.5: latest full, unflagged score at or above this = mastered
 }
 
 // AdapterConfig: the top-level keys configure agy; [adapter.claude] and [adapter.codex] the other
@@ -178,7 +179,7 @@ func DefaultConfig(defaultBaseDir string) Config {
 		Editor: EditorConfig{
 			Command: "",
 		},
-		Review: ReviewConfig{ScoreBelow: 70, StaleDays: 14},
+		Review: ReviewConfig{ScoreBelow: 70, StaleDays: 14, MasteryAt: 85},
 	}
 }
 
@@ -374,6 +375,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Review.ScoreBelow <= 0 || c.Review.ScoreBelow > 100 {
 		c.Review.ScoreBelow = 70
+	}
+	if c.Review.MasteryAt <= 0 || c.Review.MasteryAt > 100 {
+		c.Review.MasteryAt = 85
 	}
 	if c.Review.StaleDays < 1 {
 		c.Review.StaleDays = 14

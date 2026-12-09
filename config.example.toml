@@ -127,3 +127,5 @@ command = ""
 [review]
 score_below = 70
 stale_days = 14
+# «مسلط»: آخرین تلاش کامل (نه ناقص) بدون پرچم compile_failed/tests_failed با نمره حداقل mastery_at (۱ تا ۱۰۰)
+mastery_at = 85

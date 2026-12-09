@@ -53,7 +53,7 @@
     <h2><bdi>{{.Title}}</bdi></h2>
     {{if .Total}}<p class="roadmap-progress">
       <progress max="{{.Total}}" value="{{.Done}}" aria-label="{{t "topics.progress" .Title}}"></progress>
-      <span class="note">{{t "topics.evaluated" (fa .Done) (fa .Total)}}{{if .Avg.Valid}} · {{t "topics.avg"}} <span class="score">{{num .Avg.Float64}}</span>{{end}}</span>
+      <span class="note">{{t "topics.evaluated" (fa .Done) (fa .Total)}} · {{t "topics.mastered" (fa .MasteredN) (fa .Total)}}{{if .Avg.Valid}} · {{t "topics.avg"}} <span class="score">{{num .Avg.Float64}}</span>{{end}}</span>
       {{if .NextID}}<a href="/topics/{{.NextID}}">{{t "topics.continue"}} <bdi>{{.NextTitle}}</bdi></a>{{end}}
     </p>{{end}}
     <details{{if $open}} open{{else}} data-roadmap="{{.ID}}"{{end}}><summary>{{t "topics.list"}}<span class="sr-only"> <bdi>{{.Title}}</bdi></span></summary>
@@ -78,7 +78,7 @@
 <li class="topic{{if eq .State "archived"}} archived{{end}}">
   <a href="/topics/{{.ID}}{{with .Query}}?q={{.}}{{end}}"><bdi>{{.Title}}</bdi></a>
   {{template "mini-steps" .Status}}
-  {{if .Score.Valid}}<span class="score">{{num .Score.Float64}}</span>{{if .Partial}} <span class="badge warn">{{t "topics.partial"}}</span>{{end}}{{end}}
+  {{if .Score.Valid}}<span class="score">{{num .Score.Float64}}</span>{{if .Partial}} <span class="badge warn">{{t "topics.partial"}}</span>{{end}}{{if .Mastered}} <span class="badge">{{t "status.mastered"}}</span>{{end}}{{end}}
   {{if eq .Origin "suggested"}}<span class="badge suggested">{{t "common.suggested"}}</span>{{end}}
   {{if eq .State "archived"}}<span class="badge">{{t "common.archived"}}</span>{{end}}
   {{if .InLesson}}<span class="badge">{{t "topics.inlesson"}}</span>{{end}}

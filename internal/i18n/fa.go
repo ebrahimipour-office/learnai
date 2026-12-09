@@ -234,6 +234,8 @@ var fa = map[string]string{
 	"topics.batch.all":       "کل نقشه راه",
 	"topics.batch.lessons":   "درس‌ها",
 	"topics.batch.exercises": "تمرین‌ها",
+	"topics.mastered":        "%s از %s مسلط",
+	"status.mastered":        "مسلط",
 	"topics.partial":         "ناقص",
 	"topics.inlesson":        "در متن درس",
 	"topics.busy":            "در حال اجرا",

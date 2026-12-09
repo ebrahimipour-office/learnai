@@ -3,6 +3,7 @@ package topics_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -208,12 +209,13 @@ func TestListRoadmapProgress(t *testing.T) {
 			t.Fatalf("want 1 roadmap, got %d", len(tree))
 		}
 		rm := tree[0]
-		if rm.Done != done || rm.Total != total || rm.NextID != next || rm.Avg.Valid {
-			t.Errorf("%+v: got done=%d total=%d next=%d avg=%v, want %d/%d next=%d no avg", f, rm.Done, rm.Total, rm.NextID, rm.Avg, done, total, next)
+		if rm.Done != done || rm.Total != total || rm.NextID != next {
+			t.Errorf("%+v: got done=%d total=%d next=%d avg=%v, want %d/%d next=%d", f, rm.Done, rm.Total, rm.NextID, rm.Avg, done, total, next)
 		}
 	}
 	check(topics.Filter{}, 0, 3, ids[0])
 	exec(`UPDATE topics SET status = 'evaluated' WHERE id = ?`, ids[0])
+	seedAttempt(t, db, ids[0], 90, 0, "")
 	check(topics.Filter{}, 1, 3, ids[1])
 	check(topics.Filter{Query: "گوروتین"}, 1, 3, ids[1]) // filter narrows the tree, not the stats
 	// T10.4: a topic with work under way comes before an earlier one not yet started
@@ -223,7 +225,64 @@ func TestListRoadmapProgress(t *testing.T) {
 	exec(`UPDATE topics SET state = 'archived' WHERE id = ?`, ids[1])
 	check(topics.Filter{}, 1, 2, ids[2])
 	exec(`UPDATE topics SET status = 'evaluated' WHERE id = ?`, ids[2])
+	check(topics.Filter{}, 2, 2, ids[2]) // evaluated but never attempted is not mastered (T20.5)
+	seedAttempt(t, db, ids[2], 90, 0, "")
 	check(topics.Filter{}, 2, 2, 0)
+}
+
+// seedAttempt gives the topic a current exercise set with one attempt (and, with flag, one item carrying it).
+func seedAttempt(t *testing.T, db *store.DB, topic int64, score float64, partial int, flag string) {
+	t.Helper()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Writer().Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base := topic * 10
+	for i := int64(1); i <= 5; i++ {
+		exec(`INSERT INTO files (id, topic_id, kind, rel_path, sha256, size_bytes) VALUES (?, ?, 'result', ?, 'x', 1)`, base+i, topic, fmt.Sprintf("seed/%d/%d", topic, i))
+	}
+	exec(`INSERT INTO exercise_sets (id, topic_id, version, exercises_file, manifest_file, rubric_file, is_current) VALUES (?, ?, 1, ?, ?, ?, 1)`, base, topic, base+1, base+2, base+3)
+	exec(`INSERT INTO attempts (id, set_id, attempt_no, mode, rubric_version, topic_score, answered_count, total_count, is_partial, result_file, summary_file, started_at, finished_at)
+		VALUES (?, ?, 1, 'full', 1, ?, 1, 1, ?, ?, ?, 'x', 'x')`, base, base, score, partial, base+4, base+5)
+	if flag != "" {
+		exec(`INSERT INTO exercises (id, set_id, ex_id, ord, title, type, difficulty, weight, answer_file_id, template_sha256) VALUES (?, ?, 'q01', 1, 't', 'coding', 'easy', 1, ?, 'x')`, base, base, base+1)
+		exec(`INSERT INTO attempt_items (attempt_id, exercise_id, status, score, flags) VALUES (?, ?, 'evaluated', 90, ?)`, base, base, `["`+flag+`"]`)
+	}
+}
+
+// T20.5: mastered = latest attempt full, unflagged, at or above the threshold (default 85).
+func TestListMastery(t *testing.T) {
+	s, db := setup(t, "# A\n## T1\n## T2\n## T3\n## T4\n## T5\n")
+	var ids []int64
+	rows, err := db.Writer().Query(`SELECT id FROM topics ORDER BY ord`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id int64
+		_ = rows.Scan(&id)
+		ids = append(ids, id)
+	}
+	rows.Close()
+	seedAttempt(t, db, ids[0], 90, 0, "")
+	seedAttempt(t, db, ids[1], 90, 1, "")
+	seedAttempt(t, db, ids[2], 90, 0, "tests_failed")
+	seedAttempt(t, db, ids[3], 84, 0, "")
+	tree, _, _ := list(t, s, topics.Filter{})
+	want := []bool{true, false, false, false, false}
+	for i, n := range tree[0].Items {
+		if n.Mastered != want[i] {
+			t.Errorf("topic %d mastered = %v, want %v", i+1, n.Mastered, want[i])
+		}
+	}
+	if rm := tree[0]; rm.MasteredN != 1 || rm.NextID != ids[1] {
+		t.Errorf("roadmap mastered=%d next=%d, want 1 and %d (first non-mastered)", rm.MasteredN, rm.NextID, ids[1])
+	}
+	if tree, _, _ := list(t, s, topics.Filter{MasteryAt: 80}); tree[0].MasteredN != 2 { // 84 now passes
+		t.Errorf("threshold 80: mastered = %d, want 2", tree[0].MasteredN)
+	}
 }
 
 func TestListEmpty(t *testing.T) {
