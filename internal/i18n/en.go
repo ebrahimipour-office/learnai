@@ -331,6 +331,8 @@ var en = map[string]string{
 	"topic.cards.nokeywords": "The current lesson has no keywords; cards are built from keywords.",
 	"topic.cards.hint":       "Up to 10 cards from the current lesson’s %s keywords.",
 	"topic.cards.due":        "%s of %s cards are due for review.",
+	"cards.from_version":     "from lesson v%s",
+	"cards.retire":           "Retire old cards",
 	"topic.cards.later":      "The next card is due in the coming days.",
 	"topic.drills":           "Predict the output",
 	"topic.drills.make":      "Build drills",

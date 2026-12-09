@@ -71,15 +71,20 @@
   </section>
   {{with .Deck}}<section id="cards" class="qa" aria-labelledby="cards-title">
     <h2 id="cards-title">{{t "topic.cards"}}</h2>
-    {{if eq .Total 0}}
+    {{if eq .Current 0}}
     <form method="post" action="/topics/{{$.Panel.ID}}/jobs/flashcards" hx-post="/topics/{{$.Panel.ID}}/jobs/flashcards" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
       <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
       <button type="submit"{{if or $.Panel.Busy (eq .Keywords 0)}} disabled{{end}}>{{t "topic.cards.make"}}</button>
       <span class="hint">{{if eq .Keywords 0}}{{t "topic.cards.nokeywords"}}{{else}}{{t "topic.cards.hint" (fa .Keywords)}}{{end}}</span>
     </form>
-    {{else}}
+    {{end}}
+    {{if .Total}}
     <p class="note">{{t "topic.cards.due" (fa (len .Due)) (fa .Total)}}{{if not .Due}} {{t "topic.cards.later"}}{{end}}</p>
     {{range $.Cards}}{{template "card-item" (item $.Panel.ID $.CSRF "" .)}}{{end}}
+    {{if gt .Total .Current}}<form method="post" action="/topics/{{$.Panel.ID}}/cards/retire">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="confirm" value="1">
+      <button type="submit">{{t "cards.retire"}}</button>
+    </form>{{end}}
     {{end}}
   </section>{{end}}
   {{if .RunTests}}{{with .Drills}}<section id="drills" class="qa" aria-labelledby="drills-title">

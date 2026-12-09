@@ -98,7 +98,23 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 			return err
 		}
 	}
-	if in.Files["task.json"], err = json.MarshalIndent(map[string]any{"topic": title, "language": s.Language, "error_types": focus.ErrorTypes}, "", "  "); err != nil {
+	existing := []string{}
+	rows, err := db.QueryContext(ctx, `SELECT concept FROM drills WHERE topic_id = ? AND retired_at IS NULL ORDER BY id`, j.TopicID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var c string
+		if err := rows.Scan(&c); err != nil {
+			return err
+		}
+		existing = append(existing, c)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if in.Files["task.json"], err = json.MarshalIndent(map[string]any{"topic": title, "language": s.Language, "error_types": focus.ErrorTypes, "existing_concepts": existing}, "", "  "); err != nil {
 		return err
 	}
 	req, err := (&prompt.Composer{Root: s.Root}).Compose(in)

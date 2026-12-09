@@ -54,7 +54,7 @@ func (a *app) showReview(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case d.Next != nil && d.Next.Card != nil:
 		c := d.Next.Card
-		d.NextCard = &cardRow{c.ID, c.Box, render.Markdown([]byte(c.Front)), render.Markdown([]byte(c.Back))}
+		d.NextCard = &cardRow{c.ID, c.Box, c.From, render.Markdown([]byte(c.Front)), render.Markdown([]byte(c.Back))}
 	case d.Next == nil:
 		rc := a.settings.Review
 		if d.Review, err = a.topics.Review(r.Context(), cmp.Or(rc.ScoreBelow, 70), cmp.Or(rc.StaleDays, 14), time.Now()); err != nil {

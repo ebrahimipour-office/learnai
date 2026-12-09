@@ -35,7 +35,7 @@ type Calibration struct {
 // Drills returns the topic's drills, the ones due at now and the confidence calibration of their answers.
 func (s *Service) Drills(ctx context.Context, topicID int64, now time.Time) (*DrillSet, error) {
 	rows, err := s.db.Reader().QueryContext(ctx, `SELECT id, concept, program, box, due_at <= ? FROM drills
-		WHERE topic_id = ? ORDER BY due_at, id`, now.UTC().Format(dbTime), topicID)
+		WHERE topic_id = ? AND retired_at IS NULL ORDER BY due_at, id`, now.UTC().Format(dbTime), topicID)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +95,7 @@ func (s *Service) AnswerDrill(ctx context.Context, topicID, drillID int64, choic
 		var kind, expected string
 		var box int
 		var due bool
-		err := tx.QueryRowContext(ctx, `SELECT kind, expected, box, due_at <= ? FROM drills WHERE id = ? AND topic_id = ?`,
+		err := tx.QueryRowContext(ctx, `SELECT kind, expected, box, due_at <= ? FROM drills WHERE id = ? AND topic_id = ? AND retired_at IS NULL`,
 			now.UTC().Format(dbTime), drillID, topicID).Scan(&kind, &expected, &box, &due)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: drill %d", domain.ErrNotFound, drillID)

@@ -1,7 +1,7 @@
 {{/* T18.3: review items shared by the topic page and /review. item gives TopicID, CSRF, Return ("" or "review") and X, the card or drill. */}}
 {{define "card-item"}}<div class="card-item">
       <div class="md" dir="{{contentDir}}">{{.X.Front}}</div>
-      <details><summary>{{t "items.show"}} <span class="note">· {{t "items.box" (fa .X.Box)}}</span></summary>
+      <details><summary>{{t "items.show"}} <span class="note">· {{t "items.box" (fa .X.Box)}}</span>{{if .X.From}} <span class="note">· {{t "cards.from_version" (fa .X.From)}}</span>{{end}}</summary>
         <div class="md" dir="{{contentDir}}">{{.X.Back}}</div>
         <form method="post" action="/topics/{{.TopicID}}/cards/{{.X.ID}}" class="grade">
           <input type="hidden" name="csrf_token" value="{{.CSRF}}">

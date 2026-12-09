@@ -27,35 +27,36 @@ func NextBox(box int, knew bool) (int, time.Duration) {
 	return box, time.Duration(1<<(box-1)) * 24 * time.Hour
 }
 
-// Flashcard is one review card of the current lesson; Front and Back are raw Markdown.
+// Flashcard is one review card; Front and Back are raw Markdown.
 type Flashcard struct {
 	ID          int64
 	Front, Back string
 	Box         int
+	From        int // lesson version the card came from when it is not the current one; 0 = current
 }
+
+// fromVersion is the SQL for Flashcard.From; lv is the card's lesson_versions row.
+const fromVersion = `CASE WHEN lv.is_current = 1 THEN 0 ELSE lv.version END`
 
 // Deck is the lesson tab's card section.
 type Deck struct {
 	Keywords int         // keywords of the current lesson; 0 = cards cannot be built
-	Total    int         // cards of the current lesson version
+	Total    int         // cards not retired, of any lesson version
+	Current  int         // of those, cards of the current lesson version
 	Due      []Flashcard // due at now, oldest due first
 }
 
-// Deck returns the cards of the topic's current lesson version. Cards of older versions stay in the
-// table but are not shown.
+// Deck returns the topic's cards that are not retired, of any lesson version (T20.2).
 func (s *Service) Deck(ctx context.Context, topicID int64, now time.Time) (*Deck, error) {
 	d := &Deck{}
-	var vid int64
-	err := s.db.Reader().QueryRowContext(ctx, `SELECT id, COALESCE(json_array_length(keywords), 0) FROM lesson_versions
-		WHERE topic_id = ? AND is_current = 1`, topicID).Scan(&vid, &d.Keywords)
-	if errors.Is(err, sql.ErrNoRows) {
-		return d, nil
-	}
-	if err != nil {
+	err := s.db.Reader().QueryRowContext(ctx, `SELECT COALESCE(json_array_length(keywords), 0) FROM lesson_versions
+		WHERE topic_id = ? AND is_current = 1`, topicID).Scan(&d.Keywords)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
-	rows, err := s.db.Reader().QueryContext(ctx, `SELECT id, front, back, box, due_at <= ? FROM flashcards
-		WHERE lesson_version_id = ? ORDER BY due_at, id`, now.UTC().Format(dbTime), vid)
+	rows, err := s.db.Reader().QueryContext(ctx, `SELECT f.id, f.front, f.back, f.box, `+fromVersion+`, f.due_at <= ?
+		FROM flashcards f JOIN lesson_versions lv ON lv.id = f.lesson_version_id
+		WHERE f.topic_id = ? AND f.retired_at IS NULL ORDER BY f.due_at, f.id`, now.UTC().Format(dbTime), topicID)
 	if err != nil {
 		return nil, err
 	}
@@ -63,10 +64,13 @@ func (s *Service) Deck(ctx context.Context, topicID int64, now time.Time) (*Deck
 	for rows.Next() {
 		var c Flashcard
 		var due bool
-		if err := rows.Scan(&c.ID, &c.Front, &c.Back, &c.Box, &due); err != nil {
+		if err := rows.Scan(&c.ID, &c.Front, &c.Back, &c.Box, &c.From, &due); err != nil {
 			return nil, err
 		}
 		d.Total++
+		if c.From == 0 {
+			d.Current++
+		}
 		if due {
 			d.Due = append(d.Due, c)
 		}
@@ -74,14 +78,13 @@ func (s *Service) Deck(ctx context.Context, topicID int64, now time.Time) (*Deck
 	return d, rows.Err()
 }
 
-// GradeCard moves a due-or-not card of the topic's current lesson to its next Leitner box.
-// A card of another topic or an older lesson version is domain.ErrNotFound. seenBox is the box the
+// GradeCard moves a due-or-not card of the topic to its next Leitner box.
+// A card of another topic or a retired one is domain.ErrNotFound. seenBox is the box the
 // page showed: a card no longer in it was already graded (a double-click), so this grade is a no-op.
 func (s *Service) GradeCard(ctx context.Context, topicID, cardID int64, seenBox int, knew bool, now time.Time) error {
 	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
 		var box int
-		err := tx.QueryRowContext(ctx, `SELECT f.box FROM flashcards f JOIN lesson_versions lv ON lv.id = f.lesson_version_id AND lv.is_current = 1
-			WHERE f.id = ? AND f.topic_id = ?`, cardID, topicID).Scan(&box)
+		err := tx.QueryRowContext(ctx, `SELECT box FROM flashcards WHERE id = ? AND topic_id = ? AND retired_at IS NULL`, cardID, topicID).Scan(&box)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: card %d", domain.ErrNotFound, cardID)
 		}
@@ -97,6 +100,20 @@ func (s *Service) GradeCard(ctx context.Context, topicID, cardID int64, seenBox 
 	})
 }
 
+// RetireCards hides the topic's cards and drills of older lesson versions from review (T20.2); rows are kept.
+func (s *Service) RetireCards(ctx context.Context, topicID int64, now time.Time) error {
+	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
+		for _, tbl := range []string{"flashcards", "drills"} {
+			if _, err := tx.ExecContext(ctx, `UPDATE `+tbl+` SET retired_at = ? WHERE topic_id = ? AND retired_at IS NULL
+				AND lesson_version_id IN (SELECT id FROM lesson_versions WHERE topic_id = ? AND is_current = 0)`,
+				now.UTC().Format(dbTime), topicID, topicID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // DueTopic is an active topic with due cards of its current lesson, for «برای مرور» on /topics.
 type DueTopic struct {
 	ID    int64
@@ -109,14 +126,14 @@ func (s *Service) DueCards(ctx context.Context, now time.Time) ([]DueTopic, erro
 	return s.dueTopics(ctx, `SELECT t.id, t.title, COUNT(*)`+dueCardsFrom+` GROUP BY t.id ORDER BY COUNT(*) DESC, t.id`, now)
 }
 
-// dueCardsFrom selects the cards due at ? of active topics' current lessons (DueCards, NextDue).
+// dueCardsFrom selects the cards due at ? of active topics that are not retired (DueCards, NextDue).
 const dueCardsFrom = ` FROM flashcards f
-	JOIN lesson_versions lv ON lv.id = f.lesson_version_id AND lv.is_current = 1
+	JOIN lesson_versions lv ON lv.id = f.lesson_version_id
 	JOIN topics t ON t.id = f.topic_id AND t.state = 'active'
-	WHERE f.due_at <= ?`
+	WHERE f.retired_at IS NULL AND f.due_at <= ?`
 
 // dueDrillsFrom selects the drills due at ? of active topics (DueDrills, NextDue).
-const dueDrillsFrom = ` FROM drills d JOIN topics t ON t.id = d.topic_id AND t.state = 'active' WHERE d.due_at <= ?`
+const dueDrillsFrom = ` FROM drills d JOIN topics t ON t.id = d.topic_id AND t.state = 'active' WHERE d.retired_at IS NULL AND d.due_at <= ?`
 
 // DueItem is the next thing to review on /review (T18.3): a card or a drill, of one topic.
 type DueItem struct {
@@ -148,8 +165,8 @@ func (s *Service) NextDue(ctx context.Context, now time.Time, drillsOn bool) (*D
 	switch {
 	case c.Cards > 0:
 		it.Kind, it.Card = "card", &Flashcard{}
-		err = db.QueryRowContext(ctx, `SELECT t.id, t.title, f.id, f.front, f.back, f.box`+dueCardsFrom+` ORDER BY f.due_at, f.id LIMIT 1`, at).
-			Scan(&it.TopicID, &it.TopicTitle, &it.Card.ID, &it.Card.Front, &it.Card.Back, &it.Card.Box)
+		err = db.QueryRowContext(ctx, `SELECT t.id, t.title, f.id, f.front, f.back, f.box, `+fromVersion+dueCardsFrom+` ORDER BY f.due_at, f.id LIMIT 1`, at).
+			Scan(&it.TopicID, &it.TopicTitle, &it.Card.ID, &it.Card.Front, &it.Card.Back, &it.Card.Box, &it.Card.From)
 	case c.Drills > 0:
 		it.Kind, it.Drill = "drill", &Drill{}
 		err = db.QueryRowContext(ctx, `SELECT t.id, t.title, d.id, d.concept, d.program, d.box`+dueDrillsFrom+` ORDER BY d.due_at, d.id LIMIT 1`, at).

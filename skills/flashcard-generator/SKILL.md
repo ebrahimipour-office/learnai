@@ -1,6 +1,6 @@
 ---
 name: flashcard-generator
-version: 1.0.0
+version: 1.1.0
 inputs:
   - inputs/task.json
   - inputs/lesson.md
@@ -14,7 +14,7 @@ output_schema: output.schema.json
 این مهارت از کلیدواژه‌های درس، کارت‌های مرور کوتاه (روی کارت: پرسش، پشت کارت: پاسخ) می‌سازد (T11.3). کارت‌ها در پایگاه داده ذخیره و با روش لایتنر مرور می‌شوند.
 
 ## ورودی‌ها
-- `inputs/task.json`: عنوان موضوع و زبان.
+- `inputs/task.json`: عنوان موضوع، زبان و `existing_fronts` (روی کارت‌های موجود؛ کارت هم‌مفهوم با آن‌ها نسازید).
 - `inputs/lesson.md`: متن درس جاری.
 - `inputs/keywords.json`: کلیدواژه‌های درس، آرایه‌ای از `{term, gloss}`.
 

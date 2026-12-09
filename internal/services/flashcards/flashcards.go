@@ -75,7 +75,11 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 	if in.Files["lesson.md"], err = prompt.ReadSource(s.Root, lessonRel, s.MaxSource); err != nil {
 		return err
 	}
-	if in.Files["task.json"], err = json.MarshalIndent(map[string]string{"topic": title, "language": s.Language}, "", "  "); err != nil {
+	existing, err := column(ctx, db, `SELECT front FROM flashcards WHERE topic_id = ? AND retired_at IS NULL ORDER BY id`, j.TopicID)
+	if err != nil {
+		return err
+	}
+	if in.Files["task.json"], err = json.MarshalIndent(map[string]any{"topic": title, "language": s.Language, "existing_fronts": existing}, "", "  "); err != nil {
 		return err
 	}
 	req, err := (&prompt.Composer{Root: s.Root}).Compose(in)
@@ -119,6 +123,24 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 			return err
 		})
 	})
+}
+
+// column returns the first column of every row of q.
+func column(ctx context.Context, db *sql.DB, q string, args ...any) ([]string, error) {
+	rows, err := db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
 }
 
 // Validate checks the AI output against its schema, trims both sides and drops cards with a blank side;

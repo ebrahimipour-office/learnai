@@ -154,7 +154,7 @@ func (a *app) fillLesson(r *http.Request, d *pageData) {
 	}
 	if d.Deck != nil {
 		for _, c := range d.Deck.Due {
-			d.Cards = append(d.Cards, cardRow{c.ID, c.Box, render.Markdown([]byte(c.Front)), render.Markdown([]byte(c.Back))})
+			d.Cards = append(d.Cards, cardRow{c.ID, c.Box, c.From, render.Markdown([]byte(c.Front)), render.Markdown([]byte(c.Back))})
 		}
 	}
 	a.fillDrills(r, d)
@@ -284,6 +284,7 @@ func (a *app) askQuestion(w http.ResponseWriter, r *http.Request) {
 type cardRow struct {
 	ID          int64
 	Box         int
+	From        int // lesson version of an older lesson; 0 = current
 	Front, Back template.HTML
 }
 
@@ -304,12 +305,31 @@ func (a *app) buildCards(w http.ResponseWriter, r *http.Request) {
 	case d.Keywords == 0:
 		a.respond(w, r, http.StatusConflict, id, nil, a.t("msg.cards.no_keywords"))
 		return
-	case d.Total > 0:
+	case d.Current > 0:
 		a.respond(w, r, http.StatusConflict, id, nil, a.t("msg.cards.exist"))
 		return
 	}
 	_, err = a.runner.Enqueue(r.Context(), jobs.Job{Kind: domain.JobKindFlashcards, Scope: topics.Scope(id), TopicID: id, Params: []byte("{}")})
 	a.afterEnqueue(w, r, id, err)
+}
+
+// retireCards hides the cards and drills of older lesson versions (T20.2); confirm=1 is required.
+func (a *app) retireCards(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if r.FormValue("confirm") != "1" {
+		http.Error(w, a.t("msg.answer.invalid"), http.StatusBadRequest)
+		return
+	}
+	if err := a.topics.RetireCards(r.Context(), id, time.Now()); err != nil {
+		slog.Error("retiring cards", "topic", id, "error", err)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/topics/"+strconv.FormatInt(id, 10)+"#cards", http.StatusSeeOther)
 }
 
 // gradeCard records «بلد بودم» (knew=1) or «بلد نبودم» (knew=0) for a card and returns to the cards (T11.3).

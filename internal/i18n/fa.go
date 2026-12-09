@@ -331,6 +331,8 @@ var fa = map[string]string{
 	"topic.cards.nokeywords": "درس جاری کلیدواژه‌ای ندارد؛ کارت‌ها از کلیدواژه‌ها ساخته می‌شوند.",
 	"topic.cards.hint":       "تا ۱۰ کارت از %s کلیدواژه درس جاری.",
 	"topic.cards.due":        "%s کارت از %s برای مرور آماده است.",
+	"cards.from_version":     "از درس نسخهٔ %s",
+	"cards.retire":           "بازنشسته‌کردن کارت‌های قدیمی",
 	"topic.cards.later":      "کارت بعدی در روزهای آینده سررسید می‌شود.",
 	"topic.drills":           "پیش‌بینی خروجی",
 	"topic.drills.make":      "ساخت تمرین",
