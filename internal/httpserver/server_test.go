@@ -33,6 +33,7 @@ import (
 	"learninghub/internal/services/lessons"
 	"learninghub/internal/services/maintenance"
 	"learninghub/internal/services/qa"
+	"learninghub/internal/services/recall"
 	"learninghub/internal/services/roadmaps"
 	"learninghub/internal/services/topics"
 	"learninghub/internal/store"
@@ -93,6 +94,8 @@ func newEnv(t *testing.T, opts ...func(*httpserver.Settings)) *env {
 	runner.Register(domain.JobKindEvaluate, (&evaluation.Service{DB: db, Root: root, Adapter: svc, Model: "m1",
 		Language: "fa", Timeout: time.Minute, Stall: time.Minute, MaxAnswerBytes: 1024, MaxSource: 204800}).Handle)
 	runner.Register(domain.JobKindQA, (&qa.Service{DB: db, Root: root, Adapter: svc, Model: "m1",
+		Language: "fa", Timeout: time.Minute, Stall: time.Minute, MaxSource: 204800}).Handle)
+	runner.Register(domain.JobKindRecall, (&recall.Service{DB: db, Root: root, Adapter: svc, Model: "m1",
 		Language: "fa", Timeout: time.Minute, Stall: time.Minute, MaxSource: 204800}).Handle)
 	runner.Register(domain.JobKindFlashcards, (&flashcards.Service{DB: db, Root: root, Adapter: svc, Model: "m1",
 		Language: "fa", Timeout: time.Minute, Stall: time.Minute, MaxSource: 204800}).Handle)

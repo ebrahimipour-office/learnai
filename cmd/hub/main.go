@@ -34,6 +34,7 @@ import (
 	"learninghub/internal/services/projects"
 	"learninghub/internal/services/qa"
 	"learninghub/internal/services/rebuild"
+	"learninghub/internal/services/recall"
 	"learninghub/internal/services/roadmaps"
 	"learninghub/internal/services/topics"
 	"learninghub/internal/signals"
@@ -440,6 +441,10 @@ func runServe(args []string) error {
 		RunTests: cfg.Evaluation.RunTests, TestTimeout: cfg.Evaluation.TestTimeout,
 	}).Handle)
 	runner.Register(domain.JobKindQA, (&qa.Service{
+		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
+		Timeout: cfg.Jobs.TimeoutLesson, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
+	}).Handle)
+	runner.Register(domain.JobKindRecall, (&recall.Service{
 		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
 		Timeout: cfg.Jobs.TimeoutLesson, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
 	}).Handle)

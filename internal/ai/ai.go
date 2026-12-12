@@ -24,6 +24,7 @@ const (
 	TaskDrills          Task = "drills"
 	TaskProject         Task = "project"
 	TaskProjectEvaluate Task = "project_evaluate"
+	TaskRecall          Task = "recall"
 )
 
 type Adapter interface {

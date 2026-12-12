@@ -18,6 +18,7 @@ import (
 	"learninghub/internal/services/flashcards"
 	"learninghub/internal/services/lessons"
 	"learninghub/internal/services/qa"
+	"learninghub/internal/services/recall"
 	"learninghub/internal/services/topics"
 )
 
@@ -32,7 +33,7 @@ var tabJobKind = map[string]domain.JobKind{
 	"project": domain.JobKindProject,
 }
 
-var lessonTabKinds = map[string][]domain.JobKind{"": {domain.JobKindQA, domain.JobKindFlashcards, domain.JobKindDrills}, "reports": {domain.JobKindQA}, "project": {domain.JobKindProjectEvaluate}}
+var lessonTabKinds = map[string][]domain.JobKind{"": {domain.JobKindQA, domain.JobKindFlashcards, domain.JobKindDrills, domain.JobKindRecall}, "reports": {domain.JobKindQA}, "project": {domain.JobKindProjectEvaluate}}
 
 // panelData loads the topic and its tab's latest job; job overrides the latest one when non-nil.
 func (a *app) panelData(r *http.Request, id int64, tab string, job *jobs.Info) (*pageData, error) {
@@ -202,6 +203,9 @@ func (a *app) fillLesson(r *http.Request, d *pageData) {
 	for _, q := range qs {
 		d.Questions = append(d.Questions, qaRow{q.Question, q.CreatedAt, q.Version, render.Markdown([]byte(q.AnswerMD))})
 	}
+	if d.Recalls, err = recall.List(r.Context(), a.settings.DB.Reader(), d.Panel.ID, 5); err != nil {
+		slog.Error("loading recalls", "topic", d.Panel.ID, "error", err)
+	}
 	if d.Deck, err = a.topics.Deck(r.Context(), d.Panel.ID, time.Now()); err != nil {
 		slog.Error("loading flashcards", "topic", d.Panel.ID, "error", err)
 	}
@@ -335,6 +339,37 @@ func (a *app) askQuestion(w http.ResponseWriter, r *http.Request) {
 	}
 	params, _ := json.Marshal(qa.Params{Question: q, AttemptItemID: item})
 	_, err = a.runner.Enqueue(r.Context(), jobs.Job{Kind: domain.JobKindQA, Scope: topics.Scope(id), TopicID: id, Params: params})
+	a.afterEnqueue(w, r, id, err)
+}
+
+// buildRecall saves the learner's blank-page recall text and checks it against the lesson keywords (T21.6).
+func (a *app) buildRecall(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	p, err := a.topics.Panel(r.Context(), id)
+	if errors.Is(err, domain.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		slog.Error("loading topic", "topic", id, "error", err)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
+		return
+	}
+	text, err := recall.CheckText(r.FormValue("text"))
+	if err != nil {
+		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, a.t("msg.recall.empty"))
+		return
+	}
+	if len(p.Lessons) == 0 {
+		a.respond(w, r, http.StatusConflict, id, nil, a.t("msg.need_lesson.qa"))
+		return
+	}
+	params, _ := json.Marshal(recall.Params{Text: text})
+	_, err = a.runner.Enqueue(r.Context(), jobs.Job{Kind: domain.JobKindRecall, Scope: topics.Scope(id), TopicID: id, Params: params})
 	a.afterEnqueue(w, r, id, err)
 }
 

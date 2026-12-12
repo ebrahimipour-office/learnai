@@ -30,6 +30,7 @@ var (
 	aiDrillsSchema      *jsonschema.Schema
 	aiProjectSchema     *jsonschema.Schema
 	aiProjectEvalSchema *jsonschema.Schema
+	aiRecallSchema      *jsonschema.Schema
 )
 
 func initSchemas() error {
@@ -53,6 +54,7 @@ func initSchemas() error {
 		{"https://learninghub.local/schemas/ai-drills-output-1.json", "ai-drills-output.schema.json", &aiDrillsSchema},
 		{"https://learninghub.local/schemas/ai-project-output-1.json", "ai-project-output.schema.json", &aiProjectSchema},
 		{"https://learninghub.local/schemas/ai-project-evaluation-output-1.json", "ai-project-evaluation-output.schema.json", &aiProjectEvalSchema},
+		{"https://learninghub.local/schemas/ai-recall-output-1.json", "ai-recall-output.schema.json", &aiRecallSchema},
 	}
 
 	// 1. Add all resources to compiler so cross-references resolve
@@ -180,6 +182,14 @@ func ValidateAIQAOutput(data []byte) error {
 		return err
 	}
 	return validateData(aiQASchema, data)
+}
+
+// ValidateAIRecallOutput validates the AI check of a blank-page recall (T21.6) against its schema.
+func ValidateAIRecallOutput(data []byte) error {
+	if err := ensureInitialized(); err != nil {
+		return err
+	}
+	return validateData(aiRecallSchema, data)
 }
 
 // ValidateAIFlashcardsOutput validates the AI review cards of a lesson (T11.3) against its schema.

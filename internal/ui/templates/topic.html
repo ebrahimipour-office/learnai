@@ -71,6 +71,22 @@
     {{template "qa-items" .Questions}}
     {{if .QAMore}}<p><a href="/topics/{{.Panel.ID}}/lesson?v={{.Viewing.Version}}&amp;qa=all#qa">{{t "topic.qa.all"}}</a></p>{{end}}
   </section>
+  <section id="recall" class="qa" aria-labelledby="recall-title">
+    <h2 id="recall-title">{{t "recall.title"}}</h2>
+    <form method="post" action="/topics/{{.Panel.ID}}/jobs/recall" hx-post="/topics/{{.Panel.ID}}/jobs/recall" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <label for="recall-text">{{t "recall.label"}}</label>
+      <textarea id="recall-text" name="text" rows="6" required dir="auto"{{if .Panel.Busy}} disabled{{end}}></textarea>
+      <button type="submit"{{if .Panel.Busy}} disabled{{end}}>{{t "recall.check"}}</button>
+      <span class="hint">{{t "recall.hint"}}</span>
+    </form>
+    {{range $i, $r := .Recalls}}<details class="qa-item"{{if eq $i 0}} open{{end}}>
+      <summary>{{t "recall.coverage" (fa $r.Percent) (fa $r.Covered) (fa $r.Total)}} <span class="note">· <bdi>{{$r.File}}</bdi> · {{t "topic.version" (fa $r.Version)}} · <bdi>{{localTime $r.CreatedAt}}</bdi></span></summary>
+      <meter min="0" max="100" value="{{$r.Percent}}" aria-hidden="true"></meter>
+      {{with $r.Missed}}<p>{{t "recall.missed"}}</p><ul>{{range .}}<li><bdi>{{.}}</bdi></li>{{end}}</ul>{{end}}
+      {{with $r.Misconceptions}}<p>{{t "recall.misconceptions"}}</p><ul>{{range .}}<li><bdi>{{.}}</bdi></li>{{end}}</ul>{{end}}
+    </details>{{end}}
+  </section>
   {{with .Deck}}<section id="cards" class="qa" aria-labelledby="cards-title">
     <h2 id="cards-title">{{t "topic.cards"}}</h2>
     {{if eq .Current 0}}
@@ -396,7 +412,7 @@
   {{with .Job}}{{if .ShowCard}}
   <div class="job-card job-{{.Status}}"{{if .Active}} aria-busy="true"{{end}}>
     <strong>{{jobKind .Kind}}</strong> <span class="badge">{{jobStatus .Status}}</span>
-    {{if eq .Status "succeeded"}}<a href="/topics/{{.TopicID}}{{if eq .Kind "exercises"}}/exercises{{else if eq .Kind "evaluate"}}/reports{{else if eq .Kind "qa"}}{{if .AttemptItemID}}/reports?item={{.AttemptItemID}}{{else}}#qa{{end}}{{else if eq .Kind "flashcards"}}#cards{{else if eq .Kind "drills"}}#drills{{else if or (eq .Kind "project") (eq .Kind "project_evaluate")}}/project{{end}}">{{t "job.done"}} {{if eq .Kind "exercises"}}{{t "job.view.exercises"}}{{else if eq .Kind "evaluate"}}{{t "job.view.report"}}{{else if eq .Kind "qa"}}{{t "job.view.answer"}}{{else if eq .Kind "flashcards"}}{{t "job.view.cards"}}{{else if eq .Kind "drills"}}{{t "job.view.drills"}}{{else if eq .Kind "project"}}{{t "job.view.project"}}{{else if eq .Kind "project_evaluate"}}{{t "job.view.projectresult"}}{{else}}{{t "job.view.lesson"}}{{end}}</a>{{end}}
+    {{if eq .Status "succeeded"}}<a href="/topics/{{.TopicID}}{{if eq .Kind "exercises"}}/exercises{{else if eq .Kind "evaluate"}}/reports{{else if eq .Kind "qa"}}{{if .AttemptItemID}}/reports?item={{.AttemptItemID}}{{else}}#qa{{end}}{{else if eq .Kind "flashcards"}}#cards{{else if eq .Kind "drills"}}#drills{{else if eq .Kind "recall"}}#recall{{else if or (eq .Kind "project") (eq .Kind "project_evaluate")}}/project{{end}}">{{t "job.done"}} {{if eq .Kind "exercises"}}{{t "job.view.exercises"}}{{else if eq .Kind "evaluate"}}{{t "job.view.report"}}{{else if eq .Kind "qa"}}{{t "job.view.answer"}}{{else if eq .Kind "flashcards"}}{{t "job.view.cards"}}{{else if eq .Kind "drills"}}{{t "job.view.drills"}}{{else if eq .Kind "recall"}}{{t "job.view.recall"}}{{else if eq .Kind "project"}}{{t "job.view.project"}}{{else if eq .Kind "project_evaluate"}}{{t "job.view.projectresult"}}{{else}}{{t "job.view.lesson"}}{{end}}</a>{{end}}
     {{if .Active}}{{with .Phase}}<span>{{t "job.phase"}} {{jobPhase .}}</span>{{end}}{{end}}
     {{if .Total}}<progress aria-label="{{t "job.progress"}}" value="{{.Done}}" max="{{.Total}}">{{fa .Done}}/{{fa .Total}}</progress>{{end}}
     {{if .Duration}}<span class="note">{{if .Active}}{{t "job.elapsed"}}{{else}}{{t "job.duration"}}{{end}} {{faDuration .Duration}}</span>{{end}}

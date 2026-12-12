@@ -96,6 +96,7 @@ const (
 	JobKindDrills          JobKind = "drills"
 	JobKindProject         JobKind = "project"
 	JobKindProjectEvaluate JobKind = "project_evaluate"
+	JobKindRecall          JobKind = "recall"
 )
 
 // JobStatus tracks the lifecycle state of a background job (R4).

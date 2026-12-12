@@ -27,6 +27,7 @@ import (
 	"learninghub/internal/render"
 	"learninghub/internal/roadmap"
 	"learninghub/internal/services/maintenance"
+	"learninghub/internal/services/recall"
 	"learninghub/internal/services/roadmaps"
 	"learninghub/internal/services/syncsvc"
 	"learninghub/internal/services/topics"
@@ -109,6 +110,7 @@ type pageData struct {
 	Questions []qaRow               // T10.21: answered questions under the lesson, newest first
 	QAMore    bool                  // T13.12: older questions were left out; ?qa=all shows them
 	Note      topics.Note           // T21.5: the learner's current note; Note.SHA guards the save
+	Recalls   []recall.Row          // T21.6: blank-page recalls, newest first
 	NoteText  string                // the note box: Note.Text, or the rejected edit after an error
 	Deck      *topics.Deck          // T11.3: cards of the current lesson; nil = not loaded
 	Cards     []cardRow             // T11.3: due cards, rendered

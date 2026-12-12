@@ -24,10 +24,10 @@ func TestInstallKeepsUserFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n != 12 { // AGENTS.md + .gitignore + 10 skills; profile.md already there
-		t.Errorf("installed %d files, want 12", n)
+	if n != 13 { // AGENTS.md + .gitignore + 11 skills; profile.md already there
+		t.Errorf("installed %d files, want 13", n)
 	}
-	for _, rel := range []string{"AGENTS.md", ".gitignore", SkillRel("lesson-generator"), SkillRel("exercise-generator"), SkillRel("answer-evaluator"), SkillRel("chapter-detector"), SkillRel("lesson-qa"), SkillRel("flashcard-generator"), SkillRel("output-predictor"), SkillRel("project-generator"), SkillRel("project-evaluator")} {
+	for _, rel := range []string{"AGENTS.md", ".gitignore", SkillRel("lesson-generator"), SkillRel("exercise-generator"), SkillRel("answer-evaluator"), SkillRel("chapter-detector"), SkillRel("lesson-qa"), SkillRel("flashcard-generator"), SkillRel("output-predictor"), SkillRel("project-generator"), SkillRel("project-evaluator"), SkillRel("recall-checker")} {
 		if !root.Exists(rel) {
 			t.Errorf("%s not installed", rel)
 		}
