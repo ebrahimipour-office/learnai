@@ -94,7 +94,56 @@ func (a *app) showTopic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.fillLesson(r, d)
+	a.fillNote(r, d)
 	a.render(w, http.StatusOK, "topic", "layout", d)
+}
+
+func (a *app) fillNote(r *http.Request, d *pageData) {
+	var err error
+	if d.Note, err = a.topics.Note(r.Context(), d.Panel.ID); err != nil {
+		slog.Error("reading topic note", "topic", d.Panel.ID, "error", err) // the lesson still shows
+	}
+	d.NoteText = d.Note.Text
+}
+
+// saveNote writes the learner's note as the next notes-NNNN.md (T21.5). A stale sha (the note
+// changed in another tab or on disk) is 409 and writes nothing; the edit stays in the box.
+func (a *app) saveNote(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	text := strings.ReplaceAll(r.FormValue("note"), "\r\n", "\n") // browsers send CRLF from <textarea>
+	status, msg := 0, ""
+	if len(text) > topics.NoteMax || !utf8.ValidString(text) || strings.IndexByte(text, 0) >= 0 {
+		status, msg = http.StatusUnprocessableEntity, "msg.note.invalid"
+	} else if err := a.topics.SaveNote(r.Context(), id, text, r.FormValue("sha")); errors.Is(err, domain.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	} else if errors.Is(err, topics.ErrNoteChanged) {
+		status, msg = http.StatusConflict, "msg.note.changed"
+	} else if err != nil {
+		slog.Error("saving topic note", "topic", id, "error", err)
+		status, msg = http.StatusInternalServerError, "msg.note.save_failed"
+	}
+	if status == 0 {
+		http.Redirect(w, r, "/topics/"+strconv.FormatInt(id, 10)+"#notes", http.StatusSeeOther)
+		return
+	}
+	d, err := a.panelData(r, id, "", nil)
+	if err != nil {
+		slog.Error("loading topic panel", "topic", id, "error", err)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
+		return
+	}
+	a.fillLesson(r, d)
+	a.fillNote(r, d)
+	if utf8.ValidString(text) {
+		d.NoteText = text
+	}
+	d.Error = a.t(msg)
+	a.render(w, status, "topic", "layout", d)
 }
 
 // showSource is the chapter text tab (§12.9): source.md as on disk now; no job card (T7.0.e).

@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"learninghub/internal/fsx"
@@ -64,6 +65,7 @@ type Service struct {
 	root *fsx.Root // topics/ folders, for NextTopicSeq on suggestion accept
 	// Retention is the FSRS target recall (config review.retention); 0 = DefaultRetention.
 	Retention float64
+	notesMu   sync.Mutex // one note save at a time: the sha check and the next file number (T21.5)
 }
 
 func (s *Service) retention() float64 { return cmp.Or(s.Retention, DefaultRetention) }
@@ -150,7 +152,8 @@ func (s *Service) List(ctx context.Context, f Filter) (tree []*Node, matched, to
 		if utf8.RuneCountInString(lq) < 3 {
 			lessonCond, lessonArg = `instr(body, ?) > 0`, lq
 		}
-		inLessonSQL := "t.id IN (SELECT rowid FROM lesson_fts WHERE " + lessonCond + ")"
+		// T21.5: the learner's notes are searched with the lesson and share its label.
+		inLessonSQL := "t.id IN (SELECT rowid FROM lesson_fts WHERE " + lessonCond + " UNION SELECT rowid FROM note_fts WHERE " + strings.Replace(lessonCond, "lesson_fts", "note_fts", 1) + ")"
 		match := []string{"instr(search_fold(t.title_norm), ?) > 0"}
 		args = append(args, lq)
 		if len(matchingGroups) > 0 {
@@ -162,7 +165,7 @@ func (s *Service) List(ctx context.Context, f Filter) (tree []*Node, matched, to
 			match = append(match, fmt.Sprintf("t.group_id IN (%s)", strings.Join(placeholders, ",")))
 		}
 		match = append(match, inLessonSQL)
-		args = append(args, lessonArg)
+		args = append(args, lessonArg, lessonArg)
 		whereClauses = append(whereClauses, "("+strings.Join(match, " OR ")+")")
 		// A topic found by title or group is not labelled, even if its lesson matches too.
 		inLesson = "(NOT (" + strings.Join(match[:len(match)-1], " OR ") + ") AND " + inLessonSQL + ")"

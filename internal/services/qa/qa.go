@@ -19,6 +19,7 @@ import (
 	"learninghub/internal/fsx"
 	"learninghub/internal/jobs"
 	"learninghub/internal/schema"
+	"learninghub/internal/services/topics"
 	"learninghub/internal/store"
 	"learninghub/skills"
 )
@@ -66,11 +67,11 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 	}
 	db := s.DB.Writer()
 	_, _ = db.ExecContext(ctx, `UPDATE jobs SET phase = 'prepare' WHERE id = ?`, j.ID)
-	var title, lessonRel, sourceRel string
+	var title, dir, lessonRel, sourceRel string
 	var versionID int64
-	err = db.QueryRowContext(ctx, `SELECT t.title, lv.id, lf.rel_path, COALESCE(sf.rel_path, '')
+	err = db.QueryRowContext(ctx, `SELECT t.title, t.dir_name, lv.id, lf.rel_path, COALESCE(sf.rel_path, '')
 		FROM topics t JOIN lesson_versions lv ON lv.topic_id = t.id AND lv.is_current = 1 JOIN files lf ON lf.id = lv.file_id
-		LEFT JOIN files sf ON sf.id = t.source_file_id WHERE t.id = ?`, j.TopicID).Scan(&title, &versionID, &lessonRel, &sourceRel)
+		LEFT JOIN files sf ON sf.id = t.source_file_id WHERE t.id = ?`, j.TopicID).Scan(&title, &dir, &versionID, &lessonRel, &sourceRel)
 	if errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("%w: topic %d has no lesson", domain.ErrInvalidState, j.TopicID)
 	}
@@ -110,6 +111,16 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 	}
 	if sourceRel != "" {
 		if in.Files["source.md"], err = prompt.ReadSource(s.Root, sourceRel, s.MaxSource); err != nil {
+			return err
+		}
+	}
+	// T21.5: the learner's own note on the topic, when there is one.
+	note, err := topics.LatestNote(s.Root, dir)
+	if err != nil {
+		return fmt.Errorf("reading the topic note: %w", err)
+	}
+	if note.Rel != "" && strings.TrimSpace(note.Text) != "" {
+		if in.Files["notes.md"], err = prompt.ReadSource(s.Root, note.Rel, s.MaxSource); err != nil {
 			return err
 		}
 	}

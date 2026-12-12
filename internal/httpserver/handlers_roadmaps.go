@@ -108,6 +108,8 @@ type pageData struct {
 	Notice    string                // job action feedback inside the job area
 	Questions []qaRow               // T10.21: answered questions under the lesson, newest first
 	QAMore    bool                  // T13.12: older questions were left out; ?qa=all shows them
+	Note      topics.Note           // T21.5: the learner's current note; Note.SHA guards the save
+	NoteText  string                // the note box: Note.Text, or the rejected edit after an error
 	Deck      *topics.Deck          // T11.3: cards of the current lesson; nil = not loaded
 	Cards     []cardRow             // T11.3: due cards, rendered
 	RunTests  bool                  // T16.5: evaluation.run_tests; off hides «پیش‌بینی خروجی»

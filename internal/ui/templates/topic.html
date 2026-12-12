@@ -112,6 +112,16 @@
 {{else}}
   <p class="note empty">{{t "topic.nolesson"}}</p>
 {{end}}
+  <section id="notes" class="qa" aria-labelledby="notes-title">
+    <h2 id="notes-title">{{t "notes.title"}}</h2>
+    <form method="post" action="/topics/{{.Panel.ID}}/notes">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="sha" value="{{.Note.SHA}}">
+      <label for="notes-text" class="sr-only">{{t "notes.title"}}</label>
+      <textarea id="notes-text" name="note" rows="6" dir="auto">{{.NoteText}}</textarea>
+      <button type="submit">{{t "notes.save"}}</button>
+      <span class="hint">{{if .Note.Rel}}{{t "notes.saved" (fa .Note.N)}}{{else}}{{t "notes.hint"}}{{end}}</span>
+    </form>
+  </section>
 </section>
 {{end}}{{end}}
 {{if not .Tab}}{{template "next-step" .}}{{end}}
