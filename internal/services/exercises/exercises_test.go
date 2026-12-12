@@ -731,3 +731,99 @@ func TestWeaknessesAvoidFlagged(t *testing.T) {
 		t.Errorf("avoid %q, want %q", f.Avoid[0], title)
 	}
 }
+
+// T21.4: a mixed set reads the sub-topics' lessons, needs two of them, and Go shuffles the AI's order.
+func TestMixedSet(t *testing.T) {
+	e := setup(t)
+	for _, q := range []string{
+		`INSERT INTO topics (id, roadmap_id, stable_key, title, title_norm, ord, slug, dir_name, status) VALUES
+			(4, 1, 'cccccccccccccccc', 'Web', 'web', 1, 'web', '01-web', 'created')`,
+		`UPDATE topics SET parent_id = 4 WHERE id IN (2, 3)`,
+	} {
+		if _, err := e.db.Writer().Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mixed := func(titles ...string) json.RawMessage {
+		var ex []map[string]any
+		for i, st := range titles {
+			x := exercise(fmt.Sprintf("Ex %d", i+1), fmt.Sprintf("ex-%d", i+1), ".go", 100)
+			x["source_topic"] = st
+			ex = append(ex, x)
+		}
+		return output(ex...)
+	}
+	if st, _ := e.run(4, mixed("HTTP", "Routing"), `{"mixed":true}`); st != "failed" {
+		t.Fatalf("one sub-topic lesson: status %s, want failed", st)
+	}
+	var msg string
+	if err := e.db.Writer().QueryRow(`SELECT error_message FROM jobs WHERE id = 1`).Scan(&msg); err != nil || !strings.Contains(msg, "two sub-topics") {
+		t.Errorf("error_message = %q (%v)", msg, err)
+	}
+	if n := len(e.ad.Calls()); n != 0 {
+		t.Errorf("adapter ran %d times", n)
+	}
+
+	if err := e.root.MkdirAll("topics/03-routing/lesson", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.root.WriteNew("topics/03-routing/lesson/lesson.md", []byte("routing body\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO files (id, topic_id, kind, owner_type, owner_id, rel_path, sha256, size_bytes) VALUES
+			(2, 3, 'lesson', 'lesson_version', 2, 'topics/03-routing/lesson/lesson.md', 'x', 1)`,
+		`INSERT INTO lesson_versions (id, topic_id, version, file_id, keywords, is_current) VALUES (2, 3, 1, 2, '[]', 1)`,
+	} {
+		if _, err := e.db.Writer().Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if st, code := e.run(4, mixed("HTTP", "Routing", "HTTP", "Routing"), `{"mixed":true}`); st != "succeeded" {
+		t.Fatalf("status %s (%s)", st, code)
+	}
+	in := e.ad.Inputs()[0]
+	if l := in["lesson.md"]; !strings.Contains(l, "# HTTP\n") || !strings.Contains(l, "# Routing\n\nrouting body") {
+		t.Errorf("lesson.md = %q", l)
+	}
+	if !strings.Contains(in["task.json"], `"mixed_subtopics": [`) {
+		t.Errorf("task.json = %s", in["task.json"])
+	}
+	var m schema.Manifest
+	if err := json.Unmarshal(e.read("topics/01-web/exercises/v1/manifest.json"), &m); err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	for i, x := range m.Exercises {
+		if x.ID != fmt.Sprintf("q%02d", i+1) || x.SourceTopic == "" || !strings.HasSuffix(x.Answer.FileName, x.Answer.Slug+".go") {
+			t.Errorf("exercise %d = %+v", i, x)
+		}
+		order = append(order, x.Title)
+	}
+	if got := strings.Join(order, ","); got == "Ex 1,Ex 2,Ex 3,Ex 4" {
+		t.Errorf("order not shuffled: %s", got)
+	}
+}
+
+func TestBuildMixedChecksSourceTopic(t *testing.T) {
+	meta := exercises.Meta{StableKey: key, TopicTitle: "Web", Version: 1, AllowedExts: []string{".go", ".md"}, CountMin: 1, CountMax: 30,
+		Subtopics: []string{"HTTP", "Routing"}, Seed: 1}
+	ex := func(st string) map[string]any {
+		x := exercise("T "+st, "t", ".go", 100)
+		x["source_topic"] = st
+		return x
+	}
+	for name, out := range map[string]json.RawMessage{
+		"unknown":   output(ex("HTTP"), ex("TLS")),
+		"one topic": output(ex("HTTP"), ex("HTTP")),
+	} {
+		if _, err := exercises.Build(out, meta); !errors.Is(err, ai.ErrInvalidOutput) {
+			t.Errorf("%s: err = %v, want ErrInvalidOutput", name, err)
+		}
+	}
+	meta.Subtopics = nil // a normal set drops source_topic
+	set, err := exercises.Build(output(ex("HTTP")), meta)
+	if err != nil || set.Manifest.Exercises[0].SourceTopic != "" {
+		t.Errorf("normal set: err %v, source_topic %q", err, set.Manifest.Exercises[0].SourceTopic)
+	}
+}

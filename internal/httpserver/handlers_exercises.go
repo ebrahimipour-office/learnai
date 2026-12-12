@@ -302,7 +302,19 @@ func (a *app) generateExercises(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
-	if len(p.Lessons) == 0 {
+	mixed := r.FormValue("mixed") == "1"
+	if mixed { // T21.4: the sub-topics' lessons, not the chapter's own, feed a mixed set
+		n, err := a.topics.LessonChildren(r.Context(), id)
+		if err != nil {
+			slog.Error("counting sub-topic lessons", "topic", id, "error", err)
+			http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
+			return
+		}
+		if n < 2 {
+			a.respond(w, r, http.StatusUnprocessableEntity, id, nil, a.t("msg.exercises.mixed_need"))
+			return
+		}
+	} else if len(p.Lessons) == 0 {
 		a.respond(w, r, http.StatusConflict, id, nil, a.t("msg.need_lesson.exercises"))
 		return
 	}
@@ -319,7 +331,7 @@ func (a *app) generateExercises(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	params, _ := json.Marshal(map[string]any{"confirm_new_version": confirm, "count": count})
+	params, _ := json.Marshal(map[string]any{"confirm_new_version": confirm, "count": count, "mixed": mixed})
 	_, err = a.runner.Enqueue(r.Context(), jobs.Job{Kind: domain.JobKindExercises, Scope: topics.Scope(id), TopicID: id, Params: params})
 	a.afterEnqueue(w, r, id, err)
 }

@@ -350,11 +350,13 @@
     <span class="hint">{{t "job.reeval.hint"}}</span>
   </form>{{end}}
   {{else if .Tab}}
-  {{if .Panel.Lessons}}
+  {{if or .Panel.Lessons .Panel.Children}}
   {{if .Sets}}<details class="regen"><summary>{{t "job.newset.summary"}}</summary>{{end}}
   <form method="post" action="/topics/{{.Panel.ID}}/jobs/exercises" hx-post="/topics/{{.Panel.ID}}/jobs/exercises" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="tab" value="{{.Tab}}">
     <label>{{t "job.count"}} <input type="number" name="count" min="{{.CountMin}}" max="{{.CountMax}}" placeholder="{{t "job.count.default"}}"{{if $busy}} disabled{{end}}></label>
+    {{if .Panel.Children}}<label><input type="checkbox" name="mixed" value="1"{{if not .Panel.Lessons}} checked{{end}}{{if $busy}} disabled{{end}}>
+      {{t "job.mixed"}}</label> <span class="hint">{{t "job.mixed.hint"}}</span>{{end}}
     {{if .Sets}}
     <label><input type="checkbox" name="confirm_new_version" value="1" required{{if $busy}} disabled{{end}}>
       {{t "job.newset.confirm"}}</label>

@@ -38,6 +38,7 @@ type ManifestExercise struct {
 	EstimatedMinutes  int                 `json:"estimated_minutes,omitempty"`
 	Answer            ManifestAnswer      `json:"answer"`
 	ExternalKnowledge []ExternalKnowledge `json:"external_knowledge,omitempty"`
+	SourceTopic       string              `json:"source_topic,omitempty"` // mixed set only (T21.4)
 }
 
 type ManifestAnswer struct {

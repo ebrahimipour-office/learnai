@@ -2,6 +2,7 @@ package httpserver_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -560,5 +561,44 @@ func TestLessonNoteTooLong(t *testing.T) {
 	e.seedTopics()
 	if rec := e.post("/topics/1/jobs/lesson", url.Values{"note": {strings.Repeat("ا", 501)}}, true); rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("501-char note: want 422, got %d", rec.Code)
+	}
+}
+
+// T21.4: mixed practice on a chapter needs two sub-topics with a lesson (422 otherwise) and queues a mixed job.
+func TestMixedPracticeNeedsTwoLessons(t *testing.T) {
+	e := newEnv(t)
+	e.seedTopics()
+	lesson := func(topic int) {
+		if _, err := e.db.Writer().Exec(`INSERT INTO files (id, topic_id, kind, owner_type, owner_id, rel_path, sha256, size_bytes)
+			VALUES (?, ?, 'lesson', 'lesson_version', ?, ?, 'x', 1)`, topic, topic, topic, fmt.Sprintf("topics/%d/lesson.md", topic)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.db.Writer().Exec(`INSERT INTO lesson_versions (id, topic_id, version, file_id, keywords, is_current)
+			VALUES (?, ?, 1, ?, '[]', 1)`, topic, topic, topic); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, q := range []string{
+		`INSERT INTO topics (id, roadmap_id, group_id, stable_key, title, title_norm, ord, slug, dir_name) VALUES (3, 1, 1, 'c', 'وب', 'وب', 0, 'web', '00-web')`,
+		`UPDATE topics SET parent_id = 3 WHERE id IN (1, 2)`,
+	} {
+		if _, err := e.db.Writer().Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lesson(1)
+	if rec := e.post("/topics/3/jobs/exercises", url.Values{"tab": {"exercises"}, "mixed": {"1"}}, true); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("one sub-topic lesson: %d", rec.Code)
+	}
+	if page := e.get("/topics/3/exercises").Body.String(); !strings.Contains(page, `name="mixed"`) {
+		t.Error("chapter page lacks the mixed checkbox")
+	}
+	lesson(2)
+	if rec := e.post("/topics/3/jobs/exercises", url.Values{"tab": {"exercises"}, "mixed": {"1"}}, true); rec.Code != http.StatusAccepted {
+		t.Fatalf("two sub-topic lessons: %d %s", rec.Code, rec.Body.String())
+	}
+	var params string
+	if err := e.db.Writer().QueryRow(`SELECT params FROM jobs ORDER BY id DESC LIMIT 1`).Scan(&params); err != nil || !strings.Contains(params, `"mixed":true`) {
+		t.Errorf("params = %s (%v)", params, err)
 	}
 }

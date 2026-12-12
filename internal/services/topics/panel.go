@@ -183,3 +183,10 @@ func (s *Service) SetArchived(ctx context.Context, id int64, archived bool) erro
 		return err
 	})
 }
+
+// LessonChildren counts the active sub-topics of id that have a current lesson (mixed practice, T21.4).
+func (s *Service) LessonChildren(ctx context.Context, id int64) (n int, err error) {
+	err = s.db.Reader().QueryRowContext(ctx, `SELECT COUNT(*) FROM topics t WHERE t.parent_id = ? AND t.state = 'active'
+		AND EXISTS (SELECT 1 FROM lesson_versions v WHERE v.topic_id = t.id AND v.is_current = 1)`, id).Scan(&n)
+	return n, err
+}

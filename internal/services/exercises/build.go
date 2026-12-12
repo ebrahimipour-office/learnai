@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"math/rand/v2"
 	"regexp"
 	"slices"
 	"strings"
@@ -18,6 +19,7 @@ import (
 type Output struct {
 	Exercises []struct {
 		Title             string  `json:"title"`
+		SourceTopic       string  `json:"source_topic"`
 		Type              string  `json:"type"`
 		Difficulty        string  `json:"difficulty"`
 		Weight            float64 `json:"weight"`
@@ -54,6 +56,8 @@ type Meta struct {
 	Generator             schema.ManifestGenerator
 	AllowedExts           []string
 	CountMin, CountMax    int
+	Subtopics             []string // mixed set (T21.4): every exercise names one; nil = normal set
+	Seed                  uint64   // mixed set: shuffle seed, so the order is Go's, not the AI's
 }
 
 // Answer is one answer template to create.
@@ -92,6 +96,27 @@ func Build(raw json.RawMessage, m Meta) (*Set, error) {
 		return nil, invalid("%v", err)
 	}
 
+	if m.Subtopics != nil {
+		covered := map[string]bool{}
+		for i := range out.Exercises {
+			st := oneLine(out.Exercises[i].SourceTopic)
+			if !slices.Contains(m.Subtopics, st) {
+				return nil, invalid("exercise %d: source_topic %q is not one of mixed_subtopics", i+1, st)
+			}
+			out.Exercises[i].SourceTopic, covered[st] = st, true
+		}
+		if len(covered) < 2 {
+			return nil, invalid("a mixed set must cover at least two of mixed_subtopics, got %d", len(covered))
+		}
+		rand.New(rand.NewPCG(m.Seed, m.Seed)).Shuffle(len(out.Exercises), func(i, j int) {
+			out.Exercises[i], out.Exercises[j] = out.Exercises[j], out.Exercises[i]
+		})
+	} else {
+		for i := range out.Exercises {
+			out.Exercises[i].SourceTopic = "" // only a mixed set records it
+		}
+	}
+
 	set := &Set{Out: out}
 	set.Manifest = schema.Manifest{SchemaVersion: 1,
 		Topic: schema.ManifestTopic{StableKey: m.StableKey, Title: m.TopicTitle},
@@ -115,7 +140,7 @@ func Build(raw json.RawMessage, m Meta) (*Set, error) {
 		ans.FileName = id + "-" + ans.Slug + ans.Ext
 		set.Manifest.Exercises = append(set.Manifest.Exercises, schema.ManifestExercise{
 			ID: id, Order: i + 1, Title: title, Type: x.Type, Difficulty: x.Difficulty,
-			Weight: math.Min(x.Weight, maxWeight), Answer: ans, ExternalKnowledge: x.ExternalKnowledge,
+			Weight: math.Min(x.Weight, maxWeight), Answer: ans, ExternalKnowledge: x.ExternalKnowledge, SourceTopic: x.SourceTopic,
 		})
 		r := x.Rubric
 		for k := range r.Criteria { // like qNN: the AI's criterion ids are ignored (B5)

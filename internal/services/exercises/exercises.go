@@ -32,6 +32,37 @@ const skillName = "exercise-generator"
 type Params struct {
 	ConfirmNewVersion bool `json:"confirm_new_version"`
 	Count             int  `json:"count"` // 0 = config count_default
+	// Mixed builds the chapter's set from its sub-topics' lessons, interleaved (T21.4, F-09).
+	Mixed bool `json:"mixed"`
+}
+
+// MaxMixed caps how many sub-topic lessons a mixed set reads.
+const MaxMixed = 8
+
+// ErrMixedNeedsTwo refuses a mixed set for a topic with fewer than two sub-topics that have a lesson.
+var ErrMixedNeedsTwo = fmt.Errorf("%w: mixed practice needs at least two sub-topics with a lesson", domain.ErrInvalidInput)
+
+type subLesson struct{ Title, Rel string }
+
+// mixedLessons lists the active sub-topics that have a current lesson, in document order, at most MaxMixed.
+func mixedLessons(ctx context.Context, db *sql.DB, id int64) ([]subLesson, error) {
+	rows, err := db.QueryContext(ctx, `SELECT t.title, f.rel_path FROM topics t
+		JOIN lesson_versions v ON v.topic_id = t.id AND v.is_current = 1 JOIN files f ON f.id = v.file_id
+		WHERE t.parent_id = ? AND t.state = 'active' ORDER BY t.ord LIMIT ?`, id, MaxMixed)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []subLesson
+	for rows.Next() {
+		var l subLesson
+		if err := rows.Scan(&l.Title, &l.Rel); err != nil {
+			return nil, err
+		}
+		l.Title = oneLine(l.Title)
+		out = append(out, l)
+	}
+	return out, rows.Err()
 }
 
 type Service struct {
@@ -83,7 +114,13 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 	if err != nil {
 		return err
 	}
-	lessonMD, err := s.currentLesson(ctx, t)
+	var lessonMD []byte
+	var subtopics []string
+	if p.Mixed {
+		lessonMD, subtopics, err = s.mixedLesson(ctx, t)
+	} else {
+		lessonMD, err = s.currentLesson(ctx, t)
+	}
 	if err != nil {
 		return err
 	}
@@ -105,7 +142,7 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 	if hasAttempt {
 		fp = &focus
 	}
-	in, err := s.input(j.ID, t, lessonMD, count, fp)
+	in, err := s.input(j.ID, t, lessonMD, count, fp, subtopics)
 	if err != nil {
 		return err
 	}
@@ -121,7 +158,8 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 	meta := Meta{StableKey: t.StableKey, TopicTitle: t.Title, Version: maxVer + 1,
 		CreatedAt:   time.Now().UTC().Format(time.RFC3339),
 		Generator:   schema.ManifestGenerator{Adapter: s.Adapter.Name(), Model: ai.ModelFor(s.Adapter, s.Model), Skill: req.Skill.Name, SkillVersion: req.Skill.Version, JobID: j.ID},
-		AllowedExts: s.Config.AllowedAnswerExts, CountMin: s.Config.CountMin, CountMax: s.Config.CountMax}
+		AllowedExts: s.Config.AllowedAnswerExts, CountMin: s.Config.CountMin, CountMax: s.Config.CountMax,
+		Subtopics: subtopics, Seed: uint64(j.ID)}
 
 	// 2) ai + validate (one automatic retry on invalid output)
 	s.phase(ctx, j.ID, "ai")
@@ -176,7 +214,33 @@ func (s *Service) currentLesson(ctx context.Context, t topic) ([]byte, error) {
 	return prompt.ReadSource(s.Root, rel, s.MaxSource) // capped like qa/flashcards (T13.8)
 }
 
-func (s *Service) input(jobID int64, t topic, lessonMD []byte, count int, focus *Focus) (prompt.Input, error) {
+// mixedLesson joins the sub-topic lessons into one lesson.md (the sandbox takes a single lesson file),
+// each under a "# <sub-topic>" heading; together they stay within limits.max_source_bytes.
+func (s *Service) mixedLesson(ctx context.Context, t topic) ([]byte, []string, error) {
+	subs, err := mixedLessons(ctx, s.DB.Writer(), t.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(subs) < 2 {
+		return nil, nil, ErrMixedNeedsTwo
+	}
+	var md []byte
+	titles := make([]string, len(subs))
+	for i, l := range subs {
+		b, err := prompt.ReadSource(s.Root, l.Rel, s.MaxSource)
+		if err != nil {
+			return nil, nil, err
+		}
+		md = fmt.Appendf(md, "# %s\n\n%s\n\n", l.Title, b)
+		titles[i] = l.Title
+	}
+	if int64(len(md)) > s.MaxSource {
+		return nil, nil, fmt.Errorf("%w: sub-topic lessons together are over %d bytes", ai.ErrSourceTooLarge, s.MaxSource)
+	}
+	return md, titles, nil
+}
+
+func (s *Service) input(jobID int64, t topic, lessonMD []byte, count int, focus *Focus, subtopics []string) (prompt.Input, error) {
 	read := func(rel string) ([]byte, error) {
 		b, err := s.Root.ReadFile(rel)
 		if err != nil {
@@ -202,6 +266,9 @@ func (s *Service) input(jobID int64, t topic, lessonMD []byte, count int, focus 
 		"topic": t.Title, "group": t.Group, "roadmap": t.Roadmap, "language": s.Language,
 		"exercise_count": count, "allowed_answer_exts": s.Config.AllowedAnswerExts,
 		"criteria_points_total": 100,
+	}
+	if subtopics != nil { // T21.4: absent for a normal set, so its task.json is unchanged
+		task["mixed_subtopics"] = subtopics
 	}
 	if focus != nil { // T17.1: a topic never attempted keeps today's task.json byte for byte
 		task["focus"] = focus
