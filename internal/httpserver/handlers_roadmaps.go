@@ -84,6 +84,7 @@ type pageData struct {
 	Topics              []*topics.Node
 	Matched, TopicTotal int
 	Resume              *topics.Resume    // T10.4: last opened topic; nil = none
+	Activity            []actDay          // T21.7: 12-week calendar on /review; nil = not loaded
 	CardStats           []topics.CardStat // T20.4: last 30 days on /review; nil = no reviews
 	Insights            *topics.Insights  // T21.3
 	Review              *topics.Review    // T10.17: «برای مرور»; nil = nothing evaluated yet

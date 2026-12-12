@@ -15,6 +15,10 @@
 </section>{{end}}
 <p><a href="/topics">{{t "common.back"}}</a></p>
 {{end}}{{end}}
+{{with .Activity}}<section class="activity" aria-labelledby="act-h">
+  <h2 id="act-h">{{t "review.activity"}}</h2>
+  <ol class="act-grid">{{range .}}<li class="act-{{.Level}}{{if .Future}} act-future{{end}}"{{if .Label}} title="{{.Label}}"{{end}}>{{if .Label}}<span class="sr-only">{{.Label}}</span>{{end}}</li>{{end}}</ol>
+</section>{{end}}
 {{with .CardStats}}{{with index . 0}}<p class="note">{{t "review.stats" (fa .Reviews) (pct .Known .Reviews)}}</p>{{end}}
 <ul class="note">{{range slice . 1}}<li>{{t "review.stats.box" (fa .Box) (fa .Reviews) (pct .Known .Reviews)}}</li>{{end}}</ul>{{end}}
 {{end}}

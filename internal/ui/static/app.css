@@ -359,3 +359,12 @@ kbd { font-family: var(--mono); border: 1px solid var(--line); border-radius: va
   h2, h3, h4 { break-after: avoid; }
   .md a[href^="http"]::after { content: " (" attr(href) ")"; font-size: .85em; overflow-wrap: anywhere; }
 }
+
+/* T21.7: 12-week activity calendar, CSS only (one column per week) */
+.act-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 0.9rem); grid-auto-columns: 0.9rem; gap: 3px; }
+.act-grid li { border-radius: 2px; background: color-mix(in srgb, currentColor 8%, transparent); }
+.act-grid .act-1 { background: color-mix(in srgb, #2a7 30%, transparent); }
+.act-grid .act-2 { background: color-mix(in srgb, #2a7 55%, transparent); }
+.act-grid .act-3 { background: color-mix(in srgb, #2a7 80%, transparent); }
+.act-grid .act-4 { background: #2a7; }
+.act-grid .act-future { visibility: hidden; }

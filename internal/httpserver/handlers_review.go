@@ -54,6 +54,9 @@ func (a *app) showReview(w http.ResponseWriter, r *http.Request) {
 	if d.CardStats, err = a.topics.CardStats(r.Context(), time.Now().AddDate(0, 0, -30)); err != nil {
 		slog.Error("loading card stats", "error", err) // the session still works without them
 	}
+	if d.Activity, err = a.activityGrid(r.Context(), time.Now()); err != nil {
+		slog.Error("loading activity", "error", err) // the session still works without it
+	}
 	switch {
 	case d.Next != nil && d.Next.Card != nil:
 		c := d.Next.Card

@@ -144,6 +144,7 @@ var fa = map[string]string{
 	"review.next":       "بعدی",
 	"review.topicpage":  "صفحه موضوع",
 	"review.left.both":  "%s کارت و %s تمرین باقی مانده",
+	"review.activity":   "تمرین ۱۲ هفته گذشته",
 	"review.stats":      "۳۰ روز گذشته: %s مرور کارت، %s یادآوری‌شده",
 	"review.stats.box":  "جعبه %s: %s مرور، %s یادآوری‌شده",
 	"review.left.cards": "%s کارت باقی مانده",

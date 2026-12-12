@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"learninghub/internal/httpserver"
 )
@@ -96,5 +97,32 @@ func TestReviewSessionDrillsOff(t *testing.T) {
 	b := e.do(httptest.NewRequest(http.MethodGet, "/review", nil)).Body.String()
 	if !strings.Contains(b, "مرور امروز تمام شد") || strings.Contains(b, "/drills/") {
 		t.Fatalf("run_tests off: want no drill\n%s", b)
+	}
+}
+
+// T21.7: the activity calendar has 12 weeks of cells; counts per local day pick the shade, and empty days stay empty.
+func TestReviewActivityCalendar(t *testing.T) {
+	e := newEnv(t)
+	e.exerciseSet()
+	if _, err := e.db.Writer().Exec(`INSERT INTO flashcards (id, topic_id, lesson_version_id, front, back, due_at, job_id)
+		SELECT 1, 1, id, 'f', 'b', '2999-01-01T00:00:00.000Z', 1 FROM lesson_versions WHERE topic_id = 1 AND is_current = 1`); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for _, at := range []time.Time{now, now, now, now.Add(-36 * time.Hour), now.AddDate(0, 0, -200)} { // the last one is out of range
+		if _, err := e.db.Writer().Exec(`INSERT INTO card_reviews (card_id, knew, box_before, box_after, reviewed_at) VALUES (1, 1, 1, 2, ?)`,
+			at.Format("2006-01-02T15:04:05.000Z")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := e.do(httptest.NewRequest(http.MethodGet, "/review", nil)).Body.String()
+	if n := strings.Count(b, `<ol class="act-grid">`) + strings.Count(b, `<li class="act-`); n != 1+84 {
+		t.Errorf("calendar cells = %d, want 84 in one grid", n-1)
+	}
+	if !strings.Contains(b, `<li class="act-2" title="`) || !strings.Contains(b, `<li class="act-1" title="`) {
+		t.Errorf("want one day with 3 reviews (act-2) and one with 1 (act-1)\n%s", b)
+	}
+	if strings.Count(b, `class="act-3`)+strings.Count(b, `class="act-4`) != 0 {
+		t.Error("no day should reach act-3 or act-4")
 	}
 }
