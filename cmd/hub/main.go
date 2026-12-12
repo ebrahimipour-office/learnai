@@ -480,6 +480,12 @@ func runServe(args []string) error {
 		} else if n > 0 {
 			slog.Info("Indexed lesson text for search", "count", n)
 		}
+		// T21.3: attempts evaluated before attempt_criteria existed (and rebuilt ones) get their rows.
+		if n, err := evaluation.BackfillCriteria(ctx, db, root); err != nil {
+			slog.Error("Failed to backfill attempt criteria", "error", err)
+		} else if n > 0 {
+			slog.Info("Backfilled attempt criteria", "items", n)
+		}
 		for t := time.NewTicker(time.Hour); ; {
 			if res, err := maint.Run(ctx, time.Now(), false); err != nil {
 				slog.Error("Maintenance failed", "error", err)

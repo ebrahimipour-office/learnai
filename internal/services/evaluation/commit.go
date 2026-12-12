@@ -237,11 +237,23 @@ func (s *Service) commit(ctx context.Context, j jobs.Job, mode string, set setIn
 			if n, _ := r.RowsAffected(); n != 1 {
 				return fmt.Errorf("%w: exercise %s not in set %d", domain.ErrInvalidState, row.item.ExerciseID, set.ID)
 			}
-			if reportID.Valid {
-				itemID, err := r.LastInsertId()
-				if err != nil {
-					return err
+			itemID, err := r.LastInsertId()
+			if err != nil {
+				return err
+			}
+			if row.item.Status == "evaluated" {
+				cat := map[string]string{}
+				for _, c := range sh.rubric[row.item.ExerciseID].Criteria {
+					cat[c.ID] = c.Category
 				}
+				for _, c := range row.item.CriteriaScores {
+					if _, err := tx.ExecContext(ctx, `INSERT INTO attempt_criteria VALUES (?, ?, ?, ?, ?)`,
+						itemID, c.CriterionID, cat[c.CriterionID], c.Awarded, c.Max); err != nil {
+						return err
+					}
+				}
+			}
+			if reportID.Valid {
 				if _, err := tx.ExecContext(ctx, `UPDATE files SET owner_id = ? WHERE id = ?`, itemID, reportID.Int64); err != nil {
 					return err
 				}

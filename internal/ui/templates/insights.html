@@ -1,0 +1,12 @@
+{{define "content"}}
+<h1>{{t "insights.title"}}</h1>
+<h2>{{t "insights.categories"}}</h2>
+{{with .Insights.Categories}}<ul class="calibration">{{range .}}
+  <li>{{categoryLabel .Category}} <meter min="0" max="{{.Max}}" value="{{.Awarded}}"></meter> {{t "insights.share" (fa .Awarded) (fa .Max) (pct .Awarded .Max)}}</li>
+{{end}}</ul>{{else}}<p class="note">{{t "insights.empty"}}</p>{{end}}
+<h2>{{t "insights.weeks"}}</h2>
+<ul>{{range .Insights.Weeks}}
+  <li>{{if eq .Ago 0}}{{t "insights.week.now"}}{{else}}{{t "insights.week.ago" (fa .Ago)}}{{end}}:
+    {{range .Errors}}<span>{{errorType .Type}} <strong>{{fa .N}}</strong></span> {{else}}<small class="hint">—</small>{{end}}</li>
+{{end}}</ul>
+{{end}}

@@ -1101,3 +1101,40 @@ func TestEvaluateRunTestsOff(t *testing.T) {
 		t.Errorf("tests ran with run_tests off: %s", t1)
 	}
 }
+
+// T21.3: one attempt_criteria row per criterion of each evaluated item (carried-over items have none),
+// and BackfillCriteria restores them from result.json + the rubric, idempotently.
+func TestAttemptCriteria(t *testing.T) {
+	e := setup(t, 1)
+	if st, _ := e.wait(e.enqueue("full")); st != "succeeded" {
+		t.Fatal(st)
+	}
+	if err := os.WriteFile(filepath.Join(e.dir, "topics/02-http/answers/v1/q01-one.go"), []byte(tpl+"better\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if st, code := e.wait(e.enqueue("incremental")); st != "succeeded" {
+		t.Fatalf("status %s (%s)", st, code)
+	}
+	count := func() (n int) {
+		t.Helper()
+		if err := e.db.Writer().QueryRow(`SELECT COUNT(*) FROM attempt_criteria WHERE category <> ''`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// attempt 1: q01 + q02 evaluated; attempt 2: q01 again, q02 carried over ⇒ 3 items, one criterion each.
+	if n := count(); n != 3 {
+		t.Fatalf("rows after commits = %d, want 3", n)
+	}
+	if _, err := e.db.Writer().Exec(`DELETE FROM attempt_criteria`); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []int{3, 0} {
+		if n, err := evaluation.BackfillCriteria(context.Background(), e.db, e.root); err != nil || n != want {
+			t.Fatalf("backfill %d = %d, %v; want %d", i, n, err, want)
+		}
+	}
+	if n := count(); n != 3 {
+		t.Errorf("rows after backfill = %d, want 3", n)
+	}
+}

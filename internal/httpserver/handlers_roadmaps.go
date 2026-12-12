@@ -84,6 +84,7 @@ type pageData struct {
 	Matched, TopicTotal int
 	Resume              *topics.Resume    // T10.4: last opened topic; nil = none
 	CardStats           []topics.CardStat // T20.4: last 30 days on /review; nil = no reviews
+	Insights            *topics.Insights  // T21.3
 	Review              *topics.Review    // T10.17: «برای مرور»; nil = nothing evaluated yet
 	DueCards            []topics.DueTopic // T11.3: topics with due review cards
 	DueDrills           []topics.DueTopic // T16.6: topics with due drills; nil with run_tests off
@@ -185,42 +186,43 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 		sync: &syncsvc.Service{DB: settings.DB, Root: root},
 		md:   &mdCache{root: root, max: cmp.Or(settings.MaxViewBytes, 1<<20), entries: map[mdKey]rendered{}}}
 	funcs := template.FuncMap{
-		"statusLabel": func(s string) string { return a.label("label.status", s) },
-		"jobStatus":   func(s string) string { return a.label("label.job_status", s) },
-		"jobPhase":    func(s string) string { return a.label("label.job_phase", s) },
-		"prev":        func(n int) int { return n - 1 },
-		"nextp":       func(n int) int { return n + 1 },
-		"jobKind":     func(s string) string { return a.label("label.job_kind", s) },
-		"aiMessage":   func(code string) string { return ai.Message(a.uiLang(), code) },
-		"uploadLimit": func() string { return faSize(a.uiLang(), a.drafts.MaxBytes) },
-		"size":        func(n int64) string { return faSize(a.uiLang(), int(n)) },
-		"base":        path.Base,
-		"answerLabel": func(s string) string { return a.label("label.answer", s) },
-		"exType":      func(s string) string { return a.label("label.extype", s) },
-		"difficulty":  func(s string) string { return a.label("label.difficulty", s) },
-		"itemStatus":  func(s string) string { return a.label("label.item", s) },
-		"evalMode":    func(s string) string { return a.label("label.mode", s) },
-		"num":         func(f float64) string { return a.digits(strconv.FormatFloat(f, 'f', 2, 64)) },
-		"pct":         func(n, d int) string { return a.digits(fmt.Sprintf("%d%%", (n*100+d/2)/d)) }, // d > 0: only called with Reviews > 0
-		"fa":          func(v any) string { return a.digits(fmt.Sprint(v)) },                         // display counts only; ids, paths and attribute values stay Latin
-		"localTime":   func(s string) string { return localTime(a.uiLang(), s, a.jalali.Load()) },
-		"faDuration":  func(d time.Duration) string { return faDuration(a.uiLang(), d) },
-		"sugKind":     func(s string) string { return a.label("label.sug_kind", s) },
-		"sugStatus":   func(s string) string { return a.label("label.sug_status", s) },
-		"fileKind":    func(s string) string { return a.label("label.file", s) },
-		"scoreTrend":  scoreTrend,
-		"errorType":   func(s string) string { return cmp.Or(a.label("label.error", s), s) },
-		"t":           a.t,
-		"th":          func(key string, args ...any) template.HTML { return i18n.HTML(a.uiLang(), key, args...) },
-		"lang":        a.uiLang,
-		"dir":         func() string { return i18n.Dir(a.uiLang()) },
-		"contentDir":  func() string { return i18n.ContentDir(cmp.Or(settings.ContentLanguage, "fa")) },
-		"jsCatalog":   func() map[string]string { return i18n.JS(a.uiLang()) },
+		"statusLabel":   func(s string) string { return a.label("label.status", s) },
+		"jobStatus":     func(s string) string { return a.label("label.job_status", s) },
+		"jobPhase":      func(s string) string { return a.label("label.job_phase", s) },
+		"prev":          func(n int) int { return n - 1 },
+		"nextp":         func(n int) int { return n + 1 },
+		"jobKind":       func(s string) string { return a.label("label.job_kind", s) },
+		"aiMessage":     func(code string) string { return ai.Message(a.uiLang(), code) },
+		"uploadLimit":   func() string { return faSize(a.uiLang(), a.drafts.MaxBytes) },
+		"size":          func(n int64) string { return faSize(a.uiLang(), int(n)) },
+		"base":          path.Base,
+		"answerLabel":   func(s string) string { return a.label("label.answer", s) },
+		"exType":        func(s string) string { return a.label("label.extype", s) },
+		"difficulty":    func(s string) string { return a.label("label.difficulty", s) },
+		"itemStatus":    func(s string) string { return a.label("label.item", s) },
+		"evalMode":      func(s string) string { return a.label("label.mode", s) },
+		"num":           func(f float64) string { return a.digits(strconv.FormatFloat(f, 'f', 2, 64)) },
+		"pct":           func(n, d int) string { return a.digits(fmt.Sprintf("%d%%", (n*100+d/2)/d)) }, // d > 0: only called with Reviews > 0
+		"fa":            func(v any) string { return a.digits(fmt.Sprint(v)) },                         // display counts only; ids, paths and attribute values stay Latin
+		"localTime":     func(s string) string { return localTime(a.uiLang(), s, a.jalali.Load()) },
+		"faDuration":    func(d time.Duration) string { return faDuration(a.uiLang(), d) },
+		"sugKind":       func(s string) string { return a.label("label.sug_kind", s) },
+		"sugStatus":     func(s string) string { return a.label("label.sug_status", s) },
+		"fileKind":      func(s string) string { return a.label("label.file", s) },
+		"scoreTrend":    scoreTrend,
+		"errorType":     func(s string) string { return cmp.Or(a.label("label.error", s), s) },
+		"categoryLabel": func(s string) string { return cmp.Or(a.label("label.category", s), s) },
+		"t":             a.t,
+		"th":            func(key string, args ...any) template.HTML { return i18n.HTML(a.uiLang(), key, args...) },
+		"lang":          a.uiLang,
+		"dir":           func() string { return i18n.Dir(a.uiLang()) },
+		"contentDir":    func() string { return i18n.ContentDir(cmp.Or(settings.ContentLanguage, "fa")) },
+		"jsCatalog":     func() map[string]string { return i18n.JS(a.uiLang()) },
 		"item": func(topicID int64, csrf, ret string, x any) itemData {
 			return itemData{TopicID: topicID, CSRF: csrf, Return: ret, X: x}
 		},
 	}
-	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync", "batch", "review", "jobs"} {
+	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync", "batch", "review", "insights", "jobs"} {
 		a.pages[p] = template.Must(template.New(p).Funcs(funcs).ParseFS(ui.FS, "templates/layout.html", "templates/items.html", "templates/"+p+".html"))
 	}
 	var cal string

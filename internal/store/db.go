@@ -176,7 +176,7 @@ func (d *DB) WithTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 }
 
 // migrations run in order; file i sets user_version i+1.
-var migrations = []string{"0001_init.sql", "0002_eval_guards.sql", "0003_chapters.sql", "0004_suggestion_keys.sql", "0005_topic_tree.sql", "0006_jobs_scope_index.sql", "0007_lesson_fts.sql", "0008_topic_last_opened.sql", "0009_files_observed_size.sql", "0010_jobs_auto_retry.sql", "0011_lesson_qa.sql", "0012_flashcards.sql", "0013_indexes.sql", "0014_lesson_fts_fold.sql", "0015_lesson_fts_nospace.sql", "0016_drills.sql", "0017_hint_reveals.sql", "0018_qa_report_item.sql", "0019_projects.sql", "0020_project_evaluations.sql", "0021_card_retire.sql", "0022_card_reviews.sql", "0023_card_source.sql", "0024_fsrs.sql", "0025_exercise_flags.sql"}
+var migrations = []string{"0001_init.sql", "0002_eval_guards.sql", "0003_chapters.sql", "0004_suggestion_keys.sql", "0005_topic_tree.sql", "0006_jobs_scope_index.sql", "0007_lesson_fts.sql", "0008_topic_last_opened.sql", "0009_files_observed_size.sql", "0010_jobs_auto_retry.sql", "0011_lesson_qa.sql", "0012_flashcards.sql", "0013_indexes.sql", "0014_lesson_fts_fold.sql", "0015_lesson_fts_nospace.sql", "0016_drills.sql", "0017_hint_reveals.sql", "0018_qa_report_item.sql", "0019_projects.sql", "0020_project_evaluations.sql", "0021_card_retire.sql", "0022_card_reviews.sql", "0023_card_source.sql", "0024_fsrs.sql", "0025_exercise_flags.sql", "0026_attempt_criteria.sql"}
 
 // migrate applies all pending embedded migrations.
 func (d *DB) migrate() error {
