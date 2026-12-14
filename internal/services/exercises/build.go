@@ -23,6 +23,7 @@ type Output struct {
 		Type              string  `json:"type"`
 		Difficulty        string  `json:"difficulty"`
 		Weight            float64 `json:"weight"`
+		EstimatedMinutes  int     `json:"estimated_minutes"` // optional; shown on the exercises tab (T21.9)
 		StatementMarkdown string  `json:"statement_markdown"`
 		Answer            struct {
 			Slug     string `json:"slug"`
@@ -140,7 +141,7 @@ func Build(raw json.RawMessage, m Meta) (*Set, error) {
 		ans.FileName = id + "-" + ans.Slug + ans.Ext
 		set.Manifest.Exercises = append(set.Manifest.Exercises, schema.ManifestExercise{
 			ID: id, Order: i + 1, Title: title, Type: x.Type, Difficulty: x.Difficulty,
-			Weight: math.Min(x.Weight, maxWeight), Answer: ans, ExternalKnowledge: x.ExternalKnowledge, SourceTopic: x.SourceTopic,
+			Weight: math.Min(x.Weight, maxWeight), EstimatedMinutes: x.EstimatedMinutes, Answer: ans, ExternalKnowledge: x.ExternalKnowledge, SourceTopic: x.SourceTopic,
 		})
 		r := x.Rubric
 		for k := range r.Criteria { // like qNN: the AI's criterion ids are ignored (B5)

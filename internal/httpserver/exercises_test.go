@@ -30,6 +30,8 @@ func exOutput() json.RawMessage {
 		ex("Hello handler", "hello", "go", "coding"), ex("Explain context", "explain", "md", "conceptual"), ex("Status codes", "status", "go", "coding")}})
 	var m map[string]any
 	_ = json.Unmarshal(b, &m)
+	m["exercises"].([]any)[0].(map[string]any)["estimated_minutes"] = 10 // T21.9; q03 has none
+	m["exercises"].([]any)[1].(map[string]any)["estimated_minutes"] = 5
 	m["exercises"].([]any)[2].(map[string]any)["external_knowledge"] = []map[string]string{{"topic": "RFC 9110", "note": "status semantics"}}
 	b, _ = json.Marshal(m)
 	return b

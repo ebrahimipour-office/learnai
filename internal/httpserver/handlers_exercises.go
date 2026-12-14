@@ -35,6 +35,7 @@ type exerciseRow struct {
 	Hints     []template.HTML // revealed hints, sanitized by render.Markdown (T17.5)
 	HintTotal int             // hints in the rubric; 0 = no button
 	NextHint  int             // level the button reveals; > HintTotal = all shown
+	Minutes   int             // manifest estimated_minutes; 0 = not given (T21.9)
 }
 
 // tabOf keeps the job area on the tab it was rendered for (forms and polls carry ?tab=).
@@ -125,6 +126,10 @@ func (a *app) fillSet(r *http.Request, d *pageData) error {
 	if d.Tab == "exercises" && d.Set.Current {
 		hints = a.rubricHints(d.Set.RubricRel)
 	}
+	var minutes map[string]int
+	if d.Tab == "exercises" {
+		minutes = a.manifestMinutes(d.Set.ManifestRel)
+	}
 	for _, x := range list {
 		row := exerciseRow{Exercise: x, FullPath: filepath.Join(a.root.BaseDir(), filepath.FromSlash(x.AnswerRel))}
 		h := hints[x.ExID]
@@ -133,6 +138,8 @@ func (a *app) fillSet(r *http.Request, d *pageData) error {
 			row.Hints = append(row.Hints, render.Markdown([]byte(t)))
 		}
 		row.NextHint = len(row.Hints) + 1
+		row.Minutes = minutes[x.ExID]
+		d.SetMinutes += row.Minutes
 		if d.Tab == "answers" {
 			row.Status = a.answerStatus(&x)
 			if row.Status == topics.AnswerDone || row.Status == topics.AnswerChanged {
@@ -167,6 +174,25 @@ func (a *app) rubricHints(rel string) map[string][]string {
 	out := make(map[string][]string, len(rb.Exercises))
 	for _, x := range rb.Exercises {
 		out[x.ID] = x.Hints[:min(len(x.Hints), 3)] // hint_reveals.level is 1..3; only a hand-edited rubric has more
+	}
+	return out
+}
+
+// manifestMinutes maps each exercise of the set's manifest to its estimated_minutes (T21.9); a
+// missing or unreadable manifest only hides the estimates.
+func (a *app) manifestMinutes(rel string) map[string]int {
+	b, err := a.root.ReadFile(rel)
+	var m schema.Manifest
+	if err == nil {
+		err = json.Unmarshal(b, &m)
+	}
+	if err != nil {
+		slog.Warn("reading manifest minutes", "path", rel, "error", err)
+		return nil
+	}
+	out := make(map[string]int, len(m.Exercises))
+	for _, x := range m.Exercises {
+		out[x.ID] = x.EstimatedMinutes
 	}
 	return out
 }

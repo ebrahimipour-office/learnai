@@ -181,9 +181,10 @@
   {{if eq .Tab "reports"}}{{template "reports" .}}
   {{else if eq .Tab "exercises"}}
   <button type="button" class="link" data-print>{{t "common.print"}}</button>
+  {{if .SetMinutes}}<p class="note">{{t "exercise.total" (fa .SetMinutes)}}</p>{{end}}
   <ol class="ex-list">{{range .Exercises}}
     <li><a href="#h-{{.ExID}}"><code>{{.ExID}}</code> <bdi>{{.Title}}</bdi></a>
-      <span class="badge">{{exType .Type}}</span> <span class="badge">{{difficulty .Difficulty}}</span> <span class="note">{{t "set.weight" .Weight}}</span>
+      <span class="badge">{{exType .Type}}</span> <span class="badge">{{difficulty .Difficulty}}</span> <span class="note">{{t "set.weight" .Weight}}</span>{{if .Minutes}} <span class="note">{{t "exercise.minutes" (fa .Minutes)}}</span>{{end}}
       {{if .External}}<span class="badge warn">{{t "set.external"}}</span>
       <ul class="note">{{range .External}}<li><bdi>{{.Topic}}</bdi> — <bdi>{{.Note}}</bdi></li>{{end}}</ul>{{end}}
       {{if .Broken}}<span class="badge warn">{{t "set.broken"}}</span>

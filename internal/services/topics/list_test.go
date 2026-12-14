@@ -3,12 +3,14 @@ package topics_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"learninghub/internal/domain"
 	"learninghub/internal/fsx"
 	"learninghub/internal/services/lessons"
 	"learninghub/internal/services/roadmaps"
@@ -401,5 +403,69 @@ func TestListDoesNotWaitForWriter(t *testing.T) {
 	}
 	if _, err := s.Panel(ctx, tree[0].Items[0].Items[0].ID); err != nil {
 		t.Errorf("Panel during an open write: %v", err)
+	}
+}
+
+// T21.9: a target date gives topics left, the weekly need and the last-4-weeks pace; none ⇒ nothing.
+func TestListTargetPace(t *testing.T) {
+	s, db := setup(t, "# A\n## T1\n## T2\n## T3\n## T4\n## T5\n")
+	ctx := context.Background()
+	var rid int64
+	if err := db.Reader().QueryRow(`SELECT id FROM roadmaps`).Scan(&rid); err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	rows, err := db.Writer().Query(`SELECT id FROM topics ORDER BY ord`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id int64
+		_ = rows.Scan(&id)
+		ids = append(ids, id)
+	}
+	rows.Close()
+	ts := func(d time.Time) string { return d.UTC().Format("2006-01-02T15:04:05.000Z") }
+	now := time.Now()
+	seedAttempt(t, db, ids[0], 90, 0, "")
+	seedAttempt(t, db, ids[1], 90, 0, "")
+	seedAttempt(t, db, ids[2], 50, 0, "") // recent but not mastered: not counted
+	for id, at := range map[int64]time.Time{ids[0]: now.AddDate(0, 0, -1), ids[1]: now.AddDate(0, 0, -60), ids[2]: now} {
+		if _, err := db.Writer().Exec(`UPDATE attempts SET finished_at = ? WHERE id = ?`, ts(at), id*10); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if tree, _, _ := list(t, s, topics.Filter{}); tree[0].Target != "" || tree[0].NeedPerWeek != 0 {
+		t.Errorf("no target: %+v", tree[0])
+	}
+	day := func(n int) string { return now.AddDate(0, 0, n).Format(time.DateOnly) }
+	if err := s.SetTarget(ctx, rid, day(13)); err != nil {
+		t.Fatal(err)
+	}
+	rm := func() *topics.Node { tree, _, _ := list(t, s, topics.Filter{}); return tree[0] }
+	if r := rm(); r.Target != day(13) || r.Left != 3 || r.Overdue || r.NeedPerWeek != 1.5 || r.RecentPerWeek != 0.25 {
+		t.Errorf("target in 14 days: left=%d overdue=%v need=%v recent=%v, want 3 false 1.5 0.25", r.Left, r.Overdue, r.NeedPerWeek, r.RecentPerWeek)
+	}
+	if err := s.SetTarget(ctx, rid, day(-1)); err != nil {
+		t.Fatal(err)
+	}
+	if r := rm(); !r.Overdue || r.NeedPerWeek != 0 {
+		t.Errorf("past target: overdue=%v need=%v", r.Overdue, r.NeedPerWeek)
+	}
+	if err := s.SetTarget(ctx, rid, day(0)); err != nil {
+		t.Fatal(err)
+	}
+	if r := rm(); r.Overdue || r.NeedPerWeek != 21 { // today still counts as one day
+		t.Errorf("target today: overdue=%v need=%v", r.Overdue, r.NeedPerWeek)
+	}
+	if err := s.SetTarget(ctx, rid, ""); err != nil {
+		t.Fatal(err)
+	}
+	if r := rm(); r.Target != "" {
+		t.Errorf("cleared target still shown: %q", r.Target)
+	}
+	if err := s.SetTarget(ctx, 999, day(1)); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("missing roadmap: %v", err)
 	}
 }

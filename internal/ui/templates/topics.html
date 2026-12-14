@@ -56,6 +56,15 @@
       <span class="note">{{t "topics.evaluated" (fa .Done) (fa .Total)}} · {{t "topics.mastered" (fa .MasteredN) (fa .Total)}}{{if .Avg.Valid}} · {{t "topics.avg"}} <span class="score">{{num .Avg.Float64}}</span>{{end}}</span>
       {{if .NextID}}<a href="/topics/{{.NextID}}">{{t "topics.continue"}} <bdi>{{.NextTitle}}</bdi></a>{{end}}
     </p>{{end}}
+    {{/* T21.9: pace toward an optional target date; no date ⇒ only the form */}}
+    {{if .Target}}<p class="note">{{if .Overdue}}<span class="badge warn">{{t "roadmap.target.overdue" (localDate .Target) (fa .Left) (num .RecentPerWeek)}}</span>
+      {{else if eq .Left 0}}{{t "roadmap.target.done" (localDate .Target)}}
+      {{else}}{{t "roadmap.target.pace" (localDate .Target) (fa .Left) (num .NeedPerWeek) (num .RecentPerWeek)}}{{end}}</p>{{end}}
+    <form method="post" action="/roadmaps/{{.ID}}/target" class="inline">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <label>{{t "roadmap.target.label"}} <input type="date" name="target" value="{{.Target}}"></label>
+      <button type="submit" class="small">{{t "roadmap.target.save"}}</button>
+    </form>
     <details{{if $open}} open{{else}} data-roadmap="{{.ID}}"{{end}}><summary>{{t "topics.list"}}<span class="sr-only"> <bdi>{{.Title}}</bdi></span></summary>
       {{/* T17.3: one lesson or exercises job per eligible topic; the button opens a preview, nothing is queued yet */}}
       <form method="post" action="/roadmaps/{{.ID}}/jobs/batch" class="batch">

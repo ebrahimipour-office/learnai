@@ -296,7 +296,7 @@ Migration numbers are provisional: they follow the phase plan order.
 
 ## F-17 — Target date and pace for a roadmap
 **Problem:** No way to tell whether a roadmap will be finished by a date. Each exercise's `estimated_minutes` is generated and never shown.
-**Evidence:** `internal/schema/models.go:38` (`EstimatedMinutes`) has no reader in `internal`.
+**Evidence:** `internal/schema/models.go:38` (`EstimatedMinutes`) has no reader in `internal`. (Found in T21.9: the AI output schema did not have the field either, so it was never generated.)
 **Proposal:** Optional target date on a roadmap card: "N topics left · need X/week · your last 4 weeks: Y/week" (using F-05 mastery). Exercises tab shows per-exercise and per-set estimated time.
 **Out of scope:** Calendar export, reminders.
 **Design sketch:** `0029_roadmap_target.sql` adds `roadmaps.target_date TEXT`; `POST /roadmaps/{id}/target` (CSRF); i18n `roadmap.target.*`, `exercise.minutes`.

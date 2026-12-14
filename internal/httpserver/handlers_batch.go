@@ -145,3 +145,27 @@ func (a *app) cancelBatch(w http.ResponseWriter, r *http.Request) {
 	}
 	a.render(w, http.StatusOK, "batch", "layout", &pageData{Title: a.t("msg.title.batch"), Batch: v})
 }
+
+// setTarget stores or clears (empty "target") a roadmap's target date and returns to /topics (T21.9).
+func (a *app) setTarget(w http.ResponseWriter, r *http.Request) {
+	rid, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	date := r.FormValue("target")
+	if _, err := time.Parse(time.DateOnly, date); date != "" && err != nil {
+		http.Error(w, a.t("msg.answer.invalid"), http.StatusBadRequest)
+		return
+	}
+	switch err := a.topics.SetTarget(r.Context(), rid, date); {
+	case errors.Is(err, domain.ErrNotFound):
+		http.NotFound(w, r)
+		return
+	case err != nil:
+		slog.Error("setting roadmap target", "roadmap", rid, "error", err)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/topics", http.StatusSeeOther)
+}

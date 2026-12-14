@@ -26,8 +26,8 @@ func TestDB_OpenAndMigrate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to get user_version: %v", err)
 	}
-	if version != 28 {
-		t.Errorf("Expected user_version 28, got %d", version)
+	if version != 29 {
+		t.Errorf("Expected user_version 29, got %d", version)
 	}
 	db.Close()
 
@@ -42,8 +42,8 @@ func TestDB_OpenAndMigrate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to get user_version: %v", err)
 	}
-	if version2 != 28 {
-		t.Errorf("Expected user_version 28, got %d", version2)
+	if version2 != 29 {
+		t.Errorf("Expected user_version 29, got %d", version2)
 	}
 }
 

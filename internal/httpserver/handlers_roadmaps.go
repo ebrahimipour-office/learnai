@@ -124,6 +124,7 @@ type pageData struct {
 	Sets        []topics.SetVersion
 	Set         *topics.SetVersion // set shown; nil = none
 	Exercises   []exerciseRow
+	SetMinutes  int           // sum of the shown exercises' estimated_minutes (T21.9)
 	ExercisesMD template.HTML // sanitized by render.Markdown
 	Answered    int           // answers tab: exercises whose file holds an answer (answered or changed)
 	CountMin    int
@@ -191,25 +192,31 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 		sync: &syncsvc.Service{DB: settings.DB, Root: root},
 		md:   &mdCache{root: root, max: cmp.Or(settings.MaxViewBytes, 1<<20), entries: map[mdKey]rendered{}}}
 	funcs := template.FuncMap{
-		"statusLabel":   func(s string) string { return a.label("label.status", s) },
-		"jobStatus":     func(s string) string { return a.label("label.job_status", s) },
-		"jobPhase":      func(s string) string { return a.label("label.job_phase", s) },
-		"prev":          func(n int) int { return n - 1 },
-		"nextp":         func(n int) int { return n + 1 },
-		"jobKind":       func(s string) string { return a.label("label.job_kind", s) },
-		"aiMessage":     func(code string) string { return ai.Message(a.uiLang(), code) },
-		"uploadLimit":   func() string { return faSize(a.uiLang(), a.drafts.MaxBytes) },
-		"size":          func(n int64) string { return faSize(a.uiLang(), int(n)) },
-		"base":          path.Base,
-		"answerLabel":   func(s string) string { return a.label("label.answer", s) },
-		"exType":        func(s string) string { return a.label("label.extype", s) },
-		"difficulty":    func(s string) string { return a.label("label.difficulty", s) },
-		"itemStatus":    func(s string) string { return a.label("label.item", s) },
-		"evalMode":      func(s string) string { return a.label("label.mode", s) },
-		"num":           func(f float64) string { return a.digits(strconv.FormatFloat(f, 'f', 2, 64)) },
-		"pct":           func(n, d int) string { return a.digits(fmt.Sprintf("%d%%", (n*100+d/2)/d)) }, // d > 0: only called with Reviews > 0
-		"fa":            func(v any) string { return a.digits(fmt.Sprint(v)) },                         // display counts only; ids, paths and attribute values stay Latin
-		"localTime":     func(s string) string { return localTime(a.uiLang(), s, a.jalali.Load()) },
+		"statusLabel": func(s string) string { return a.label("label.status", s) },
+		"jobStatus":   func(s string) string { return a.label("label.job_status", s) },
+		"jobPhase":    func(s string) string { return a.label("label.job_phase", s) },
+		"prev":        func(n int) int { return n - 1 },
+		"nextp":       func(n int) int { return n + 1 },
+		"jobKind":     func(s string) string { return a.label("label.job_kind", s) },
+		"aiMessage":   func(code string) string { return ai.Message(a.uiLang(), code) },
+		"uploadLimit": func() string { return faSize(a.uiLang(), a.drafts.MaxBytes) },
+		"size":        func(n int64) string { return faSize(a.uiLang(), int(n)) },
+		"base":        path.Base,
+		"answerLabel": func(s string) string { return a.label("label.answer", s) },
+		"exType":      func(s string) string { return a.label("label.extype", s) },
+		"difficulty":  func(s string) string { return a.label("label.difficulty", s) },
+		"itemStatus":  func(s string) string { return a.label("label.item", s) },
+		"evalMode":    func(s string) string { return a.label("label.mode", s) },
+		"num":         func(f float64) string { return a.digits(strconv.FormatFloat(f, 'f', 2, 64)) },
+		"pct":         func(n, d int) string { return a.digits(fmt.Sprintf("%d%%", (n*100+d/2)/d)) }, // d > 0: only called with Reviews > 0
+		"fa":          func(v any) string { return a.digits(fmt.Sprint(v)) },                         // display counts only; ids, paths and attribute values stay Latin
+		"localTime":   func(s string) string { return localTime(a.uiLang(), s, a.jalali.Load()) },
+		"localDate": func(s string) string { // a stored YYYY-MM-DD (T21.9); unparsable is shown as is
+			if d, err := time.Parse(time.DateOnly, s); err == nil {
+				return localDate(a.uiLang(), d, a.jalali.Load())
+			}
+			return s
+		},
 		"faDuration":    func(d time.Duration) string { return faDuration(a.uiLang(), d) },
 		"sugKind":       func(s string) string { return a.label("label.sug_kind", s) },
 		"sugStatus":     func(s string) string { return a.label("label.sug_status", s) },

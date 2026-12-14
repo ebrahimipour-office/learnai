@@ -6,11 +6,15 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
+	"learninghub/internal/domain"
 	"learninghub/internal/fsx"
+	"learninghub/internal/jobs"
 	"learninghub/internal/roadmap"
 	"learninghub/internal/services/lessons"
 	"learninghub/internal/store"
@@ -47,12 +51,19 @@ type Node struct {
 	Avg         sql.NullFloat64 // mean latest score of the topics that have one
 	NextID      int64           // first active topic in roadmap order with work under way, else the first not started (T10.4); 0 = all done
 	NextTitle   string
+
+	// Target and pace (T21.9); Target "" = no date set, and nothing else here is shown.
+	Target        string  // YYYY-MM-DD, local calendar date
+	Left          int     // Total - MasteredN
+	Overdue       bool    // Target is before today and topics are left
+	NeedPerWeek   float64 // topics to master per week to finish by Target
+	RecentPerWeek float64 // topics mastered per week over the last 4 weeks
 }
 
 // latestAttempt ranks each topic's attempts on its current exercise set, newest first (rn = 1).
 const latestAttempt = `
 		WITH latest AS (
-		  SELECT s.topic_id, a.topic_score, a.is_partial,
+		  SELECT s.topic_id, a.topic_score, a.is_partial, a.finished_at,
 		         EXISTS (SELECT 1 FROM attempt_items i, json_each(i.flags) f WHERE i.attempt_id = a.id AND f.value IN ('compile_failed', 'tests_failed')) AS flagged,
 		         ROW_NUMBER() OVER (PARTITION BY s.topic_id ORDER BY a.attempt_no DESC) AS rn
 		  FROM attempts a JOIN exercise_sets s ON s.id = a.set_id AND s.is_current = 1)`
@@ -236,39 +247,80 @@ func (s *Service) List(ctx context.Context, f Filter) (tree []*Node, matched, to
 	if err := rows.Err(); err != nil {
 		return nil, 0, 0, err
 	}
-	return tree, matched, total, s.progress(ctx, roadmaps, mastery)
+	return tree, matched, total, s.progress(ctx, roadmaps, mastery, time.Now())
 }
 
 // progress fills the roadmap nodes' T9.8 fields. It ignores the filter on purpose: the bar shows how
 // far the whole roadmap is, so a search does not make it look finished.
-func (s *Service) progress(ctx context.Context, roadmaps map[int64]*Node, mastery float64) error {
+func (s *Service) progress(ctx context.Context, roadmaps map[int64]*Node, mastery float64, now time.Time) error {
 	if len(roadmaps) == 0 {
 		return nil
 	}
+	today := jobs.DayStart(now)
 	rows, err := s.db.Reader().QueryContext(ctx, latestAttempt+`,
 		next AS (
 		  SELECT t.roadmap_id, t.id, t.title, ROW_NUMBER() OVER (PARTITION BY t.roadmap_id ORDER BY t.status = 'created', t.ord) AS rn
 		  FROM topics t LEFT JOIN latest l ON l.topic_id = t.id AND l.rn = 1
 		  WHERE t.state = 'active' AND NOT `+masteredSQL+`)
-		SELECT t.roadmap_id, COUNT(*), SUM(t.status = 'evaluated'), SUM(`+masteredSQL+`), AVG(l.topic_score), COALESCE(n.id, 0), COALESCE(n.title, '')
+		SELECT t.roadmap_id, COUNT(*), SUM(t.status = 'evaluated'), SUM(`+masteredSQL+`), AVG(l.topic_score), COALESCE(n.id, 0), COALESCE(n.title, ''),
+		       COALESCE(r.target_date, ''), SUM(`+masteredSQL+` AND l.finished_at >= ?)
 		FROM topics t
+		JOIN roadmaps r ON r.id = t.roadmap_id
 		LEFT JOIN latest l ON l.topic_id = t.id AND l.rn = 1
 		LEFT JOIN next n ON n.roadmap_id = t.roadmap_id AND n.rn = 1
 		WHERE t.state = 'active'
-		GROUP BY t.roadmap_id`, mastery, mastery)
+		GROUP BY t.roadmap_id`, mastery, mastery, mastery, today.AddDate(0, 0, -paceDays).UTC().Format("2006-01-02T15:04:05.000Z"))
 	if err != nil {
 		return fmt.Errorf("roadmap progress: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var rid int64
+		var recent int
 		var p Node
-		if err := rows.Scan(&rid, &p.Total, &p.Done, &p.MasteredN, &p.Avg, &p.NextID, &p.NextTitle); err != nil {
+		if err := rows.Scan(&rid, &p.Total, &p.Done, &p.MasteredN, &p.Avg, &p.NextID, &p.NextTitle, &p.Target, &recent); err != nil {
 			return err
 		}
 		if rm := roadmaps[rid]; rm != nil {
 			rm.Total, rm.Done, rm.MasteredN, rm.Avg, rm.NextID, rm.NextTitle = p.Total, p.Done, p.MasteredN, p.Avg, p.NextID, p.NextTitle
+			rm.setPace(p.Target, recent, today)
 		}
 	}
 	return rows.Err()
+}
+
+// paceDays is the window of the "last 4 weeks" pace (T21.9).
+const paceDays = 28
+
+// setPace fills the T21.9 fields from the stored target date and the topics mastered in the last
+// paceDays; an unparsable stored date counts as none. A target of today still counts as one day left.
+func (n *Node) setPace(target string, recent int, today time.Time) {
+	d, err := time.ParseInLocation(time.DateOnly, target, today.Location())
+	if err != nil {
+		return
+	}
+	n.Target, n.Left = target, n.Total-n.MasteredN
+	n.RecentPerWeek = float64(recent) * 7 / paceDays
+	days := int(math.Round(d.Sub(today).Hours()/24)) + 1 // rounded: a DST day is 23 or 25 hours
+	switch {
+	case n.Left == 0:
+	case days < 1:
+		n.Overdue = true
+	default:
+		n.NeedPerWeek = float64(n.Left) * 7 / float64(days)
+	}
+}
+
+// SetTarget stores a roadmap's target date (YYYY-MM-DD) or clears it (""); a missing roadmap ⇒ domain.ErrNotFound.
+func (s *Service) SetTarget(ctx context.Context, roadmapID int64, date string) error {
+	res, err := s.db.Writer().ExecContext(ctx, `UPDATE roadmaps SET target_date = NULLIF(?, '') WHERE id = ?`, date, roadmapID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
 }

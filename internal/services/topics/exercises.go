@@ -18,6 +18,7 @@ type SetVersion struct {
 	CreatedAt    string
 	ExercisesRel string // exercises.md
 	RubricRel    string // rubric-vN.json; read only by the server (hints, T17.5)
+	ManifestRel  string // manifest.json; read for estimated_minutes (T21.9)
 }
 
 // Exercise is one exercise of a set with its answer file. The rubric is never part of it (.internal stays hidden).
@@ -61,8 +62,8 @@ func (x *Exercise) AnswerStatus(diskSHA string) string {
 // Sets returns the exercise sets of a topic, newest first.
 func (s *Service) Sets(ctx context.Context, topicID int64) ([]SetVersion, error) {
 	rows, err := s.db.Reader().QueryContext(ctx, `
-		SELECT x.id, x.version, x.is_current, COALESCE(x.model, ''), x.created_at, f.rel_path, r.rel_path
-		FROM exercise_sets x JOIN files f ON f.id = x.exercises_file JOIN files r ON r.id = x.rubric_file
+		SELECT x.id, x.version, x.is_current, COALESCE(x.model, ''), x.created_at, f.rel_path, r.rel_path, m.rel_path
+		FROM exercise_sets x JOIN files f ON f.id = x.exercises_file JOIN files r ON r.id = x.rubric_file JOIN files m ON m.id = x.manifest_file
 		WHERE x.topic_id = ? ORDER BY x.version DESC`, topicID)
 	if err != nil {
 		return nil, err
@@ -71,7 +72,7 @@ func (s *Service) Sets(ctx context.Context, topicID int64) ([]SetVersion, error)
 	var out []SetVersion
 	for rows.Next() {
 		var v SetVersion
-		if err := rows.Scan(&v.ID, &v.Version, &v.Current, &v.Model, &v.CreatedAt, &v.ExercisesRel, &v.RubricRel); err != nil {
+		if err := rows.Scan(&v.ID, &v.Version, &v.Current, &v.Model, &v.CreatedAt, &v.ExercisesRel, &v.RubricRel, &v.ManifestRel); err != nil {
 			return nil, err
 		}
 		out = append(out, v)
