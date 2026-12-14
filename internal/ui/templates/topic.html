@@ -103,6 +103,7 @@
       <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="confirm" value="1">
       <button type="submit">{{t "cards.retire"}}</button>
     </form>{{end}}
+    <p><a href="/topics/{{$.Panel.ID}}/cards.tsv" download>{{t "cards.export"}}</a></p>
     {{end}}
   </section>{{end}}
   {{if .RunTests}}{{with .Drills}}<section id="drills" class="qa" aria-labelledby="drills-title">

@@ -357,6 +357,7 @@ var fa = map[string]string{
 	"topic.cards.due":        "%s کارت از %s برای مرور آماده است.",
 	"cards.from_version":     "از درس نسخهٔ %s",
 	"cards.retire":           "بازنشسته‌کردن کارت‌های قدیمی",
+	"cards.export":           "خروجی کارت‌ها برای Anki (TSV)",
 	"topic.cards.later":      "کارت بعدی در روزهای آینده سررسید می‌شود.",
 	"topic.drills":           "پیش‌بینی خروجی",
 	"topic.drills.make":      "ساخت تمرین",

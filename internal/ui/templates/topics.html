@@ -65,6 +65,7 @@
         <button type="submit" name="kind" value="exercises">{{t "topics.batch.exercises"}}</button>
       </form>
       <ul class="tree">{{range .Items}}{{template "tnode" .}}{{end}}</ul>
+      <p><a href="/roadmaps/{{.ID}}/export/cards.tsv" download>{{t "cards.export"}}</a></p>
     </details>
   </section>
   {{end}}

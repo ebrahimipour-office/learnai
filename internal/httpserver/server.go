@@ -89,6 +89,8 @@ func NewServer(addr string, sm *SecurityManager, drafts *roadmaps.Service, topic
 	mux.HandleFunc("POST /settings/backup", a.backupNow)
 	mux.HandleFunc("GET /settings/backups/{name}", a.downloadBackup)
 	mux.HandleFunc("GET /topics/{id}/export", a.exportTopic)
+	mux.HandleFunc("GET /topics/{id}/cards.tsv", a.exportCards("topic"))
+	mux.HandleFunc("GET /roadmaps/{id}/export/cards.tsv" /* /roadmaps/{id}/cards.tsv would clash with GET /roadmaps/drafts/{id} */, a.exportCards("roadmap"))
 	mux.HandleFunc("GET /sync", a.showSync)
 	mux.HandleFunc("POST /sync/scan", a.scanSync)
 	mux.HandleFunc("POST /sync/{id}/apply", a.applySync)
