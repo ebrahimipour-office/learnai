@@ -181,6 +181,27 @@ func TestHandle(t *testing.T) {
 		t.Error("second run must write v2")
 	}
 
+	// CR-78: after hub rebuild the rows are gone but the files stay; the next version skips what is on disk.
+	e.db.Writer().Exec(`DELETE FROM projects`)
+	e.db.Writer().Exec(`DELETE FROM files`)
+	old := map[string]string{}
+	for _, rel := range e.tree() {
+		b, _ := e.root.ReadFile(rel)
+		old[rel] = string(b)
+	}
+	if st, msg := e.run(1); st != "succeeded" {
+		t.Fatalf("job after rebuild %s: %s", st, msg)
+	}
+	var v int
+	if err := e.db.Writer().QueryRow(`SELECT version FROM projects`).Scan(&v); err != nil || v != 3 {
+		t.Errorf("version after rebuild = %d (%v), want 3", v, err)
+	}
+	for rel, body := range old {
+		if b, _ := e.root.ReadFile(rel); string(b) != body {
+			t.Errorf("%s changed", rel)
+		}
+	}
+
 	// A leaf and a flat roadmap's topic get no project.
 	before := len(e.tree())
 	for _, id := range []int64{2, 3} {

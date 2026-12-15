@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"learninghub/internal/services/rebuild"
 	"learninghub/internal/store"
 
 	"github.com/gofrs/flock"
@@ -467,5 +468,28 @@ func TestNoConfigUsesDataDirNotCwd(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(data, "learninghub", "app.db")); err != nil {
 		t.Fatalf("app.db not in data dir: %v", err)
+	}
+}
+
+// CR-79: hub rebuild prints exactly the losses the rebuild package declares.
+func TestRebuildPrintsLosses(t *testing.T) {
+	if cfg := os.Getenv("HUB_TEST_REBUILD_CONFIG"); cfg != "" {
+		os.Args = []string{"hub", "rebuild", "--config", cfg}
+		main()
+		os.Exit(0)
+	}
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(cfg, []byte("base_dir = '"+dir+"'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestRebuildPrintsLosses$")
+	cmd.Env = append(os.Environ(), "HUB_TEST_REBUILD_CONFIG="+cfg)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("rebuild: %v\n%s", err, out)
+	}
+	if want := "Not recoverable from files: " + strings.Join(rebuild.NotRecovered, "; ") + "."; !strings.Contains(string(out), want) {
+		t.Errorf("output lacks %q:\n%s", want, out)
 	}
 }

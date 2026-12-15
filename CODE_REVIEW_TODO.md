@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15). CR-78 … CR-92 are pending (audit of 2026-12-15, Phase 22).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15). CR-80 … CR-92 are pending (audit of 2026-12-15, Phase 22).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -18,7 +18,7 @@ There are **no P0 tasks**.
 | Phase 18 review (done in T18.6) | CR-66 … CR-70 |
 | T19.5d review (T19.6) | CR-71 … CR-75 |
 | Phase 22 audit, P1 (completed) | CR-76 |
-| Phase 22 audit, P2 (CR-77 completed, others pending) | CR-77 … CR-83 |
+| Phase 22 audit, P2 (CR-77 … CR-79 completed, others pending) | CR-77 … CR-83 |
 | Phase 22 audit, P3 (pending) | CR-84 … CR-92 |
 | INFO (optional) | CR-I1 … CR-I14 |
 
@@ -904,20 +904,22 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
   - [x] Other routes still reject bodies over 64 KiB (`middleware_test.go`).
 - **Done (2026-12-15, T22.1):** the cap of the two routes is 1 MiB, not 3 × 64 KiB: a plain form cannot keep the text after a 413, so texts well over the limit must reach the 422.
 
-### - [ ] CR-78 — P2 — After `hub rebuild` a chapter project can never be generated again
+### - [x] CR-78 — P2 — After `hub rebuild` a chapter project can never be generated again
 - **Problem:** `rebuild` does not restore `projects` rows (documented, `internal/services/rebuild/rebuild.go:8-9`), so `internal/services/projects/projects.go:65` picks version 1 again. `WriteNew` then refuses because `.internal/project-v1.json` is still on disk. Reproduced twice in a row: each try spent one AI call and failed with "file already exists: cannot overwrite protected file".
 - **Fix:** take the next version as one more than the highest version in the table **and** on disk (`project-vN.json`, `answers/vN/project/`), before the AI call.
 - **Acceptance criteria:**
-  - [ ] Given a rebuilt database and `project-v1.json` on disk, when a project is generated, then it succeeds as version 2 and every v1 file is byte-for-byte unchanged.
-  - [ ] Without a rebuild, version numbers are the same as today.
+  - [x] Given a rebuilt database and `project-v1.json` on disk, when a project is generated, then it succeeds as version 2 and every v1 file is byte-for-byte unchanged.
+  - [x] Without a rebuild, version numbers are the same as today.
+- **Done (2026-12-15, T22.2):** as planned (`freeVersion` in `projects.go`).
 
-### - [ ] CR-79 — P2 — `hub rebuild` drops quality flags and "broken exercise" marks
+### - [x] CR-79 — P2 — `hub rebuild` drops quality flags and "broken exercise" marks
 - **Problem:** the `INSERT INTO attempt_items` at `internal/services/rebuild/rebuild.go:683-684` has no `flags` column, and `ResultItem.Excluded` (`internal/schema/models.go:126`) is never read. Reproduced: a result with `compile.status=failed` came back with `flags='[]'`, and an `excluded:true` item created no `exercise_flags` row. The comment in `internal/store/migrations/0025_exercise_flags.sql:2` says rebuild restores it. Mastery ignores attempts with `compile_failed`/`tests_failed` (`internal/services/topics/list.go:67,72`), so a topic may turn "mastered" after a rebuild; that consequence follows from the query and was not run.
 - **Fix:** derive the flags that `result.json` supports and insert them; create `exercise_flags` rows from the latest attempt of each set. Update the loss list that `hub rebuild` prints (`cmd/hub/main.go:326`): it still says selection rules are lost, and omits recalls, projects, target dates and the review log.
 - **Acceptance criteria:**
-  - [ ] Evaluate with a failed compile check, rebuild: the same topic is mastered or not mastered as before.
-  - [ ] An excluded exercise is still excluded after rebuild, and the topic score is unchanged.
-  - [ ] The printed list matches the header of `rebuild.go`. A flag set or cleared after the last evaluation is named as not recoverable.
+  - [x] Evaluate with a failed compile check, rebuild: the same topic is mastered or not mastered as before.
+  - [x] An excluded exercise is still excluded after rebuild, and the topic score is unchanged.
+  - [x] The printed list matches the header of `rebuild.go`. A flag set or cleared after the last evaluation is named as not recoverable.
+- **Done (2026-12-15, T22.2):** `compile_failed` and `tests_failed` are restored; a carried-over item takes the flags of the attempt it came from. The other review flags are not in `result.json` and do not affect mastery, so they are listed as lost. The list lives once, in `rebuild.NotRecovered`; the package header points to it and `hub rebuild` prints it.
 
 ### - [ ] CR-80 — P2 — A new exercise set leaves the topic marked "evaluated"
 - **Problem:** the exercises commit only moves the status up from `created`/`content_ready` (`internal/services/exercises/exercises.go:421-422`). Reproduced in the browser: after a new set the badge said "evaluated", all four steps were ticked and the roadmap still counted the topic as done, while the answers tab said 0 of 3. `/topics` shows the next step for the old state. It is corrected only by the next sync scan: `status.Recompute` is called from `syncsvc.go:188,559` and `rebuild.go:90` only, while the TDD (line 545) says it runs after every event.

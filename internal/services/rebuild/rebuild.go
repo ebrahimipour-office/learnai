@@ -2,12 +2,9 @@
 // RK9): roadmaps/<slug>/rev-NNN.md, topics/<dir>/lesson, exercises/v<N>/manifest.json, the rubric,
 // the answer files and reports/v<N>/attempt-<K>/result.json. Each revision's topics are re-selected
 // with the choice in rev-NNN.choice.json (CR-19; deepest when missing). It only reads files and writes into
-// an empty database in one transaction. What exists only in the database is not recoverable and
-// gets a default: lesson keywords, suggestions, lesson questions (lesson_qa), review cards (flashcards),
-// output-prediction drills (drills, drill_answers), revealed exercise hints (hint_reveals; the hint text stays
-// in the rubric), jobs and the audit log. Chapter projects (projects) are not re-registered either: their files
-// under answers/vN/project/ and .internal/project-vN.json stay on disk and the next sync lists them as new;
-// project gradings (project_evaluations) likewise, their reports/project-vN/attempt-K.json stay on disk.
+// an empty database in one transaction. What exists only in the database is not recoverable and is
+// listed in NotRecovered. Files of chapter projects and their gradings (answers/vN/project/,
+// .internal/project-vN.json, reports/project-vN/) and of recalls stay on disk; their rows are not recreated.
 package rebuild
 
 import (
@@ -35,6 +32,25 @@ import (
 
 // ErrNotEmpty means the target database already has records; rebuild never merges.
 var ErrNotEmpty = errors.New("rebuild: the database is not empty")
+
+// NotRecovered is what Run cannot restore from files; hub rebuild prints it.
+var NotRecovered = []string{
+	"roadmap titles (set to the folder name) and target dates",
+	"topics archived by hand",
+	"lesson keywords",
+	"suggestions",
+	"lesson questions",
+	"review cards and the review log",
+	"output-prediction drills and their answers",
+	"recall results",
+	"chapter projects and their gradings",
+	"revealed exercise hints",
+	"broken-exercise marks set or cleared after the last evaluation, and their reasons",
+	"review flags other than compile_failed and tests_failed",
+	"settings saved in the app",
+	"jobs",
+	"audit log",
+}
 
 // Report counts what was recorded; Warnings lists what had to be guessed or skipped.
 type Report struct {
@@ -609,6 +625,8 @@ func (r *run) attempts(topicID int64, dir, key string, v int, setID int64, exIDs
 		return err
 	}
 	byNo := map[int]int64{}
+	flagsOf := map[string][]string{} // "attempt/exercise" -> flags, for carried-over items
+	var broken []int64               // exercises excluded in the latest recorded attempt (T21.2)
 	for _, p := range results {
 		b, err := r.root.ReadFile(p)
 		if err != nil {
@@ -647,6 +665,7 @@ func (r *run) attempts(topicID int64, dir, key string, v int, setID int64, exIDs
 		}
 		r.rep.Attempts++
 		byNo[k] = attemptID
+		broken = nil
 		for _, id := range []int64{summaryID, resultID} {
 			if err := r.own(id, attemptID); err != nil {
 				return err
@@ -657,6 +676,16 @@ func (r *run) attempts(topicID int64, dir, key string, v int, setID int64, exIDs
 			if !ok {
 				r.warn("%s: exercise %s is not in manifest v%d, skipped", p, it.ExerciseID, v)
 				continue
+			}
+			if it.Excluded {
+				broken = append(broken, exID)
+			}
+			flags := []string{}
+			if it.Compile != nil && it.Compile.Status == "failed" {
+				flags = append(flags, evaluation.FlagCompileFailed)
+			}
+			if it.Tests != nil && it.Tests.Status == "failed" {
+				flags = append(flags, evaluation.FlagTestsFailed)
 			}
 			var reportID, from sql.NullInt64
 			if it.ReportFile != nil && *it.ReportFile != "" {
@@ -674,15 +703,19 @@ func (r *run) attempts(topicID int64, dir, key string, v int, setID int64, exIDs
 			if it.CarriedFromAttempt != nil {
 				id, ok := byNo[*it.CarriedFromAttempt]
 				from = sql.NullInt64{Int64: id, Valid: ok}
+				// result.json has no check results for a carried score; it keeps its source's flags.
+				flags = append(flags, flagsOf[fmt.Sprintf("%d/%s", *it.CarriedFromAttempt, it.ExerciseID)]...)
 			}
+			flagsOf[fmt.Sprintf("%d/%s", k, it.ExerciseID)] = flags
+			fl, _ := json.Marshal(flags)
 			et, _ := json.Marshal(it.ErrorTypes)
 			if it.ErrorTypes == nil {
 				et = []byte("[]")
 			}
 			var itemID int64
 			if err := r.tx.QueryRowContext(r.ctx, `INSERT INTO attempt_items (attempt_id, exercise_id, status, answer_sha256, score,
-				carried_from_attempt, report_file, error_types) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-				attemptID, exID, it.Status, it.AnswerSHA256, it.Score, from, reportID, string(et)).Scan(&itemID); err != nil {
+				carried_from_attempt, report_file, error_types, flags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+				attemptID, exID, it.Status, it.AnswerSHA256, it.Score, from, reportID, string(et), string(fl)).Scan(&itemID); err != nil {
 				return fmt.Errorf("%s %s: %w", p, it.ExerciseID, err)
 			}
 			if reportID.Valid {
@@ -690,6 +723,11 @@ func (r *run) attempts(topicID int64, dir, key string, v int, setID int64, exIDs
 					return err
 				}
 			}
+		}
+	}
+	for _, id := range broken {
+		if _, err := r.tx.ExecContext(r.ctx, `INSERT INTO exercise_flags (exercise_id) VALUES (?)`, id); err != nil {
+			return err
 		}
 	}
 	return nil

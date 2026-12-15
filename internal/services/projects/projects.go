@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"path"
 	"slices"
 	"time"
@@ -92,6 +93,10 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 		return ErrNotChapter
 	}
 
+	if version, err = s.freeVersion(dir, version); err != nil {
+		return err
+	}
+
 	in, err := s.input(j.ID, ai.TaskProject, skillName, "ai-project-output.schema.json")
 	if err != nil {
 		return err
@@ -116,6 +121,26 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 		return err
 	}
 	return j.Commit(ctx, func(ctx context.Context) error { return s.commit(ctx, j, dir, version, p) })
+}
+
+// freeVersion raises v above every project version on disk: hub rebuild keeps the files but not the rows (CR-78).
+func (s *Service) freeVersion(dir string, v int) (int, error) {
+	for _, p := range []struct{ glob, format string }{
+		{path.Join("topics", dir, ".internal", "project-v*.json"), path.Join("topics", dir, ".internal", "project-v%d.json")},
+		{path.Join("topics", dir, "answers", "v*", "project"), path.Join("topics", dir, "answers", "v%d", "project")},
+	} {
+		found, err := fs.Glob(s.Root.FS(), p.glob)
+		if err != nil {
+			return 0, err
+		}
+		for _, rel := range found {
+			var n int
+			if _, err := fmt.Sscanf(rel, p.format, &n); err == nil {
+				v = max(v, n+1)
+			}
+		}
+	}
+	return v, nil
 }
 
 // input reads AGENTS.md, profile.md, the skill and the output schema every AI call of this package sends.
