@@ -26,3 +26,6 @@
 </dialog>
 </body>
 </html>{{end}}
+
+{{/* CR-76: shown instead of a reload while the page holds unsent text. An empty href reloads this URL without its #fragment. */}}
+{{define "job-ready"}}<p role="status"><a href="">{{t "job.ready"}}</a> <span class="note">{{t "job.ready.note"}}</span></p>{{end}}

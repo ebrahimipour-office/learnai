@@ -34,6 +34,14 @@ func TestRecall(t *testing.T) {
 		t.Errorf("empty text: want 422, got %d", c)
 	}
 
+	// CR-77: 422 over 64 KiB raw; 413 over the body cap still carries #job-area, so a resubmit has its target.
+	for n, want := range map[int]int{33_000: http.StatusUnprocessableEntity, 200_000: http.StatusRequestEntityTooLarge} {
+		rec := e.post("/topics/1/jobs/recall", url.Values{"text": {strings.Repeat("م", n)}}, true)
+		if body := rec.Body.String(); rec.Code != want || !strings.Contains(body, `id="job-area"`) || !strings.Contains(body, "حداکثر ۶۴ کیلوبایت") {
+			t.Errorf("%d letters: %d, want %d in #job-area with the limit\n%s", n, rec.Code, want, body)
+		}
+	}
+
 	run := func(out json.RawMessage) {
 		t.Helper()
 		e.ad.Output = out
@@ -51,6 +59,13 @@ func TestRecall(t *testing.T) {
 	run(recallOutput("Request", true, "یعنی درخواست کلاینت")) // spacing differs from the text: still found
 	run(recallOutput("Request", true, "جمله‌ای که نیست"))     // fabricated quote: not covered
 
+	e.ad.Output = recallOutput("Request", false, "")
+	if c := send(strings.Repeat("م", 30_000)); c != http.StatusAccepted { // CR-77
+		t.Errorf("30,000 letters: want 202, got %d", c)
+	}
+	id, _ = e.lastJob()
+	e.pollUntilDone(id)
+
 	rows, err := e.db.Writer().Query(`SELECT f.rel_path, a.covered, a.total FROM recall_attempts a JOIN files f ON f.id = a.file_id ORDER BY a.id`)
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +74,7 @@ func TestRecall(t *testing.T) {
 	want := []struct {
 		rel            string
 		covered, total int
-	}{{"recall-001.md", 1, 1}, {"recall-002.md", 0, 1}} // "Ghost" is not a lesson keyword: total stays 1
+	}{{"recall-001.md", 1, 1}, {"recall-002.md", 0, 1}, {"recall-003.md", 0, 1}} // "Ghost" is not a lesson keyword: total stays 1
 	for i := 0; rows.Next(); i++ {
 		var rel string
 		var c, n int

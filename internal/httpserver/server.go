@@ -27,6 +27,8 @@ func NewServer(addr string, sm *SecurityManager, drafts *roadmaps.Service, topic
 	}
 	_ = mime.AddExtensionType(".woff2", "font/woff2") // not in Go's built-in table; Windows registry may lack it
 
+	sm.TooLarge = a.bodyTooLarge
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")

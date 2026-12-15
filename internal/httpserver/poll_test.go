@@ -126,3 +126,34 @@ func TestDraftPollWithoutContent(t *testing.T) {
 		t.Errorf("non-poll section lost the H2 hint\n%s", body)
 	}
 }
+
+// CR-76: a page holding unsent text (dirty=1) gets the finished card and a link, never a reload.
+func TestPollKeepsUnsentText(t *testing.T) {
+	e := newEnv(t)
+	e.seedTopics()
+	e.ad.Output = lessonOutput("درس")
+	e.post("/topics/1/jobs/lesson", nil, true)
+	id, _ := e.lastJob()
+	e.pollUntilDone(id)
+	draft := e.upload("go.md", []byte("# Go\n## Phase 1\n- Types\n")).Header().Get("Location")
+	e.waitDraftJob(draft)
+
+	const link = `<a href="">کار تمام شد`
+	for _, path := range []string{"/jobs/" + itoa(id) + "/card?poll=1", draft + "/ai?poll=1"} {
+		rec := e.get(path)
+		if rec.Header().Get("HX-Refresh") != "true" || strings.Contains(rec.Body.String(), link) {
+			t.Errorf("GET %s: a clean page must reload, refresh=%q", path, rec.Header().Get("HX-Refresh"))
+		}
+		rec = e.get(path + "&dirty=1")
+		body := rec.Body.String()
+		if rec.Header().Get("HX-Refresh") != "" || !strings.Contains(body, link) || strings.Contains(body, "every 2s") {
+			t.Errorf("GET %s dirty: refresh=%q, want no reload, no polling and the link\n%s", path, rec.Header().Get("HX-Refresh"), body)
+		}
+	}
+
+	id = e.startSlowRegenerate()
+	rec := e.get("/jobs/" + itoa(id) + "/card?poll=1&dirty=1")
+	if body := rec.Body.String(); strings.Contains(body, link) || !strings.Contains(body, "every 2s") {
+		t.Errorf("a running job must keep polling\n%s", body)
+	}
+}

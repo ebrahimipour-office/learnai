@@ -108,6 +108,7 @@ type pageData struct {
 	TOC       []render.Heading      // level 2–3 headings of the lesson (T9.10)
 	Job       *jobs.Info            // latest job of the topic; nil = none
 	Notice    string                // job action feedback inside the job area
+	Dirty     bool                  // CR-76: the job ended while the page holds unsent text; link to the result, no reload
 	Questions []qaRow               // T10.21: answered questions under the lesson, newest first
 	QAMore    bool                  // T13.12: older questions were left out; ?qa=all shows them
 	Note      topics.Note           // T21.5: the learner's current note; Note.SHA guards the save
@@ -652,7 +653,8 @@ func (a *app) renderDraftAI(w http.ResponseWriter, r *http.Request, status int, 
 	a.render(w, status, "draft", "draft-ai", data)
 }
 
-// draftAIStatus is polled every 2s while the analysis runs; once it ends the page reloads to show the result.
+// draftAIStatus is polled every 2s while the analysis runs; once it ends the page reloads
+// to show the result, or gets a link to it when it holds unsaved text (dirty=1, CR-76).
 func (a *app) draftAIStatus(w http.ResponseWriter, r *http.Request) {
 	poll := r.URL.Query().Get("poll") == "1"
 	load := a.drafts.Draft
@@ -670,7 +672,9 @@ func (a *app) draftAIStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if poll && (data.Job == nil || !data.Job.Active()) {
-		w.Header().Set("HX-Refresh", "true")
+		if data.Dirty = r.URL.Query().Get("dirty") == "1"; !data.Dirty {
+			w.Header().Set("HX-Refresh", "true")
+		}
 	}
 	a.render(w, http.StatusOK, "draft", "draft-ai", data)
 }

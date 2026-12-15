@@ -17,6 +17,8 @@ type SecurityManager struct {
 	port      string
 	csrfToken string
 	MaxUpload int64 // roadmap file size limit: config limits.max_roadmap_bytes
+	// TooLarge answers a body over the limit; nil = a plain 413. NewServer sets the localized one (CR-77).
+	TooLarge http.HandlerFunc
 }
 
 // NewSecurityManager generates a cryptographically secure 256-bit CSRF token for the session.
@@ -81,18 +83,20 @@ func (sm *SecurityManager) SecurityMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		// 3. Enforce request body limits (MaxUpload for roadmap drafts, 64KB default).
+		// 3. Enforce request body limits (MaxUpload for roadmap drafts, more for long texts, 64KB default).
 		// Must run before the CSRF check: r.FormValue reads the body.
 		maxBytes := int64(64 * 1024)
 		if strings.HasPrefix(r.URL.Path, "/roadmaps/drafts") {
 			maxBytes = sm.MaxUpload + 64<<10 // file plus multipart overhead; the service enforces the exact limit
+		} else if strings.HasPrefix(r.URL.Path, "/topics/") && (strings.HasSuffix(r.URL.Path, "/notes") || strings.HasSuffix(r.URL.Path, "/jobs/recall")) {
+			maxBytes = 1 << 20 // CR-77: 64 KiB raw is 192 KiB URL-encoded; the rest is room for the handlers' 422, which keeps the text
 		}
 		// Fast rejection if Content-Length exceeds limit (CR-I2)
+		r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
 		if r.ContentLength > maxBytes {
-			http.Error(w, "Request body too large", http.StatusRequestEntityTooLarge)
+			sm.tooLarge(w, r)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
 
 		// 4. For state-changing methods (POST, PUT, DELETE, PATCH), enforce Origin, Sec-Fetch-Site, and CSRF
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
@@ -142,7 +146,7 @@ func (sm *SecurityManager) SecurityMiddleware(next http.Handler) http.Handler {
 				if err := r.ParseMultipartForm(1 << 20); err != nil {
 					var tooBig *http.MaxBytesError
 					if errors.As(err, &tooBig) {
-						http.Error(w, "Request body too large", http.StatusRequestEntityTooLarge)
+						sm.tooLarge(w, r)
 						return
 					}
 				}
@@ -171,6 +175,14 @@ func (sm *SecurityManager) SecurityMiddleware(next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (sm *SecurityManager) tooLarge(w http.ResponseWriter, r *http.Request) {
+	if sm.TooLarge != nil {
+		sm.TooLarge(w, r)
+		return
+	}
+	http.Error(w, "Request body too large", http.StatusRequestEntityTooLarge)
 }
 
 // csrfStalePage is in both UI languages: the middleware runs before the app knows which one is chosen.

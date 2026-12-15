@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 … CR-92 are pending (audit of 2026-12-15, Phase 22).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15). CR-78 … CR-92 are pending (audit of 2026-12-15, Phase 22).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -17,8 +17,8 @@ There are **no P0 tasks**.
 | P3 | CR-22 … CR-58 |
 | Phase 18 review (done in T18.6) | CR-66 … CR-70 |
 | T19.5d review (T19.6) | CR-71 … CR-75 |
-| Phase 22 audit, P1 (pending) | CR-76 |
-| Phase 22 audit, P2 (pending) | CR-77 … CR-83 |
+| Phase 22 audit, P1 (completed) | CR-76 |
+| Phase 22 audit, P2 (CR-77 completed, others pending) | CR-77 … CR-83 |
 | Phase 22 audit, P3 (pending) | CR-84 … CR-92 |
 | INFO (optional) | CR-I1 … CR-I14 |
 
@@ -884,23 +884,25 @@ Fix these in **T19.6** (`PROGRESS.md`); the design note is in TDD §16.9 ("T19.5
 
 Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only defects confirmed in the current code are listed; product ideas are in `docs/feature-proposals.md`. "Reproduced" means it was run in an isolated copy with a stub AI or a throwaway test. The work is scheduled as T22.1–T22.6, T22.19 and T22.20 in `PROGRESS.md`.
 
-### - [ ] CR-76 — P1 — Text being typed is lost when a job finishes
+### - [x] CR-76 — P1 — Text being typed is lost when a job finishes
 - **Problem:** when a polled job ends, the server sends `HX-Refresh` (`internal/httpserver/handlers_panel.go:519-520`) and the whole page reloads. The recall, notes and Q&A boxes stay editable while a job runs, so anything typed in them is gone. Reproduced in Chrome: a question was asked, text was typed in `#recall-text` and `#notes-text`, and both were empty after the job ended. The draft page uses the same refresh (`handlers_roadmaps.go:672-673`).
 - **Fix:** `app.js` marks the page dirty when a textarea or text input differs from its `defaultValue` and adds `dirty=1` to the poll request (`htmx:configRequest`). With `dirty=1` the server returns the finished card without `HX-Refresh` and without polling attributes, plus a "Result ready: show it" link. A clean page keeps today's refresh.
 - **Acceptance criteria:**
-  - [ ] Given typed text in recall, notes or Q&A, when a job on that topic ends, then the text is still there, polling stops and the link is shown.
-  - [ ] Given no typed text, when the job ends, then the page reloads as today.
-  - [ ] The same holds for an edited title on the draft page.
-  - [ ] A handler test covers both values of `dirty`; a Playwright check covers the topic and draft pages.
+  - [x] Given typed text in recall, notes or Q&A, when a job on that topic ends, then the text is still there, polling stops and the link is shown.
+  - [x] Given no typed text, when the job ends, then the page reloads as today.
+  - [x] The same holds for an edited title on the draft page.
+  - [x] A handler test covers both values of `dirty`; a Playwright check covers the topic and draft pages.
+- **Done (2026-12-15, T22.1):** as planned. Text the server accepted counts as sent, so a page holding only the submitted question still reloads. The link has an empty `href` (a `#fragment` link would not reload) and a note to save the text first.
 
-### - [ ] CR-77 — P2 — Persian notes and recalls over about 10,000 characters are rejected
+### - [x] CR-77 — P2 — Persian notes and recalls over about 10,000 characters are rejected
 - **Problem:** every body outside `/roadmaps/drafts` is capped at 64 KiB *encoded* (`internal/httpserver/middleware.go:86`), but notes and recall allow 64 KiB of *raw* text (`internal/services/topics/notes.go:20`, `internal/services/recall/recall.go:30`). A Persian letter takes 2 bytes raw and 6 bytes URL-encoded. Reproduced: a note of 10,000 letters is saved, 11,000 gets 413. The reply is the plain English text `Request body too large` (`middleware.go:145`). For recall it replaces `#job-area`, off-screen, and the next submit does nothing because its target is gone. For notes it is a bare page without links.
 - **Fix:** allow 3 × 64 KiB plus a small overhead for `POST /topics/{id}/notes` and `POST /topics/{id}/jobs/recall`; keep 64 KiB elsewhere. Return the 413 as the normal localized message, inside the `#job-area` fragment for htmx and inside the page for a plain form.
 - **Acceptance criteria:**
-  - [ ] 30,000 Persian letters are accepted by both forms (about 59 KiB raw).
-  - [ ] Text over 64 KiB raw gets 422 with the localized limit message, and the text stays in the box.
-  - [ ] After a 413 on an htmx form `#job-area` still exists and a shorter resubmit works.
-  - [ ] Other routes still reject bodies over 64 KiB (`middleware_test.go`).
+  - [x] 30,000 Persian letters are accepted by both forms (about 59 KiB raw).
+  - [x] Text over 64 KiB raw gets 422 with the localized limit message, and the text stays in the box.
+  - [x] After a 413 on an htmx form `#job-area` still exists and a shorter resubmit works.
+  - [x] Other routes still reject bodies over 64 KiB (`middleware_test.go`).
+- **Done (2026-12-15, T22.1):** the cap of the two routes is 1 MiB, not 3 × 64 KiB: a plain form cannot keep the text after a 413, so texts well over the limit must reach the 422.
 
 ### - [ ] CR-78 — P2 — After `hub rebuild` a chapter project can never be generated again
 - **Problem:** `rebuild` does not restore `projects` rows (documented, `internal/services/rebuild/rebuild.go:8-9`), so `internal/services/projects/projects.go:65` picks version 1 again. `WriteNew` then refuses because `.internal/project-v1.json` is still on disk. Reproduced twice in a row: each try spent one AI call and failed with "file already exists: cannot overwrite protected file".

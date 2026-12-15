@@ -187,6 +187,22 @@ func TestSecurityMiddleware(t *testing.T) {
 		}
 	})
 
+	t.Run("Only notes and recall take more than 64KB (CR-77)", func(t *testing.T) {
+		for path, want := range map[string]int{
+			"/topics/1/notes": http.StatusOK, "/topics/1/jobs/recall": http.StatusOK,
+			"/topics/1/jobs/qa": http.StatusRequestEntityTooLarge, "/settings/profile": http.StatusRequestEntityTooLarge, "/x/notes": http.StatusRequestEntityTooLarge,
+		} {
+			req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8787"+path, strings.NewReader("pad="+strings.Repeat("a", 180*1024)))
+			req.Header.Set("X-CSRF-Token", sm.CSRFToken())
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != want {
+				t.Errorf("%s: %d, want %d", path, rec.Code, want)
+			}
+		}
+	})
+
 	t.Run("Fast rejection when Content-Length exceeds limit (CR-I2)", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8787/topics/1/jobs/lesson", strings.NewReader("{}"))
 		req.Host = "127.0.0.1:8787"

@@ -238,6 +238,7 @@ func (a *app) respond(w http.ResponseWriter, r *http.Request, status int, topicI
 		return
 	}
 	d.Notice = notice
+	d.Dirty = r.URL.Query().Get("dirty") == "1" && d.Job != nil && !d.Job.Active()
 	if r.Header.Get("HX-Request") == "true" {
 		a.render(w, status, "topic", "job-response", d)
 		return
@@ -257,8 +258,20 @@ func (a *app) respond(w http.ResponseWriter, r *http.Request, status int, topicI
 		}
 	} else {
 		a.fillLesson(r, d)
+		a.fillNote(r, d)
 	}
 	a.render(w, status, "topic", "layout", d)
+}
+
+// bodyTooLarge is the 413 of SecurityMiddleware (CR-77): topic forms get it as their usual notice, so
+// #job-area survives. It runs before the mux, hence no PathValue.
+func (a *app) bodyTooLarge(w http.ResponseWriter, r *http.Request) {
+	idText, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/topics/"), "/")
+	if id, err := strconv.ParseInt(idText, 10, 64); err == nil && r.Method == http.MethodPost {
+		a.respond(w, r, http.StatusRequestEntityTooLarge, id, nil, a.t("msg.body.too_large"))
+		return
+	}
+	http.Error(w, a.t("msg.body.too_large"), http.StatusRequestEntityTooLarge)
 }
 
 func (a *app) generateLesson(w http.ResponseWriter, r *http.Request) {
@@ -510,13 +523,14 @@ func (a *app) loadJob(w http.ResponseWriter, r *http.Request) *jobs.Info {
 	return j
 }
 
-// jobCard is polled every 2s while the job is active; once it ends the page reloads to show the result.
+// jobCard is polled every 2s while the job is active; once it ends the page reloads to show the
+// result, or gets a link to it when it holds unsent text (dirty=1, CR-76).
 func (a *app) jobCard(w http.ResponseWriter, r *http.Request) {
 	j := a.loadJob(w, r)
 	if j == nil {
 		return
 	}
-	if !j.Active() && r.URL.Query().Get("poll") == "1" {
+	if q := r.URL.Query(); !j.Active() && q.Get("poll") == "1" && q.Get("dirty") != "1" {
 		w.Header().Set("HX-Refresh", "true")
 	}
 	a.respond(w, r, http.StatusOK, j.TopicID, j, "")

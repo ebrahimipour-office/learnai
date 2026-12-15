@@ -64,6 +64,7 @@
 <section id="draft-ai" class="ai-suggestion" aria-label="{{t "draft.ai"}}"{{if and .Job .Job.Active}}
          hx-get="/roadmaps/drafts/{{.Draft.ID}}/ai?poll=1" hx-trigger="every 2s" hx-swap="outerHTML"{{end}}>
   <h2>{{t "draft.ai"}}</h2>
+  {{if .Dirty}}{{template "job-ready"}}{{end}}
   <p class="note">{{t "draft.ai.note"}}</p>
   {{if .AIRule}}
   <p>{{t "draft.ai.rule"}} <strong>{{.AILabel}}</strong></p>

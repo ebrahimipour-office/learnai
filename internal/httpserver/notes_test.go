@@ -42,12 +42,25 @@ func TestTopicNotes(t *testing.T) {
 	if rs := save("هدر Host الزامی است؛ Content-Length هم", shaOf()); rs.StatusCode != http.StatusSeeOther {
 		t.Fatalf("second save: %d", rs.StatusCode)
 	}
-	// The body cap (413) or the note cap (422), whichever is lower.
-	if rs := save(strings.Repeat("x", 64<<10+1), shaOf()); rs.StatusCode != http.StatusUnprocessableEntity && rs.StatusCode != http.StatusRequestEntityTooLarge {
-		t.Fatalf("too large: %d", rs.StatusCode)
+	// CR-77: over 64 KiB raw is 422 with the text kept; over the body cap is a 413 page, not bare text.
+	long := strings.Repeat("م", 33_000)
+	if rec := e.post("/topics/1/notes", url.Values{"note": {long}, "sha": {shaOf()}}, false); rec.Code != http.StatusUnprocessableEntity ||
+		!strings.Contains(rec.Body.String(), long) || !strings.Contains(rec.Body.String(), "حداکثر ۶۴ کیلوبایت") {
+		t.Fatalf("33,000 letters: %d, want 422 with the text and the limit", rec.Code)
+	}
+	if rec := e.post("/topics/1/notes", url.Values{"note": {strings.Repeat("م", 200_000)}, "sha": {shaOf()}}, false); rec.Code != http.StatusRequestEntityTooLarge ||
+		!strings.Contains(rec.Body.String(), "حداکثر ۶۴ کیلوبایت") || !strings.Contains(rec.Body.String(), "Content-Length هم</textarea>") {
+		t.Fatalf("200,000 letters: %d, want 413 as the topic page with the saved note", rec.Code)
 	}
 	if ents, _ := os.ReadDir(dir); len(ents) != 2 {
 		t.Fatalf("want notes-0001 and notes-0002 only, got %d files", len(ents))
+	}
+
+	if rs := save(strings.Repeat("م", 30_000), shaOf()); rs.StatusCode != http.StatusSeeOther { // CR-77
+		t.Fatalf("30,000 letters: %d", rs.StatusCode)
+	}
+	if rs := save("هدر Host الزامی است؛ Content-Length هم", shaOf()); rs.StatusCode != http.StatusSeeOther {
+		t.Fatalf("last save: %d", rs.StatusCode)
 	}
 
 	e.ad.Output = lessonOutput("درس")

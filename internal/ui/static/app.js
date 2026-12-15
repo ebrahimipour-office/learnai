@@ -160,6 +160,18 @@ document.body.addEventListener("htmx:afterRequest", (ev) => {
   if (ev.detail.successful) document.getElementById("flash")?.setAttribute("hidden", "");
 });
 
+// CR-76: a finished job reloads the page, which would lose unsent text. The poll says so (dirty=1) and
+// the server then sends a link instead of HX-Refresh.
+const textFields = (root) => [...root.querySelectorAll("textarea, input[type=text], input:not([type])")];
+document.body.addEventListener("htmx:configRequest", (ev) => {
+  if (ev.detail.path.includes("poll=1") && textFields(document).some((f) => f.value !== f.defaultValue)) ev.detail.parameters.dirty = "1";
+});
+// Text the server accepted is no longer unsent. Not ev.detail.successful: htmx-config makes it true for 409/413/422.
+document.body.addEventListener("htmx:afterRequest", (ev) => {
+  const { elt, xhr } = ev.detail;
+  if (elt.matches("form") && xhr.status >= 200 && xhr.status < 300) for (const f of textFields(elt)) f.defaultValue = f.value;
+});
+
 // CR-46: Draft form: trigger htmx live update only when selection controls (rule select or checkboxes) change,
 // not on text input blur/change which caused focus loss and raced merge buttons.
 document.addEventListener("change", (ev) => {

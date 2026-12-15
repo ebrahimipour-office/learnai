@@ -1289,7 +1289,7 @@ Enqueue ──▶ جدول jobs (queued) ──▶ Dispatcher goroutine ──�
 | **توکن CSRF** | یک توکن تصادفی ۲۵۶ بیتی در هر بار اجرا؛ در `<meta name="csrf">` صفحه قرار می‌گیرد و htmx آن را در هدر `X-CSRF-Token` می‌فرستد (فرم‌های عادی: فیلد hidden). مقایسه با `subtle.ConstantTimeCompare`. چون مرورگر دامنه‌ی دیگر نمی‌تواند پاسخ صفحه را بخواند، توکن را نمی‌بیند. |
 | **کوکی** | در صورت استفاده برای نشست: `HttpOnly; SameSite=Strict; Path=/`. (طرح پایه به کوکی وابسته نیست.) |
 | **هدرهای پاسخ** | `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`، `X-Content-Type-Options: nosniff`، `Referrer-Policy: same-origin` (نه `no-referrer`: با آن مرورگر در POST هم‌مبدأ `Origin: null` می‌فرستد که رد می‌شود)، `Cross-Origin-Opener-Policy: same-origin`، `Cache-Control: no-store` برای صفحات داینامیک. بدون `unsafe-inline` (htmx و JS محلی‌اند و هیچ اسکریپت درون‌خطی نداریم). |
-| **سقف‌ها** | `http.MaxBytesReader` (آپلود Roadmap ۱ مگابایت، سایر ۶۴ کیلوبایت)، `ReadHeaderTimeout`، `IdleTimeout`. |
+| **سقف‌ها** | `http.MaxBytesReader` (آپلود Roadmap ۱ مگابایت، یادداشت و یادآوری ۱ مگابایت کدشده با سقف ۶۴ کیلوبایت متن خام، سایر ۶۴ کیلوبایت)، `ReadHeaderTimeout`، `IdleTimeout`. |
 | **CORS** | هیچ هدر CORS ارسال نمی‌شود. |
 
 ### ۸.۲. مسیر و فایل‌ها (D12)
@@ -2057,7 +2057,7 @@ README پروژه را «open-source» می‌نامد و `make release` بای�
 
 - درخواست نظرسنجی کارت Job پارامتر `dirty=1` می‌گیرد، اگر کاربر متنی ذخیره‌نشده داشته باشد. در این حالت سرور `HX-Refresh` نمی‌فرستد، نظرسنجی تمام می‌شود و پیوند «نمایش نتیجه» می‌آید.
 - F-25 در گام بعد، برای پرسش، یادآوری، کارت و تمرین، فقط همان بخش صفحه را با `hx-swap-oob` عوض می‌کند. CSP و قواعد CSRF تغییر نمی‌کنند.
-- سقف بدنه برای دو مسیر متنی بر پایه متن خام ۶۴KiB است: هر بایت در فرم URL-encoded تا سه بایت می‌شود (CR-77).
+- سقف بدنه برای دو مسیر متنی بر پایه متن خام ۶۴KiB است: هر بایت در فرم URL-encoded تا سه بایت می‌شود (CR-77). سقف بدنه این دو مسیر ۱MiB است تا متن بلندتر هم ۴۲۲ بگیرد و در کادر بماند؛ ۴۱۳ فقط بالاتر از آن است.
 
 ### ۱۷.۳. بررسی خروجی AI با اجرای واقعی (F-20، F-27، CR-82، CR-83)
 
