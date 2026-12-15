@@ -319,3 +319,349 @@ Migration numbers are provisional: they follow the phase plan order.
 - Full priority queue: F-03 solves the §15.3 risk.
 
 Sources: [Anki FAQ](https://docs.ankiweb.net/faqs/what-spaced-repetition-algorithm) · [fsrs4anki](https://github.com/open-spaced-repetition/fsrs4anki) · [History of FSRS](https://www.lesswrong.com/posts/G7fpGCi8r7nCKXsQk/the-history-of-fsrs-for-anki) · [Roediger & Karpicke 2006](https://pubmed.ncbi.nlm.nih.gov/16507066/) · [Taylor & Rohrer 2010](https://digitalcommons.usf.edu/psy_facpub/1760/) · [Rohrer et al. 2014](https://link.springer.com/article/10.3758/s13423-014-0588-3)
+
+---
+
+# Phase 22 — Product Improvements and Evolution (2026-12-15)
+
+Status: **proposed, not yet approved by the user**. Source: `docs/product-audit.md` (commit `e291da1`). Defects are not here; they are CR-76 … CR-92 in `CODE_REVIEW_TODO.md`. Tasks are T22.x in `PROGRESS.md`. Migration numbers start at 0030 and are provisional: use the next free number when the task starts.
+
+Scores: value and learning impact 1–5 (5 = most), effort S/M/L, confidence H/M/L that the problem is real and the fix works. They are judgements from the audit, not user research.
+
+**Persona for every card:** one person learning a technical subject alone on their own computer, mostly in Persian, with an AI subscription they pay for.
+
+| ID | Title | Category | Value | Learning | Effort | Confidence | Task | Depends on |
+|---|---|---|---|---|---|---|---|---|
+| F-18 | Full backup and tested restore | New Feature | 5 | 1 | L | H | T22.7, T22.8 | — |
+| F-19 | Next step that respects the score | Feature Enhancement | 5 | 5 | S | H | T22.9 | T22.3 |
+| F-20 | Check AI-written Go tests and projects before saving | Feature Enhancement | 4 | 5 | M | M | T22.10 | T22.5 |
+| F-21 | Better review session: relearn, mix, size | Feature Enhancement | 4 | 5 | M | H | T22.11, T22.12 | — |
+| F-22 | Lessons that know the learner | Feature Enhancement | 4 | 4 | M | M | T22.13 | — |
+| F-23 | Guided first run | UX Improvement | 4 | 2 | M | H | T22.14 | — |
+| F-24 | Import that never blocks the learner | UX Improvement | 4 | 1 | M | H | T22.15 | T22.4 |
+| F-25 | Job feedback next to the form | UX Improvement | 4 | 2 | M | H | T22.16 | T22.1 |
+| F-26 | Offer Go-only features only for Go topics | UX Improvement | 3 | 3 | S | H | T22.17 | — |
+| F-27 | Stricter proof for recall and drills | Feature Enhancement | 3 | 4 | M | M | T22.18 | — |
+| F-28 | Job pages a learner can read | UX Improvement | 3 | 1 | S | H | T22.21 | T22.15 |
+| F-29 | Friendlier start of `hub serve` | UX Improvement | 3 | 1 | S | H | T22.22 | — |
+| F-30 | Review by keyboard and screen reader | UX Improvement | 3 | 2 | S | H | T22.23 | T22.12 |
+| F-31 | Documentation that matches the product | Documentation | 3 | 1 | M | H | T22.24 | last |
+| F-32 | Rebuild projects, recalls and keywords | Feature Enhancement | 2 | 2 | M | H | none (deferred) | T22.2 |
+| F-33 | Memory limit for code the app runs | Technical Debt | 2 | 1 | M | L | none (deferred) | — |
+
+## F-18 — Full backup and tested restore
+**Problem:** Only `app.db` is backed up, and the copies sit in the same folder. Answers, lessons, reports and notes have no backup. The restore instruction is a Unix command, while Windows is a release target, and nothing checks that a restore works.
+**Evidence:** `internal/services/maintenance/maintenance.go:26,149` (`.app/backup`, database only); `internal/ui/templates/settings.html:105-106` (`rm -f … && cp …`); `internal/services/rebuild/rebuild.go:5-10` (cards, reviews and questions cannot be rebuilt from files).
+**Job and outcome:** "When my disk fails or I change computers, I want my whole history back, so that months of practice are not lost." Success: a restored copy opens with the same topics, scores, due cards and files.
+**Proposal:**
+- `hub backup [--out file.zip]`, and a "Download full backup" button in Settings.
+- `hub restore file.zip --into <folder>`, which only writes into a new or empty folder.
+
+**Out of scope:** cloud upload, scheduled full backups, merging two histories, encryption, restore from the web page.
+**UX:** Settings → Backups shows the button, the estimated size and the date of the last full backup. While it is being prepared the button is disabled; a failure shows the reason and leaves no partial file. The page explains restore with one command that is the same on Windows and Linux. The privacy line says the ZIP holds all answers in readable form.
+**Technical design:**
+- New `internal/services/archive`: `Write(w io.Writer)` takes a database snapshot the way `maintenance.backup` does (`VACUUM INTO`, then `store.QuickCheck`) and streams it with `topics/`, `roadmaps/`, `profile.md`, `AGENTS.md` and `skills/` through `fsx.Root`. `.app/work`, staging, logs and old backups are left out. `config.toml` is left out because it may lie elsewhere and can hold private settings.
+- `manifest.json` in the ZIP: format version, app version, schema version, and SHA-256 and size of each file.
+- Restore checks the manifest first, rejects absolute paths, `..`, links and unknown entries, writes with `WriteNew`, then runs `QuickCheck` and compares the hashes. An older schema is migrated on the next start; a newer one is refused.
+- Routes: `POST /settings/export` (CSRF) streams the ZIP. No table and no migration; rollback is removing the code.
+- Files that change during the copy: hash what was written, so the manifest always matches the ZIP. Writing waits for a running job's commit, or the export is refused while one is in its commit phase.
+
+**Invariant check:** never overwrites; all file access through `fsx.Root`; loopback only; no CGO; no adapter involved.
+**Acceptance criteria:**
+- Given data with notes, reports, projects and reviewed cards, when I back up and restore into an empty folder, then every file hash matches and topic scores, card due dates and review counts are the same.
+- Given a non-empty target folder, then restore stops before writing anything.
+- Given a ZIP with `../x`, an absolute path, a link or a changed byte, then restore fails, names the entry and removes only what it created.
+- Given a newer schema version, then restore refuses with a clear message.
+- Given a full disk during backup, then no file with the final name is left.
+- The same test passes on the Windows CI job, with Persian folder names.
+
+**Tests:** `archive_test.go` (round trip, hostile ZIPs, changed file), `cmd/hub/main_test.go`, `settings_test.go`, one Playwright download.
+**Risk:** large folders take time and disk; stream, do not buffer.
+**Effort:** L, split into backup (T22.7) and restore (T22.8).
+**Open questions:** Should `config.toml` be included? Recommendation: no.
+
+## F-19 — Next step that respects the score
+**Problem:** After any evaluation the lesson page sends the learner to the next chapter, also after a low score. The app knows the weak points but does not turn them into a next action.
+**Evidence:** `internal/ui/templates/topic.html:156` (`evaluated` ⇒ next chapter). Seen in the browser: score 50, "Next step: next chapter". The tools already exist: cards from mistakes (T20.8) and a focused new set (`internal/services/exercises/focus.go:24`).
+**Job and outcome:** "When I did badly, I want to know what to do before moving on." Success: more topics reach the mastery score on a later attempt (visible locally in `/insights` and the roadmap count; no telemetry).
+**Proposal:** For an evaluated topic the next step depends on the last attempt:
+1. mastered ⇒ next chapter, as today;
+2. partial ⇒ answer the rest;
+3. below `review.mastery_at` ⇒ "Fix your mistakes first": read the weakest report, make cards from mistakes if there are none, then make a focused set. "Go on anyway" stays visible.
+
+**Out of scope:** locking chapters, automatic AI jobs, a new mastery formula.
+**UX:** the same block on the lesson and reports tabs and in "Continue" on `/topics`. One main button, up to two small links. No AI job starts without a click. Excluded exercises do not count. Broken or missing report file ⇒ link to the reports tab.
+**Technical design:** one function in `internal/services/topics` returns the next action from data it already loads (`Panel`, `latestAttempt`, `masteredSQL`), used by `topic.html` and `resume.go`, so the pages cannot disagree. No migration, no AI change. New i18n keys `step.fix.*`.
+**Invariant check:** read-only; works with every adapter.
+**Acceptance criteria:**
+- Given score 50 and no mistake cards, then the main action is the weakest report and "cards from mistakes" is offered.
+- Given score 90 without flags, then the main action is the next chapter.
+- Given a partial attempt, then the action is the answers tab.
+- Given score 90 with `tests_failed`, then it is not treated as mastered.
+- Given the last chapter and mastery, then the block says the roadmap is complete.
+- `/topics` and the topic page always show the same action.
+
+**Tests:** table test of the function, `panel_test.go`, `review_test.go`, Playwright for scores 50 and 90.
+**Effort:** S.
+**Open questions:** Use `mastery_at` (85) or `score_below` (70) as the limit? Recommendation: `mastery_at`, because the roadmap counts with it.
+
+## F-20 — Check AI-written Go tests and projects before saving
+**Problem:** Hidden tests and chapter projects are saved without being run. A wrong test or a starter that does not compile is found only after the learner has worked on it, and the learner is told they failed.
+**Evidence:** `TestCheck`, `ProjectTests` and `RunProgram` are called only at evaluation or for drills (`internal/services/evaluation/evaluation.go:383`, `internal/services/projects/evaluate.go:116`, `internal/services/drills/drills.go:164`). `schema.ValidateAIProjectOutput` (`internal/schema/project.go:40`) only parses the files. The SKILLs require that the reference answer passes and the project compiles, but nothing checks it. How often the AI breaks this rule was not measured.
+**Job and outcome:** "When a test says I am wrong, I want to trust it." Success: no saved set whose own reference answer fails its test.
+**Proposal:** With `evaluation.run_tests` on:
+- Exercises: run `go_test` against `reference_answer`. If it fails, the output is invalid and the single retry gets the reason.
+- Projects: the starter files and tests must build, and the tests must be listed.
+- With `run_tests` off nothing is run; the set is marked "tests not checked".
+
+**Out of scope:** other languages, running code when the setting is off, proving that a project can be solved.
+**UX:** the job card shows the phase "Checking the tests". On failure after the retry, the job error names the exercise. The exercises tab shows "tests checked" or "not checked" for each exercise with a hidden test.
+**Technical design:** call the existing sandbox functions inside the validation step, after the schema checks. Fields `tests_checked` in the rubric file (locked, private) and, for display, in the manifest: both optional, so old files stay valid. `skipped` (no Go installed, timeout of the tool) never fails the job. `exercise-generator` and `project-generator` get a minor bump that asks for `reference_answer` as a complete Go file when `go_test` exists. No migration.
+**Invariant check:** AI returns JSON only; runs only with the existing opt-in, imports limits and time limits; all adapters.
+**Acceptance criteria:**
+- Given a test that its reference answer fails, when the retry is correct, then the correct set is saved.
+- Given two wrong outputs, then the job fails, names the exercise, and no file is left.
+- Given `run_tests=false`, then no process starts and the set is saved as "not checked".
+- Given a project whose starter does not compile, then it is rejected; one whose tests fail on the starter is accepted.
+- Given a machine without Go, then the set is saved as "not checked".
+
+**Tests:** `exercises_test.go`, `projects_test.go`, `compile_test.go` with real Go (skipped if absent), schema tests for old files.
+**Risk:** a longer job and some extra retries; reference answers that are only snippets must count as "not checked", not as failed.
+**Effort:** M.
+**Open questions:** none blocking.
+
+## F-21 — Better review session: relearn, mix, size
+**Problem:** A forgotten card comes back tomorrow at the earliest, so the learner leaves without recalling it once. All cards come before all drills. A long absence gives one endless queue with no stopping point.
+**Evidence:** `internal/services/topics/fsrs.go:10,41-45` (minimum one day, no same-day step, marked as a shortcut); `internal/services/topics/flashcards.go:196-225` (cards, then drills, oldest first; no size limit).
+**Job and outcome:** "When I have 10 minutes, I want a session I can finish, and I want to leave knowing what I had forgotten." Success: share of "Again" cards recalled before the session ends; sessions finished.
+**Proposal:**
+- T22.11 — relearn: "Again" brings the card back after 10 minutes, until it is graded Hard or better; then it follows the FSRS date.
+- T22.12 — mix and size: drills are spread between cards, neighbouring items come from different topics where possible, and the session stops after `review.session_size` items (default 20) with "Continue" and "Enough for today".
+
+**Out of scope:** notifications, streaks, tuned FSRS parameters, limits on new cards.
+**UX:** `/review` shows "7 of 20 · 43 due in all". If only relearning cards are left and none is due yet, the page says when the next one comes and lets the learner take it now. End page: number reviewed, share recalled, and both buttons. With no cards at all (today it wrongly says "done") the page explains how to make cards and links to a topic. Drills are unchanged when `run_tests` is off.
+**Technical design:**
+- `flashcards.relearn_at TEXT NULL` (migration 0030). "Again" stores the FSRS state as today and sets `relearn_at = now + 10 min`; the due query uses `COALESCE(relearn_at, due_at)`. A passing grade clears it. Relearn grades are logged in `card_reviews` with `relearn = 1` and are left out of the retention figure and do not change stability.
+- Order: a pure function in Go over due ids (seeded by the local day), so a refresh does not reshuffle.
+- The session counter is the number of reviews since the session start, kept in the query string; no session table.
+- Rollback: the column can stay unused. Anki export is unchanged.
+
+**Invariant check:** pure Go; single-user; no file touched.
+**Acceptance criteria:**
+- Given "Again" at 10:00, then the card is due at 10:10, and after "Good" its next date is the FSRS date from the first grade.
+- Given three "Again" grades in one session, then stability is reduced once.
+- Given 10 cards and 5 drills due, then no more than 3 cards stand between two drills.
+- Given 50 due items, then the session ends after 20 and "Continue" starts a new one.
+- Given no cards in the app, then "done" is not shown.
+- FSRS reference values in `fsrs_test.go` are unchanged.
+
+**Tests:** `fsrs_test.go`, `nextdue_test.go`, `cardreviews_test.go`, httpserver `review_test.go`, migration test, Playwright session.
+**Risk:** retention statistics must not count relearn steps.
+**Effort:** M, two tasks.
+**Open questions:** Is 20 the right default? It is a setting.
+
+## F-22 — Lessons that know the learner
+**Problem:** Every lesson is written as if it were the first. The AI does not see what was taught before or where the learner is weak. "Make it simpler" is sent without the lesson that should become simpler.
+**Evidence:** `internal/services/lessons/lessons.go:209-250` sends titles, the excerpt, the chapter text and the request only. `Weaknesses` is used for exercises and drills, and only from the current set (`internal/services/exercises/focus.go:35-36`).
+**Job and outcome:** "I want the next lesson to build on what I know and repeat what I keep getting wrong." Success: fewer repeated error types per week in `/insights`.
+**Proposal:** Add to the lesson input:
+1. the current lesson, when regenerating with a note;
+2. keywords of up to 10 earlier lessons in the roadmap, as "already taught";
+3. up to 5 frequent error types and 5 weakest exercise titles from evaluated topics of the same roadmap, as "known difficulties".
+
+**Out of scope:** sending answers or notes, long-term learner profiles, regenerating old lessons automatically.
+**UX:** a checkbox "Use my results from this roadmap", on by default, with a list of what is sent. The lesson list shows whether it was used. With no history the checkbox is hidden.
+**Technical design:** `task.json` gets optional `known_terms` and `difficulties`; `previous_lesson.md` joins the whitelist `inputNames` (`internal/ai/prompt/composer.go:34`), cut to `max_source_bytes`. New query beside `Weaknesses` for a roadmap. `lesson-generator` 1.4.0: build on known terms, one short paragraph for relevant difficulties, never mention scores. `jobs.params` records the choice. No migration.
+**Privacy:** exercise titles and error types go to the chosen AI tool, as they already do for exercises; the privacy text in Settings is extended.
+**Invariant check:** JSON only; data marked as data, not instructions; all adapters.
+**Acceptance criteria:**
+- Given no evaluated topics and no note, then `task.json` is byte-for-byte as today.
+- Given a regeneration with a note, then `previous_lesson.md` is the current file on disk.
+- Given the checkbox off, then no difficulties are sent.
+- Given an archived topic or an excluded exercise, then it is not used.
+- Given 50 earlier lessons, then at most 10 are used and the limit holds.
+
+**Tests:** `lessons_test.go` (golden inputs), composer whitelist, `skills_test.go`, handler test for the checkbox.
+**Risk:** better lessons cannot be proven without real AI runs; compare a few lessons by hand with the user's approval.
+**Effort:** M.
+**Open questions:** Is sending difficulties on by default acceptable? Recommendation: yes, with the visible checkbox.
+
+## F-23 — Guided first run
+**Problem:** A new user is sent to a privacy form, then sees an empty page with an import button. Nothing explains that an AI tool must be ready, what a roadmap file looks like, or what happens next.
+**Evidence:** `internal/ui/templates/topics.html:4` (one sentence and one link); `internal/ui/templates/new.html` (file field only). Seen in the browser on an empty data folder.
+**Job and outcome:** "When I open the app for the first time, I want my first lesson within minutes." Success: a new folder reaches a first lesson without reading the README.
+**Proposal:** On an empty `/topics`, show three steps with their real state: (1) AI tool ready, (2) roadmap imported, (3) first lesson made. Offer a small built-in sample roadmap, a short example of the Markdown format, and a "paste text" box beside the file field.
+**Out of scope:** a product tour, accounts, AI-written roadmaps, video.
+**UX:** step 1 uses the existing doctor check and shows its hint when it fails; the check starts by a click, shows progress and cannot be started twice. The sample is imported through the normal preview. Once a lesson exists the list disappears.
+**Technical design:** state is computed, not stored. The sample is an embedded file, one for each UI language, passed to `createDraft` (`internal/services/roadmaps/drafts.go:103`). `POST /roadmaps/drafts` accepts `text` as an alternative to the file with the same size and UTF-8 checks. No migration.
+**Invariant check:** nothing is created before the normal confirm; the privacy acknowledgement still comes first.
+**Acceptance criteria:**
+- Given an empty folder, then three steps are shown and only step 1 is the main action.
+- Given a failed check, then its hint is shown and import is still possible.
+- Given the sample, then it opens in the preview and nothing is recorded before confirm.
+- Given pasted text over the limit or not UTF-8, then the same error as for a file.
+- Given both a file and text, then 422.
+- Given one finished lesson, then the list is gone.
+
+**Tests:** `drafts_test.go`, `server_test.go`, `i18n_test.go`, Playwright from an empty folder in both languages and at 390 px.
+**Effort:** M.
+**Open questions:** Topic of the sample? Recommendation: five short Go topics, since Go has the most features.
+
+## F-24 — Import that never blocks the learner
+**Problem:** After an upload the AI analysis starts by itself. While it runs, confirm is disabled, "Continue without AI" is missing and there is no cancel. With the 15-minute limit allowed in settings this can take long. If the learner leaves, no page lists the unfinished import.
+**Evidence:** `internal/ui/templates/draft.html:15,85-92`; `internal/httpserver/handlers_panel.go:501-504` (`loadJob` refuses jobs without a topic, so `POST /jobs/{id}/cancel` gives 404); `internal/ui/templates/jobs.html:22` (no buttons without a topic). No list of drafts exists.
+**Job and outcome:** "When I know how my file is divided, I want to import it now." Success: an import can be completed within seconds, with or without AI.
+**Proposal:** "Cancel analysis" and "Continue without AI" are always available. `/roadmaps/new` lists unfinished imports with name, time left and "Continue" or "Discard".
+**Out of scope:** pausing jobs, several analyses at once, longer draft life.
+**UX:** "Continue without AI" during analysis cancels it and confirms in one step. If the analysis finishes at that moment, the learner's choice wins. A cancelled analysis can be started again. Discard asks for confirmation.
+**Technical design:** allow `loadJob` for draft jobs and answer with the draft fragment; `confirmDraft` with `no_ai=1` calls `runner.Cancel` first and then confirms (`handlers_roadmaps.go:483`). `drafts.List` reads `import_drafts`; `POST /roadmaps/drafts/{id}/discard` (CSRF, `confirm=1`) removes the row, as expiry does today (`drafts.go:277`). No migration.
+**Invariant check:** no file is deleted; one active job per scope is kept.
+**Acceptance criteria:**
+- Given a running analysis, when I cancel, then it ends as `canceled` and the confirm buttons work.
+- Given a running analysis, when I continue without AI, then the roadmap is created once and a late AI result changes nothing.
+- Given two unfinished imports, then both are listed and expired ones are not.
+- Given a discard without `confirm=1`, then nothing is removed.
+
+**Tests:** `drafts_test.go`, `autodetect_test.go`, `jobs_test.go` (race between cancel and commit, with the race detector), Playwright.
+**Effort:** M.
+**Open questions:** none.
+
+## F-25 — Job feedback next to the form
+**Problem:** Questions, recall, cards and drills are far down the lesson page, but their status appears at the top. After a click nothing visible happens.
+**Evidence:** the forms target `#job-area` (`internal/ui/templates/topic.html:64,76,93,112`), which is at the top (`topic.html:358`). Measured in the browser: the status was 872 px above the visible area.
+**Job and outcome:** "When I press a button, I want to see that it worked." Success: no repeated submits; the result appears where the learner asked for it.
+**Proposal:** Each section has its own short status line beside its button: queued, running, done or failed, with cancel and retry. When done, that section is updated in place.
+**Out of scope:** WebSockets, push messages, several jobs at once for one topic.
+**UX:** while another job on the topic runs, the buttons are disabled and the reason is shown. Only one live region announces the change. On failure the typed question or recall stays in the box. Without JavaScript the page returns to the section by its anchor.
+**Technical design:** the poll route `GET /jobs/{id}/card` learns the section from the job kind and returns the card with `hx-swap-oob` for that section, replacing the page reload of CR-76 in these four cases. Section fragments are split out of `topic.html`; their data functions already exist. Plain-form answers redirect to `#qa`, `#recall`, `#cards`, `#drills`. No migration.
+**Invariant check:** CSP unchanged (no inline script); CSRF as today.
+**Acceptance criteria:**
+- Given a question sent from the bottom of the page, then its status is visible without scrolling at 1280×800 and 390×780.
+- Given the job ends, then only that section changes, and text typed in other sections and the scroll position stay.
+- Given a failure, then the message, its hint and retry are in the section.
+- Given no JavaScript, then the page opens at the section.
+
+**Tests:** `poll_test.go`, `qa_test.go`, `recall_test.go`, Playwright with scroll checks.
+**Effort:** M.
+**Open questions:** none.
+
+## F-26 — Offer Go-only features only for Go topics
+**Problem:** Output drills and chapter projects always produce Go code, but are offered for every topic. A Python or SQL learner gets Go programs.
+**Evidence:** `internal/httpserver/handlers_drills.go:75-82` checks only the setting and the lesson; `internal/httpserver/handlers_project.go:39-46` checks only that sub-topics exist; `internal/services/evaluation/run.go:38` builds `package main`.
+**Job and outcome:** "I want to be offered only what fits my subject."
+**Proposal:** Show and accept the two features only if the topic, or one of its sub-topics for a project, has a current exercise with a `.go` answer file. Otherwise show one line that explains why.
+**Out of scope:** running other languages (rejected in TDD §15.7), guessing the language from text.
+**UX:** before the first exercise set exists, the line says "Make exercises first; drills are available for Go". Existing drills and projects stay visible and usable.
+**Technical design:** one query in `internal/services/topics` over `exercises` and the answer file extension, used by the page and both handlers (422 if not met). No migration, no AI change.
+**Acceptance criteria:**
+- Given only `.py` answers, then the buttons are absent and a direct POST gives 422 without an AI call.
+- Given one `.go` answer, then both work as today.
+- Given existing drills in a non-Go topic, then they are still shown and reviewed.
+
+**Tests:** `drills_test.go`, `project_test.go`, `panel_test.go`.
+**Effort:** S.
+**Open questions:** none.
+
+## F-27 — Stricter proof for recall and drills
+**Problem:** Recall and grading accept an AI claim if its quote appears in the learner's text. The comparison ignores only spaces, so a Persian quote with another form of ی, ک or a half-space is "not found" and the learner loses coverage. A quote of one letter is always found. For drills, the program's real output becomes the answer even if the AI expected something else, so the explanation can contradict it.
+**Evidence:** `internal/services/evaluation/guard.go:54-57`; run in a probe: the quote `a` matched, and a quote differing only in half-space and ي was not found. `internal/services/drills/drills.go:162-178` stores any non-empty result.
+**Job and outcome:** "I want feedback I can believe."
+**Proposal:**
+- Compare after folding letter forms, digits, half-spaces and case, with the existing `SearchFold`. Require at least 8 letters, or the whole keyword when it is shorter.
+- The drill output gets `expected_kind` and `expected_output`. A drill is dropped when the real kind or output differs.
+
+**Out of scope:** judging meaning, a second AI call.
+**UX:** no new element. Dropped drills are counted in the job result, as today.
+**Technical design:** `QuoteInAnswer` uses the folding function; move it to a neutral package if importing `lessons` creates a cycle. `ai-drills-output.schema.json` gets two required fields; `output-predictor` 1.2.0. Stored scores are not recomputed. No migration.
+**Acceptance criteria:**
+- Given "برش‌ها" in the text and "برشها" in the quote, then it is found.
+- Given a one-letter quote, then it is not proof, unless the keyword itself is that short.
+- Given a program that prints something else than `expected_output`, then that drill is dropped and the others are kept.
+- Given a nondeterministic program declared as such, then it is kept.
+
+**Tests:** `guard_test.go`, `recall_test.go`, `drills_test.go`, `schema_test.go`, `skills_test.go`.
+**Risk:** more drills are dropped; measure with real runs only with the user's approval.
+**Effort:** M.
+**Open questions:** none.
+
+## F-28 — Job pages a learner can read
+**Problem:** The job list does not say which topic a job belongs to, the detail page shows internal words, and the phone layout has no labels.
+**Evidence:** `internal/ui/templates/jobs.html:4,20` (raw `Phase` and step status), `:39` (number, kind, status and time only). Seen at 390 px.
+**Proposal:** topic or roadmap name in each row with a link; translated phases and step states; `data-label` on phones; cancel and retry for import jobs (uses F-24); technical details in a closed section.
+**Out of scope:** charts, deleting history, raw AI logs on the page.
+**UX:** a deleted or missing topic shows "—". Empty list: one sentence and a link to topics.
+**Technical design:** one `LEFT JOIN` in `internal/jobs` list query; i18n keys `job.phase.*` with the raw value as fallback. No migration.
+**Acceptance criteria:**
+- Given jobs of two topics, then each row names its topic.
+- Given each known phase and kind, then no untranslated word is shown in either language; an unknown phase is shown as it is.
+- Given 390 px, then each value has a visible label.
+
+**Tests:** `jobs_test.go`, `i18n_test.go`, Playwright at 390 px.
+**Effort:** S.
+
+## F-29 — Friendlier start of `hub serve`
+**Problem:** After start the address is only inside a JSON log line. A busy port gives a JSON error. There is no macOS binary, although the code builds without CGO.
+**Evidence:** `cmd/hub/main.go:530-535`; `Makefile` target `release` builds Windows and Linux only.
+**Proposal:** print one plain line with the address; `--open` opens the browser; a busy port gets a plain sentence with the fix; `make release` adds `darwin/arm64` and `darwin/amd64`.
+**Out of scope:** installers, signing, autostart, a tray icon.
+**UX:** logs stay JSON on stderr as today; the plain line goes to stdout. If the browser cannot be opened, only a note is printed.
+**Technical design:** bind with `net.Listen` first, so the line appears only when the port is really ours; `exec.Command` with fixed arguments (`xdg-open`, `open`, `rundll32`), never through a shell. No config key.
+**Acceptance criteria:**
+- Given a free port, then stdout has the URL once and only after the port is bound.
+- Given a busy port, then the exit code is 1 and the message names the port and `listen`.
+- Given no display, then `--open` does not stop the server.
+- macOS binaries are built; whether they run is stated as "not tested" until someone runs them.
+
+**Tests:** `cmd/hub/main_test.go`, CI build for darwin.
+**Effort:** S.
+**Open questions:** Is macOS wanted at all?
+
+## F-30 — Review by keyboard and screen reader
+**Problem:** Each card needs several mouse moves or tab stops. The activity calendar relies on colour. Content in another language than the page is not marked, so a screen reader uses the wrong voice.
+**Evidence:** `internal/ui/templates/items.html:2-16` (no keys); `internal/ui/templates/review.html` (`act-grid`); `internal/ui/templates/insights.html:5` (`<meter>` without a name); no `lang` on `.md` containers.
+**Proposal:** Space shows the answer, 1–4 grade; the keys are shown on the buttons. A text summary above the calendar. `lang` on lesson, card and report containers. Names for meters. The trend runs left to right in the English UI.
+**Out of scope:** custom keys, shortcuts on other pages, a full WCAG audit.
+**UX:** keys do nothing while the focus is in a field or before the answer is shown. After a grade the focus moves to the next question.
+**Technical design:** about 15 lines in `app.js`; `contentLang` beside the existing `contentDir` template function. No migration.
+**Acceptance criteria:**
+- Given a card, then Space and 3 grade it as Good, once, also when the key is held down.
+- Given focus in a text field, then the same keys type text.
+- Given a Persian lesson in the English UI, then its container has `lang="fa"`.
+
+**Tests:** node stub test in `server_test.go`, template tests, Playwright with the keyboard only.
+**Effort:** S.
+
+## F-31 — Documentation that matches the product
+**Problem:** The README leaves out many shipped features and makes promises that are not true, which matters for the public release decided in T18.9.
+**Evidence:** section 9 of `docs/product-audit.md` (each item with its line).
+**Proposal:** correct the false statements, describe the missing features briefly, replace old design sections by links or a "historical" note, and add the AI read-access warning of `INSTALL.md` to the README.
+**Out of scope:** a website, screenshots in two languages, rewriting the design document.
+**Technical design:** text only. A test compares the keys of the README `toml` block with `config.example.toml`.
+**Acceptance criteria:**
+- Every item of audit section 9 is fixed or marked as historical.
+- Every job kind, every top-level page and every config section is named in the README.
+- The rebuild and backup text says exactly what is lost and what is kept.
+
+**Tests:** the config test; a check of relative links.
+**Effort:** M. Do it last, so it describes the result of Phase 22.
+
+## F-32 — Rebuild projects, recalls and keywords (deferred)
+**Problem:** After `hub rebuild` the projects, project gradings, recalls and lesson keywords are missing, although their files exist. Cards and recall then stay unavailable until the lesson is regenerated.
+**Evidence:** `internal/services/rebuild/rebuild.go:5-10,509-510`.
+**Why deferred:** F-18 makes rebuild a last resort, and CR-78 removes the permanent failure. Reconsider if rebuild is still needed after F-18.
+**Sketch:** register `project-vN.json`, `reports/project-vN/attempt-K.json` and `recall/recall-NNN.md`; store future keywords beside the lesson in a small JSON file. **Value 2, effort M.**
+
+## F-33 — Memory limit for code the app runs (deferred)
+**Problem (hypothesis):** The sandbox limits time, output and imports, but not memory. A program that allocates without end could slow down the computer for up to a minute.
+**Evidence:** no limit in `internal/services/evaluation/compile.go:100-112`; the Windows job object sets only kill-on-close (`internal/ai/procgroup/procgroup_windows.go:29`). The effect was **not** run.
+**Evidence still needed:** run a runaway allocation in a disposable virtual machine and record memory use.
+**Why deferred:** off by default, needs the learner's own opt-in, and the effect is unproven. **Value 2, effort M.**
+
+## Considered and rejected in this audit
+- Cloud sync, accounts and telemetry: against the local-only design, and no evidence that they are needed. F-18 covers moving to another computer.
+- A configurable order of chapters or locked chapters: F-19 guides without blocking.
+- Mastery that fades with time: `review.stale_days` already lists old evaluations, and F-21 brings old cards back. Reconsider after both are in use.
+- Generating a roadmap from a goal with AI: useful, but the import path must be reliable first (F-23, F-24).
+- Automatic recall reminder after N days: still the open question of T21.6; no new evidence.
+- More calibration samples for the evaluator: needs paid runs; the missing re-run of T20.7 stays recorded there.
+- Syntax highlighting: the README promises it, but it adds a dependency for a visual gain. Correct the README (F-31).

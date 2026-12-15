@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 … CR-92 are pending (audit of 2026-12-15, Phase 22).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -17,6 +17,9 @@ There are **no P0 tasks**.
 | P3 | CR-22 … CR-58 |
 | Phase 18 review (done in T18.6) | CR-66 … CR-70 |
 | T19.5d review (T19.6) | CR-71 … CR-75 |
+| Phase 22 audit, P1 (pending) | CR-76 |
+| Phase 22 audit, P2 (pending) | CR-77 … CR-83 |
+| Phase 22 audit, P3 (pending) | CR-84 … CR-92 |
 | INFO (optional) | CR-I1 … CR-I14 |
 
 ---
@@ -874,6 +877,130 @@ Fix these in **T19.6** (`PROGRESS.md`); the design note is in TDD §16.9 ("T19.5
 - **Fix:** `layout.html:19` uses `{{t "js.theme.auto"}}`; delete `layout.theme.auto` from both catalogs. `TestCatalogs` and `TestTemplates` already catch a missed reference.
 - **Acceptance criteria:**
   - [x] `layout.theme.auto` is gone from the code; `make test` is green.
+
+---
+
+## Phase 22 — Product audit (2026-12-15)
+
+Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only defects confirmed in the current code are listed; product ideas are in `docs/feature-proposals.md`. "Reproduced" means it was run in an isolated copy with a stub AI or a throwaway test. The work is scheduled as T22.1–T22.6, T22.19 and T22.20 in `PROGRESS.md`.
+
+### - [ ] CR-76 — P1 — Text being typed is lost when a job finishes
+- **Problem:** when a polled job ends, the server sends `HX-Refresh` (`internal/httpserver/handlers_panel.go:519-520`) and the whole page reloads. The recall, notes and Q&A boxes stay editable while a job runs, so anything typed in them is gone. Reproduced in Chrome: a question was asked, text was typed in `#recall-text` and `#notes-text`, and both were empty after the job ended. The draft page uses the same refresh (`handlers_roadmaps.go:672-673`).
+- **Fix:** `app.js` marks the page dirty when a textarea or text input differs from its `defaultValue` and adds `dirty=1` to the poll request (`htmx:configRequest`). With `dirty=1` the server returns the finished card without `HX-Refresh` and without polling attributes, plus a "Result ready: show it" link. A clean page keeps today's refresh.
+- **Acceptance criteria:**
+  - [ ] Given typed text in recall, notes or Q&A, when a job on that topic ends, then the text is still there, polling stops and the link is shown.
+  - [ ] Given no typed text, when the job ends, then the page reloads as today.
+  - [ ] The same holds for an edited title on the draft page.
+  - [ ] A handler test covers both values of `dirty`; a Playwright check covers the topic and draft pages.
+
+### - [ ] CR-77 — P2 — Persian notes and recalls over about 10,000 characters are rejected
+- **Problem:** every body outside `/roadmaps/drafts` is capped at 64 KiB *encoded* (`internal/httpserver/middleware.go:86`), but notes and recall allow 64 KiB of *raw* text (`internal/services/topics/notes.go:20`, `internal/services/recall/recall.go:30`). A Persian letter takes 2 bytes raw and 6 bytes URL-encoded. Reproduced: a note of 10,000 letters is saved, 11,000 gets 413. The reply is the plain English text `Request body too large` (`middleware.go:145`). For recall it replaces `#job-area`, off-screen, and the next submit does nothing because its target is gone. For notes it is a bare page without links.
+- **Fix:** allow 3 × 64 KiB plus a small overhead for `POST /topics/{id}/notes` and `POST /topics/{id}/jobs/recall`; keep 64 KiB elsewhere. Return the 413 as the normal localized message, inside the `#job-area` fragment for htmx and inside the page for a plain form.
+- **Acceptance criteria:**
+  - [ ] 30,000 Persian letters are accepted by both forms (about 59 KiB raw).
+  - [ ] Text over 64 KiB raw gets 422 with the localized limit message, and the text stays in the box.
+  - [ ] After a 413 on an htmx form `#job-area` still exists and a shorter resubmit works.
+  - [ ] Other routes still reject bodies over 64 KiB (`middleware_test.go`).
+
+### - [ ] CR-78 — P2 — After `hub rebuild` a chapter project can never be generated again
+- **Problem:** `rebuild` does not restore `projects` rows (documented, `internal/services/rebuild/rebuild.go:8-9`), so `internal/services/projects/projects.go:65` picks version 1 again. `WriteNew` then refuses because `.internal/project-v1.json` is still on disk. Reproduced twice in a row: each try spent one AI call and failed with "file already exists: cannot overwrite protected file".
+- **Fix:** take the next version as one more than the highest version in the table **and** on disk (`project-vN.json`, `answers/vN/project/`), before the AI call.
+- **Acceptance criteria:**
+  - [ ] Given a rebuilt database and `project-v1.json` on disk, when a project is generated, then it succeeds as version 2 and every v1 file is byte-for-byte unchanged.
+  - [ ] Without a rebuild, version numbers are the same as today.
+
+### - [ ] CR-79 — P2 — `hub rebuild` drops quality flags and "broken exercise" marks
+- **Problem:** the `INSERT INTO attempt_items` at `internal/services/rebuild/rebuild.go:683-684` has no `flags` column, and `ResultItem.Excluded` (`internal/schema/models.go:126`) is never read. Reproduced: a result with `compile.status=failed` came back with `flags='[]'`, and an `excluded:true` item created no `exercise_flags` row. The comment in `internal/store/migrations/0025_exercise_flags.sql:2` says rebuild restores it. Mastery ignores attempts with `compile_failed`/`tests_failed` (`internal/services/topics/list.go:67,72`), so a topic may turn "mastered" after a rebuild; that consequence follows from the query and was not run.
+- **Fix:** derive the flags that `result.json` supports and insert them; create `exercise_flags` rows from the latest attempt of each set. Update the loss list that `hub rebuild` prints (`cmd/hub/main.go:326`): it still says selection rules are lost, and omits recalls, projects, target dates and the review log.
+- **Acceptance criteria:**
+  - [ ] Evaluate with a failed compile check, rebuild: the same topic is mastered or not mastered as before.
+  - [ ] An excluded exercise is still excluded after rebuild, and the topic score is unchanged.
+  - [ ] The printed list matches the header of `rebuild.go`. A flag set or cleared after the last evaluation is named as not recoverable.
+
+### - [ ] CR-80 — P2 — A new exercise set leaves the topic marked "evaluated"
+- **Problem:** the exercises commit only moves the status up from `created`/`content_ready` (`internal/services/exercises/exercises.go:421-422`). Reproduced in the browser: after a new set the badge said "evaluated", all four steps were ticked and the roadmap still counted the topic as done, while the answers tab said 0 of 3. `/topics` shows the next step for the old state. It is corrected only by the next sync scan: `status.Recompute` is called from `syncsvc.go:188,559` and `rebuild.go:90` only, while the TDD (line 545) says it runs after every event.
+- **Fix:** call `status.Recompute` inside the exercises commit transaction instead of the partial `UPDATE`.
+- **Acceptance criteria:**
+  - [ ] Given an evaluated topic, when a new set is committed, then its status is `exercises_ready` without a sync, and the roadmap count drops by one.
+  - [ ] The old attempts and reports are still listed and unchanged.
+
+### - [ ] CR-81 — P2 — Edited titles are dropped silently when a roadmap is confirmed
+- **Problem:** titles in the import preview are saved only by their own "Save titles" button (`internal/ui/templates/draft.html:38,49`). The confirm and "continue without AI" forms are separate and do not send `ch_title`, and `confirmDraft` (`internal/httpserver/handlers_roadmaps.go:466-535`) does not look for it. Reproduced with "continue without AI": the roadmap was created with the original title and no warning. The main confirm form has the same shape but was not run.
+- **Fix:** give both confirm buttons the `form` of the titles table, or send its fields with the confirm, and save them with the existing `formTree`/`formChapters` before confirming.
+- **Acceptance criteria:**
+  - [ ] Given an edited title that was not saved, when I confirm by either button, then the topic has the edited title.
+  - [ ] Given an invalid chapter edit, then confirm returns 422, nothing is imported, and the edits stay in the fields.
+  - [ ] Without JavaScript the behaviour is the same.
+
+### - [ ] CR-82 — P2 — Anthropic API: the retry after invalid output is an identical request
+- **Problem:** `ai.WatchValid` adds the validator's reason to `req.Prompt` (`internal/ai/retry.go:58`), but the API adapter builds its message in `readSandbox` (`internal/ai/anthropicapi/adapter.go:185-222`) and never reads `req.Prompt`. Reproduced against a local fake server: two identical bodies, the reason was not sent. `stop_reason=max_tokens` is mapped to `ErrInvalidOutput` too (`adapter.go:157`), so a cut-off reply is paid for twice. The CLI adapters are not affected.
+- **Fix:** carry the note in its own `Request` field that every adapter sends. Map `max_tokens` to an error that is not retried, keeping the hint to raise `adapter.anthropic.max_tokens`.
+- **Acceptance criteria:**
+  - [ ] The second request contains the rejection reason; the first one is unchanged.
+  - [ ] `max_tokens` causes exactly one request and the message names the setting.
+  - [ ] The CLI adapters' prompts are unchanged (existing tests stay green).
+
+### - [ ] CR-83 — P2 — The requested number of exercises is neither explained to the AI nor checked
+- **Problem:** the form lets the learner pick a count, and `task.json` carries `exercise_count` (`internal/services/exercises/exercises.go:267`), but `skills/exercise-generator/SKILL.md` never mentions that field and the profile template says 6 (`skills/profile.md.tmpl:13`). The result is only checked against the general range 3–12 (`internal/services/exercises/build.go:174`, `internal/schema/crosscheck.go:28`). Reproduced: the default of 6 was requested, the stub returned 3, and the set was accepted without a word. How often a real model ignores the field was not measured.
+- **Fix:** one SKILL rule ("return exactly `exercise_count` exercises", minor version bump), and a count check in `Build` that returns `ErrInvalidOutput`, so the existing single retry applies.
+- **Acceptance criteria:**
+  - [ ] Requested 10, received 6, then 10 on the retry: the set has 10.
+  - [ ] Wrong count twice: the job fails with a message naming both numbers and no file is left behind.
+  - [ ] Mixed sets follow the same rule.
+
+### - [ ] CR-84 — P3 — Search hides matches inside a collapsed group
+- **Problem:** search results open every group, then `restoreGroups` closes the ones the learner had collapsed (`internal/ui/static/app.js:118-122,137-139`). Reproduced: the match was in the page but not visible.
+- **Fix:** do not apply `closedGroups` while a search text or status filter is active.
+- **Acceptance criteria:**
+  - [ ] A match in a collapsed group is visible during a search; clearing the search collapses the group again, and the stored choice is unchanged.
+
+### - [ ] CR-85 — P3 — A card can be graded twice when its box does not change
+- **Problem:** `GradeCard` ignores a repeated grade only if the box changed (`internal/services/topics/flashcards.go:102`). With "Again" in box 1 or "Good" in box 5 it stays the same. Reproduced with the same card open in two tabs: two `card_reviews` rows 0.8 s apart, and the stability was updated twice. A double click sent only one request in Chrome.
+- **Fix:** ignore a grade for a card that is no longer due, as `AnswerDrill` already does for drills (`internal/services/topics/drills.go:100`). Grade buttons are only shown for due cards.
+- **Acceptance criteria:**
+  - [ ] The same form posted twice creates one review, for every grade and box; the next real review still counts.
+
+### - [ ] CR-86 — P3 — Every saved note is listed as a new file on `/sync`
+- **Problem:** notes are on purpose not in the `files` table (T21.5), but the walk in `internal/services/syncsvc/syncsvc.go:252-275` reports every unregistered file. Reproduced: one saved note gave `topics/01-http/notes/notes-0001.md` under "new".
+- **Fix:** skip `topics/<dir>/notes/notes-NNNN.md` in the walk, and only that pattern.
+- **Acceptance criteria:**
+  - [ ] Saved notes are not listed; another file in `notes/` still is.
+
+### - [ ] CR-87 — P3 — `/jobs` cannot filter recall jobs
+- **Problem:** `jobKinds` (`internal/httpserver/handlers_jobs.go:16`) has no `recall`, added in migration 0028.
+- **Fix:** add it, and add a test that compares the list with the job kinds in `internal/domain`.
+- **Acceptance criteria:**
+  - [ ] The filter offers recall, and the test fails if a future kind is forgotten.
+
+### - [ ] CR-88 — P3 — A correct program can be graded as "does not compile"
+- **Problem:** with `evaluation.compile_check` on (default off), any non-zero exit of `go vet` counts as a failed compile (`internal/services/evaluation/compile.go:176,185`). Reproduced: `fmt.Printf("%d\n", "x")` and passing a `sync.Mutex` by value both build, and both came back as `failed`. The evaluator is then told to halve correctness (`skills/answer-evaluator/SKILL.md:23`), the hidden tests are skipped (`evaluation.go:381`) and the topic cannot count as mastered.
+- **Fix:** decide the status with `go build` (output inside the sandbox folder, nothing is run); pass `go vet` findings as a note only.
+- **Acceptance criteria:**
+  - [ ] Both programs above give `ok` with the vet text as a note; a type error still gives `failed`; hidden tests run in the first case.
+
+### - [ ] CR-89 — P3 — Sandboxed Go programs may read local files through `text/template`
+- **Problem:** `gosrc.AnswerImport` promises no file system access but allows every `text/` package (`internal/gosrc/gosrc.go:15-25`). Reproduced: a program using `template.ParseFiles("/etc/hostname")` passed the import check and read the file. The output is shown to the learner only, the sandbox has no network packages, and `evaluation.run_tests` is off by default, so the impact is low.
+- **Fix:** replace the `text/` prefix with `text/tabwriter` and `text/scanner`.
+- **Acceptance criteria:**
+  - [ ] A program importing `text/template` is refused for answers, drills and projects; `text/tabwriter` still works.
+
+### - [ ] CR-90 — P3 — Anthropic API: file content can close its own delimiter
+- **Problem:** inputs are wrapped in `<file name=…>…</file>` without escaping (`internal/ai/anthropicapi/adapter.go:208,219`). Reproduced: a lesson containing `</file>` and a new `<file name="inputs/rubric.json">` reaches the message as if it were a second file. An imported book could forge a rubric. Whether a real model would be fooled was not tested. The CLI adapters read real files and are not affected.
+- **Fix:** use a random tag name per request and name it in the instruction line.
+- **Acceptance criteria:**
+  - [ ] Content with `</file>` cannot end its block; the system block stays identical between jobs of one kind, so prompt caching still works.
+
+### - [ ] CR-91 — P3 — Pages scroll sideways on phones because of the header menu
+- **Problem:** the six menu links do not wrap (`internal/ui/static/app.css:55,292`). Reproduced: every page is 394–396 px wide at a 390 px viewport and "Settings" is cut off; at 360 px it is worse. The browser report of 2026-11-09 found no overflow; the menu has grown since. Long paths also overflow on `/jobs/{id}` (681 px, `jobs.html`).
+- **Fix:** let `header nav` wrap, and let long `code`/`bdi` paths break on those pages.
+- **Acceptance criteria:**
+  - [ ] No page scrolls sideways at 360 and 390 px in both UI languages; the menu links keep their 44 px height.
+
+### - [ ] CR-92 — P3 — Wrong or untranslated messages
+- **Problem:** an invalid target date answers "Invalid answer" (`internal/httpserver/handlers_batch.go:158`). Several stored errors are fixed Persian text and appear unchanged in the English UI through `jobs.html:15`: `internal/jobs/runner.go:29,31`, `internal/services/drills/drills.go:35,182`, `internal/services/projects/evaluate.go:34`.
+- **Fix:** a message key for the date, and error codes translated at display time for the others.
+- **Acceptance criteria:**
+  - [ ] A bad date says so in both languages; the job pages show no Persian system text in the English UI.
 
 ---
 

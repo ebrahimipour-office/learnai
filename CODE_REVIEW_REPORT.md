@@ -985,6 +985,32 @@ Learning Hub is a carefully built, security-conscious local application. Its cor
 
 After Phase 1, and the crash-safety and process-lifecycle parts of Phase 2, the application should be dependable for its intended single-user, local deployment. Nothing found requires an architectural redesign; every issue can be fixed locally within the existing package structure.
 
+## 18. Addendum — Product audit of 2026-12-15 (commit `e291da1`)
+
+Sections 1–17 describe commit `f638844` and are historical: CR-01 … CR-58 are fixed. Later batches (CR-59 … CR-75) are recorded only in `CODE_REVIEW_TODO.md`. This addendum lists the defects confirmed by the product audit (`docs/product-audit.md`). Full problem, fix and acceptance criteria are in `CODE_REVIEW_TODO.md` under the same ID.
+
+| ID | Priority | Category | Finding | Location | Confirmed by |
+|---|---|---|---|---|---|
+| CR-76 | P1 | Data loss | Text being typed is lost when a job finishes | `handlers_panel.go:519-520` | Browser |
+| CR-77 | P2 | Validation | Persian notes and recalls over about 10,000 characters are rejected | `middleware.go:86` | Browser, test |
+| CR-78 | P2 | Recovery | A chapter project can never be generated again after `hub rebuild` | `projects.go:65` | Test |
+| CR-79 | P2 | Data integrity | `hub rebuild` drops quality flags and exclusions | `rebuild.go:683-684` | Test |
+| CR-80 | P2 | State | A new exercise set leaves the topic "evaluated" | `exercises.go:421-422` | Browser, test |
+| CR-81 | P2 | Data loss | Edited titles are dropped silently on confirm | `draft.html:38,49`; `handlers_roadmaps.go:466-535` | Browser |
+| CR-82 | P2 | AI reliability | The API retry after invalid output is an identical request | `retry.go:58`; `anthropicapi/adapter.go:157,185-222` | Test, fake server |
+| CR-83 | P2 | AI contract | The requested exercise count is not explained to the AI or checked | `exercises.go:267`; `build.go:174` | Browser, stub AI |
+| CR-84 | P3 | UX | Search hides matches inside a collapsed group | `app.js:118-122,137-139` | Browser |
+| CR-85 | P3 | Data integrity | A card can be graded twice when its box does not change | `topics/flashcards.go:102` | Browser, test |
+| CR-86 | P3 | UX | Saved notes are listed as new files on `/sync` | `syncsvc.go:252-275` | Test |
+| CR-87 | P3 | UX | `/jobs` cannot filter recall jobs | `handlers_jobs.go:16` | Test |
+| CR-88 | P3 | Grading | A correct program can be graded as "does not compile" | `compile.go:176,185` | Test |
+| CR-89 | P3 | Security | Sandboxed programs may read local files through `text/template` | `gosrc.go:23` | Test |
+| CR-90 | P3 | Security | API adapter: file content can close its own delimiter | `anthropicapi/adapter.go:208,219` | Test |
+| CR-91 | P3 | UX | Pages scroll sideways on phones because of the header menu | `app.css:55,292` | Browser |
+| CR-92 | P3 | i18n | Wrong or untranslated messages | `handlers_batch.go:158`; `runner.go:29,31` | Code reading |
+
+**Method:** the app ran from a copy of the commit with a stub AI tool and throwaway data; test probes lived in that copy only. `go test ./cmd/... ./internal/... ./skills/...` passed. `staticcheck`, `govulncheck` and the race detector were not run. In this pass 28 of the 75 earlier findings were spot-checked and none had come back; the other 47 were not re-checked.
+
 ---
 
 ### Appendix A — Informational Observations (no confirmed defect)
