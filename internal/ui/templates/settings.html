@@ -109,6 +109,11 @@
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <button type="submit">{{t "settings.backups.now"}}</button>
 </form>
+<form method="post" action="/settings/archive">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <button type="submit">{{t "settings.archive.now"}}</button>
+</form>
+<p class="note">{{t "settings.archive.note"}}</p>
 </section>{{end}}
 
 <section>

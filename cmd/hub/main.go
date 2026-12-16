@@ -25,6 +25,7 @@ import (
 	"learninghub/internal/fsx"
 	"learninghub/internal/httpserver"
 	"learninghub/internal/jobs"
+	"learninghub/internal/services/archive"
 	"learninghub/internal/services/drills"
 	"learninghub/internal/services/evaluation"
 	"learninghub/internal/services/exercises"
@@ -69,6 +70,8 @@ func main() {
 		runDoctor(args)
 	case "migrate":
 		runMigrate(args)
+	case "backup":
+		runBackup(os.Args[2:])
 	case "rebuild":
 		runRebuild(args)
 	case "version":
@@ -268,6 +271,53 @@ func runMigrate(args []string) {
 	}
 
 	fmt.Printf("Database schema is up to date (user_version = %d).\n", version)
+}
+
+// runBackup writes a full ZIP backup (T22.7). Like rebuild it needs the app stopped, so no job writes meanwhile.
+func runBackup(args []string) {
+	fs := flag.NewFlagSet("backup", flag.ExitOnError)
+	configPath := fs.String("config", "", "Path to config.toml (default: %APPDATA%\\LearningHub\\config.toml or ~/.config/learninghub/config.toml)")
+	out := fs.String("out", "", "ZIP file to create (default learninghub-<date>.zip in the current folder; must not exist)")
+	_ = fs.Parse(args)
+	cfg, err := loadConfig(*configPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Configuration error: %v\n", err)
+		os.Exit(1)
+	}
+	if *out == "" {
+		*out = "learninghub-" + time.Now().Format("20060102-150405") + ".zip"
+	}
+	if _, err := os.Lstat(*out); err == nil {
+		fmt.Fprintf(os.Stderr, "Error: %s already exists.\n", *out)
+		os.Exit(1)
+	}
+	root, err := fsx.OpenRoot(cfg.BaseDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error opening base directory: %v\n", err)
+		os.Exit(1)
+	}
+	defer root.Close()
+	if err := root.MkdirAll(".app", 0o755); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
+	lock := flock.New(filepath.Join(cfg.BaseDir, ".app", "hub.lock"))
+	if ok, err := lock.TryLock(); err != nil || !ok {
+		fmt.Fprintln(os.Stderr, "Error: LearningHub is running; stop it first, or use Settings > Full backup.")
+		os.Exit(1)
+	}
+	defer lock.Unlock()
+	db, err := store.Open(dbFile(cfg))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error opening %s: %v\n", dbFile(cfg), err)
+		os.Exit(1)
+	}
+	defer db.Close()
+	if err := archive.WriteFile(context.Background(), *out, db, root, time.Now()); err != nil {
+		fmt.Fprintf(os.Stderr, "Backup failed, no file was created: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Println("Backup written to " + *out)
 }
 
 // runRebuild recreates the tables from the files (T6.8) into an empty database; files are only read.

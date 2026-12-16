@@ -103,3 +103,32 @@ func TestTopicZipExport(t *testing.T) {
 		t.Error("topic page has no zip link")
 	}
 }
+
+// T22.7: the full backup is a ZIP with a manifest, needs CSRF, and leaves nothing in .app/work.
+func TestFullArchiveDownload(t *testing.T) {
+	e := newEnv(t)
+	if b := e.settingsPage(false); !strings.Contains(b, `action="/settings/archive"`) {
+		t.Fatal("full backup button missing")
+	}
+	if rec := e.do(httptest.NewRequest(http.MethodPost, "/settings/archive", nil)); rec.Code != http.StatusForbidden {
+		t.Fatalf("POST without CSRF: %d", rec.Code)
+	}
+	rec := e.post("/settings/archive", nil, false)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/zip" || !strings.Contains(rec.Header().Get("Content-Disposition"), "attachment") {
+		t.Fatalf("download: %d %v", rec.Code, rec.Header())
+	}
+	zr, err := zip.NewReader(bytes.NewReader(rec.Body.Bytes()), int64(rec.Body.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range zr.File {
+		names = append(names, f.Name)
+	}
+	if !slices.Contains(names, "manifest.json") || !slices.Contains(names, "app.db") {
+		t.Errorf("entries: %v", names)
+	}
+	if ents, _ := os.ReadDir(filepath.Join(e.base, ".app", "work")); len(ents) != 0 {
+		t.Errorf("work dir not cleaned: %v", ents)
+	}
+}

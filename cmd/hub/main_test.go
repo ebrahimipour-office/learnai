@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"errors"
 	"fmt"
 	"net"
@@ -491,5 +492,36 @@ func TestRebuildPrintsLosses(t *testing.T) {
 	}
 	if want := "Not recoverable from files: " + strings.Join(rebuild.NotRecovered, "; ") + "."; !strings.Contains(string(out), want) {
 		t.Errorf("output lacks %q:\n%s", want, out)
+	}
+}
+
+// T22.7: hub backup writes a ZIP and refuses to overwrite one.
+func TestBackupCommand(t *testing.T) {
+	if cfg := os.Getenv("HUB_TEST_BACKUP_ARGS"); cfg != "" {
+		os.Args = append([]string{"hub", "backup"}, strings.Fields(cfg)...)
+		main()
+		os.Exit(0)
+	}
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(cfg, []byte("base_dir = '"+dir+"'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "b.zip")
+	run := func() error {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestBackupCommand$")
+		cmd.Env = append(os.Environ(), "HUB_TEST_BACKUP_ARGS=--config "+cfg+" --out "+out)
+		return cmd.Run()
+	}
+	if err := run(); err != nil {
+		t.Fatal(err)
+	}
+	if zr, err := zip.OpenReader(out); err != nil {
+		t.Fatal(err)
+	} else {
+		zr.Close()
+	}
+	if err := run(); err == nil {
+		t.Error("second run overwrote an existing backup")
 	}
 }

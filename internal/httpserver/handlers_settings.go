@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -24,6 +25,7 @@ import (
 	"learninghub/internal/fsx"
 	"learninghub/internal/i18n"
 	"learninghub/internal/jobs"
+	"learninghub/internal/services/archive"
 	"learninghub/internal/services/maintenance"
 	"learninghub/internal/store"
 	"learninghub/skills"
@@ -492,6 +494,47 @@ func (a *app) backupNow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/settings?backup=made#backups", http.StatusSeeOther)
+}
+
+// downloadArchive builds the full ZIP backup (T22.7) in .app/work while no job runs, then sends it.
+// A temp file, not the response, takes the write so a failure is an error page and not a cut-off download.
+func (a *app) downloadArchive(w http.ResponseWriter, r *http.Request) {
+	now := time.Now()
+	rel := fmt.Sprintf(".app/work/archive-%d.zip", now.UnixNano())
+	err := a.root.MkdirAll(".app/work", 0o700)
+	if err == nil {
+		err = a.whenIdle(r.Context(), func() error {
+			f, err := a.root.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+			if err != nil {
+				return err
+			}
+			err = archive.Write(r.Context(), f, a.settings.DB, a.root, now)
+			if cerr := f.Close(); err == nil {
+				err = cerr
+			}
+			return err
+		})
+	}
+	defer a.root.Remove(rel)
+	if errors.Is(err, domain.ErrScopeBusy) {
+		a.renderSettings(w, r, http.StatusConflict, a.t("msg.archive.busy"))
+		return
+	}
+	if err != nil {
+		slog.Error("full backup from settings", "error", err)
+		a.renderSettings(w, r, http.StatusInternalServerError, a.t("msg.backup.failed", err))
+		return
+	}
+	f, err := a.root.Open(rel)
+	if err != nil {
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
+		return
+	}
+	defer f.Close()
+	name := "learninghub-" + now.Format("20060102-150405") + ".zip"
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+	http.ServeContent(w, r, name, now, f)
 }
 
 // downloadBackup serves one file of .app/backup; only names backup itself gives are accepted, so no path reaches the disk.
