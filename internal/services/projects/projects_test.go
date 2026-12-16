@@ -61,7 +61,7 @@ func setup(t *testing.T, runTests bool) *env {
 	ad := &fake.Adapter{Scenario: fake.OK, Output: output()}
 	r := jobs.New(db, 1)
 	r.Poll, r.Heartbeat, r.Files = 20*time.Millisecond, time.Hour, root
-	svc := &projects.Service{DB: db, Root: root, Adapter: ad, Model: "m1", Language: "fa", Timeout: time.Minute, Stall: time.Minute, MaxSource: 1 << 16}
+	svc := &projects.Service{DB: db, Root: root, Adapter: ad, Model: "m1", Language: "fa", Timeout: time.Minute, Stall: time.Minute, MaxSource: 1 << 16, RunTests: runTests, TestTimeout: 5 * time.Second}
 	r.Register(domain.JobKindProject, svc.Handle)
 	grader := &fake.Adapter{Scenario: fake.OK, Output: json.RawMessage(`{"criteria_scores":[{"criterion_id":"c1","awarded":50,"comment":"ok"}],"errors":[],"strengths":["s"],"teaching_notes_markdown":"n"}`)}
 	ev := &projects.Service{DB: db, Root: root, Adapter: grader, Model: "m1", Language: "fa", Timeout: time.Minute, Stall: time.Minute, RunTests: runTests, TestTimeout: 5 * time.Second}
@@ -296,5 +296,27 @@ func TestEvaluateNoTests(t *testing.T) {
 	var passed, total *int
 	if err := e.db.Writer().QueryRow(`SELECT tests_passed, tests_total FROM project_evaluations`).Scan(&passed, &total); err != nil || passed != nil || total != nil {
 		t.Errorf("tests counts must be NULL: %v %v (%v)", passed, total, err)
+	}
+}
+
+// T22.10: a project that does not build is rejected and writes nothing; one whose test fails on the starter code is kept.
+func TestGenerationChecksBuild(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go not on PATH")
+	}
+	e := setup(t, true)
+	if st, msg := e.run(1); st != "succeeded" { // output(): the visible test fails on the starter, and that is fine
+		t.Fatalf("starter with a failing test: %s %s", st, msg)
+	}
+	var p schema.Project
+	_ = json.Unmarshal(output(), &p)
+	p.Files[0].Content = "package bank\n\nfunc Deposit(n int) int { return undefinedName }\n"
+	e.ad.Output, _ = json.Marshal(p)
+	before := len(e.tree())
+	if st, msg := e.run(1); st != "failed" || !strings.Contains(msg, "undefinedName") {
+		t.Fatalf("broken project: %s %q", st, msg)
+	}
+	if n := len(e.tree()); n != before {
+		t.Errorf("files %d -> %d: a rejected project left files", before, n)
 	}
 }

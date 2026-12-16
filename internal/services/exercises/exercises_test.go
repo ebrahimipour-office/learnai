@@ -32,6 +32,7 @@ type env struct {
 	root   *fsx.Root
 	runner *jobs.Runner
 	ad     *fake.Adapter
+	svc    *exercises.Service
 }
 
 func setup(t *testing.T) *env {
@@ -81,7 +82,7 @@ func setup(t *testing.T) *env {
 	done := make(chan struct{})
 	go func() { defer close(done); r.Run(ctx) }()
 	t.Cleanup(func() { cancel(); <-done })
-	return &env{t, db, root, r, ad}
+	return &env{t, db, root, r, ad, svc}
 }
 
 func exercise(title, slug, ext string, points ...int) map[string]any {
@@ -874,5 +875,33 @@ func TestRequestedCount(t *testing.T) {
 	}
 	if n := e.count(`SELECT COUNT(*) FROM exercises`); n != 10 {
 		t.Errorf("a failed job left exercises behind: %d", n)
+	}
+}
+
+// T22.10: a hidden test that its own reference answer fails is retried with the reason, then fails with no files;
+// "skipped" (nothing could be judged) never rejects.
+func TestReferenceMustPassItsTest(t *testing.T) {
+	withTest := func() json.RawMessage {
+		ex := exercise("A", "a", ".go", 100)
+		ex["rubric"].(map[string]any)["go_test"] = "package main\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n"
+		return output(ex, exercise("B", "b", ".md", 100), exercise("C", "c", ".md", 100))
+	}
+	for status, wantJob := range map[string]string{"failed": "failed", "skipped": "succeeded"} {
+		e := setup(t)
+		e.svc.CheckGoTest = func(_ context.Context, _ string, _, _ []byte) schema.Compile {
+			return schema.Compile{Status: status, Output: "FAIL: TestX"}
+		}
+		e.ad.Scenario = fake.OK
+		if st, _ := e.run(2, withTest(), `{}`); st != wantJob {
+			t.Errorf("%s: job %s, want %s", status, st, wantJob)
+		}
+		if status == "failed" {
+			if calls := e.ad.Calls(); len(calls) != 2 || !strings.Contains(calls[1], "FAIL: TestX") {
+				t.Errorf("retry prompts: %q", calls)
+			}
+			if _, err := e.root.Stat("topics/02-http/exercises"); err == nil {
+				t.Error("exercises written for a rejected set")
+			}
+		}
 	}
 }

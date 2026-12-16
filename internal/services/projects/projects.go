@@ -5,6 +5,7 @@
 package projects
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -21,6 +22,7 @@ import (
 	"learninghub/internal/fsx"
 	"learninghub/internal/jobs"
 	"learninghub/internal/schema"
+	"learninghub/internal/services/evaluation"
 	"learninghub/internal/store"
 	"learninghub/skills"
 )
@@ -115,12 +117,34 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 	}
 	var p schema.Project
 	if err := s.ask(ctx, j.ID, in, func(raw json.RawMessage) (err error) {
-		p, err = schema.ValidateAIProjectOutput(raw)
-		return err
+		if p, err = schema.ValidateAIProjectOutput(raw); err != nil {
+			return err
+		}
+		return s.checkBuilds(ctx, j.ID, p)
 	}); err != nil {
 		return err
 	}
 	return j.Commit(ctx, func(ctx context.Context) error { return s.commit(ctx, j, dir, version, p) })
+}
+
+// checkBuilds rejects a project whose starter files plus tests do not build. Tests failing on the starter
+// code are expected (the learner has not written it yet), so only a build error or a hang counts (T22.10).
+func (s *Service) checkBuilds(ctx context.Context, jobID int64, p schema.Project) error {
+	if !s.RunTests {
+		return nil
+	}
+	starter, tests := map[string][]byte{}, map[string][]byte{}
+	for _, f := range p.Files {
+		starter[f.Path] = []byte(f.Content)
+	}
+	for _, f := range p.Tests {
+		tests[f.Path] = []byte(f.Content)
+	}
+	r := evaluation.ProjectTests(ctx, s.Root, fmt.Sprintf("project-gen-%d", jobID), []byte(GoMod), starter, tests, cmp.Or(s.TestTimeout, time.Minute))
+	if r.Skip == "" && r.Output != "" {
+		return fmt.Errorf("the starter files and tests do not build or finish:\n%s", r.Output)
+	}
+	return ctx.Err()
 }
 
 // freeVersion raises v above every project version on disk: hub rebuild keeps the files but not the rows (CR-78).

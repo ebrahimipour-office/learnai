@@ -1,12 +1,14 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"learninghub/internal/schema"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -501,7 +503,7 @@ func runServe(args []string) error {
 	runner.Register(domain.JobKindExercises, (&exercises.Service{
 		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
 		Timeout: cfg.Jobs.TimeoutExercises, Stall: cfg.Jobs.StallTimeout, Config: cfg.Exercises,
-		MaxSource: cfg.Limits.MaxSourceBytes, ScoreBelow: cfg.Review.ScoreBelow,
+		MaxSource: cfg.Limits.MaxSourceBytes, ScoreBelow: cfg.Review.ScoreBelow, CheckGoTest: goTestChecker(root, cfg.Evaluation),
 	}).Handle)
 	runner.Register(domain.JobKindEvaluate, (&evaluation.Service{
 		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
@@ -681,4 +683,14 @@ func newAdapter(cfg config.Config, logs *fsx.Root, kind string) *ai.Switch {
 		tool(antigravity.KindCodex, ad.Codex),
 		anthropicapi.New(anthropicapi.Config{Model: ad.Anthropic.Model, Effort: ad.Anthropic.Effort, MaxTokens: ad.Anthropic.MaxTokens,
 			APIKeyEnv: ad.Anthropic.APIKeyEnv, Logs: logs}))
+}
+
+// goTestChecker is exercises.Service.CheckGoTest: nil unless evaluation.run_tests is on (T22.10).
+func goTestChecker(root *fsx.Root, c config.EvalConfig) func(context.Context, string, []byte, []byte) schema.Compile {
+	if !c.RunTests {
+		return nil
+	}
+	return func(ctx context.Context, name string, answer, goTest []byte) schema.Compile {
+		return evaluation.TestCheck(ctx, root, name, answer, goTest, cmp.Or(c.TestTimeout, time.Minute))
+	}
 }

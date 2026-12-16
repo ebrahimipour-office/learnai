@@ -76,6 +76,10 @@ type Service struct {
 	Config     config.ExercisesConfig
 	MaxSource  int64   // config limits.max_source_bytes
 	ScoreBelow float64 // config review.score_below; 0 = 70
+
+	// CheckGoTest runs a hidden go_test against the reference answer (T22.10); nil = evaluation.run_tests is off.
+	// Only a "failed" status rejects the output: skipped means nothing could be judged.
+	CheckGoTest func(ctx context.Context, name string, answer, goTest []byte) schema.Compile
 }
 
 type topic struct {
@@ -166,8 +170,10 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 	var set *Set
 	resp, err := ai.WatchValid(ctx, s.Adapter, req, nil, func(raw json.RawMessage) (err error) {
 		s.phase(ctx, j.ID, "validate")
-		set, err = Build(raw, meta)
-		return err
+		if set, err = Build(raw, meta); err != nil {
+			return err
+		}
+		return s.checkReferences(ctx, j.ID, set)
 	})
 	if resp != nil {
 		usage, _ := json.Marshal(resp.Usage)
@@ -182,6 +188,24 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 
 	// 3) commit
 	return j.Commit(ctx, func(ctx context.Context) error { return s.commit(ctx, j, t, curID, set) })
+}
+
+// checkReferences rejects (so the AI retries once with the reason) a hidden test that its own reference answer fails.
+func (s *Service) checkReferences(ctx context.Context, jobID int64, set *Set) error {
+	if s.CheckGoTest == nil {
+		return nil
+	}
+	for _, ex := range set.Rubric.Exercises {
+		ref := ex.ReferenceAnswer
+		if ex.GoTest == "" || ref.Format != "code" {
+			continue
+		}
+		c := s.CheckGoTest(ctx, fmt.Sprintf("%d-%s-ref", jobID, ex.ID), []byte(ref.Content), []byte(ex.GoTest))
+		if c.Status == "failed" {
+			return fmt.Errorf("%w: exercise %s: its reference_answer fails its own go_test:\n%s", ai.ErrInvalidOutput, ex.ID, c.Output)
+		}
+	}
+	return ctx.Err()
 }
 
 func (s *Service) phase(ctx context.Context, id int64, phase string) {
