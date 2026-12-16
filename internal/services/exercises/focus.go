@@ -74,3 +74,28 @@ func collect[T any](ctx context.Context, db *sql.DB, q string, args []any, scan 
 	}
 	return out, rows.Err()
 }
+
+// RoadmapWeaknesses is Focus over the latest attempt on the current set of every active topic of the roadmap
+// (T22.13): error types most frequent first (≤ 5) and the lowest-scored exercise titles (≤ 5). Exercises the
+// user flagged as broken and unanswered ones are left out. Both lists are empty when nothing was evaluated.
+func RoadmapWeaknesses(ctx context.Context, db *sql.DB, roadmapID int64, below float64) (f Focus, err error) {
+	const latest = `SELECT a.id FROM topics t JOIN exercise_sets es ON es.topic_id = t.id AND es.is_current = 1
+		JOIN attempts a ON a.set_id = es.id WHERE t.roadmap_id = ? AND t.state = 'active'
+		AND a.attempt_no = (SELECT MAX(attempt_no) FROM attempts WHERE set_id = es.id)`
+	const live = ` AND i.exercise_id NOT IN (SELECT exercise_id FROM exercise_flags)`
+	scan := func(r *sql.Rows) (v string, err error) {
+		err = r.Scan(&v)
+		return
+	}
+	if f.ErrorTypes, err = collect(ctx, db, `SELECT j.value FROM attempt_items i JOIN json_each(i.error_types) j
+		WHERE i.attempt_id IN (`+latest+`)`+live+` GROUP BY j.value ORDER BY COUNT(*) DESC, j.value LIMIT 5`, []any{roadmapID}, scan); err != nil {
+		return f, err
+	}
+	f.Weak, err = collect(ctx, db, `SELECT x.title, i.score FROM attempt_items i JOIN exercises x ON x.id = i.exercise_id
+		WHERE i.attempt_id IN (`+latest+`) AND i.status != 'unanswered' AND i.score < ?`+live+` ORDER BY i.score, x.title LIMIT 5`,
+		[]any{roadmapID, below}, func(r *sql.Rows) (w WeakItem, err error) {
+			err = r.Scan(&w.Title, &w.Score)
+			return
+		})
+	return f, err
+}

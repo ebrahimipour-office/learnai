@@ -403,10 +403,12 @@
     {{if .Panel.Lessons}}
     <label>{{t "lesson.note"}}<textarea name="note" maxlength="500" rows="2"{{if $busy}} disabled{{end}}></textarea></label>
     <p class="note">{{t "lesson.note.hint"}}</p>
+    {{template "use-results" .}}
     <label><input type="checkbox" name="confirm_regenerate" value="1" required{{if $busy}} disabled{{end}}>
       {{t "job.regen.confirm"}}</label>
     <button type="submit"{{if $busy}} disabled{{end}} class="primary">{{t "job.regen"}}</button>
     {{else}}
+    {{template "use-results" .}}
     <button type="submit"{{if $busy}} disabled{{end}} class="primary">{{t "job.lesson"}}</button>
     {{end}}
   </form>
@@ -437,3 +439,5 @@
   {{end}}{{end}}
 </div>
 {{end}}
+{{define "use-results"}}{{if .HasHistory}}<label><input type="checkbox" name="use_results" value="1" checked{{if .Panel.Busy}} disabled{{end}}>
+      {{t "lesson.useresults"}}</label> <span class="hint">{{t "lesson.useresults.hint"}}</span>{{end}}{{end}}

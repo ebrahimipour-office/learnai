@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"learninghub/internal/services/lessons"
 	"strconv"
 
 	"learninghub/internal/domain"
@@ -189,4 +190,15 @@ func (s *Service) LessonChildren(ctx context.Context, id int64) (n int, err erro
 	err = s.db.Reader().QueryRowContext(ctx, `SELECT COUNT(*) FROM topics t WHERE t.parent_id = ? AND t.state = 'active'
 		AND EXISTS (SELECT 1 FROM lesson_versions v WHERE v.topic_id = t.id AND v.is_current = 1)`, id).Scan(&n)
 	return n, err
+}
+
+// HasLessonHistory tells whether a lesson of the topic could be told anything about the learner (T22.13);
+// the "use my results" checkbox is hidden when not.
+func (s *Service) HasLessonHistory(ctx context.Context, id int64) (bool, error) {
+	var rm int64
+	if err := s.db.Reader().QueryRowContext(ctx, `SELECT roadmap_id FROM topics WHERE id = ?`, id).Scan(&rm); err != nil {
+		return false, err
+	}
+	known, hard, err := lessons.History(ctx, s.db.Reader(), rm, id)
+	return len(known)+len(hard) > 0, err
 }

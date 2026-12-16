@@ -71,6 +71,11 @@ func (a *app) panelData(r *http.Request, id int64, tab string, job *jobs.Info) (
 	}
 	c := a.settings.Exercises
 	d := &pageData{Title: title, Panel: p, Job: job, Tab: tab, CountMin: c.CountMin, CountMax: c.CountMax, MaxQuestion: qa.MaxQuestion}
+	if tab == "" {
+		if d.HasHistory, err = a.topics.HasLessonHistory(r.Context(), id); err != nil {
+			return nil, err
+		}
+	}
 	if tab == "" && p.Status == string(domain.StatusEvaluated) {
 		if d.Step, err = a.topics.NextStep(r.Context(), id, cmp.Or(a.settings.Review.MasteryAt, 85)); err != nil {
 			return nil, err
@@ -306,7 +311,7 @@ func (a *app) generateLesson(w http.ResponseWriter, r *http.Request) {
 		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, a.t("msg.lesson.note", lessons.MaxNote))
 		return
 	}
-	params, _ := json.Marshal(lessons.Params{ConfirmRegenerate: confirm, Note: note})
+	params, _ := json.Marshal(lessons.Params{ConfirmRegenerate: confirm, Note: note, UseResults: r.FormValue("use_results") == "1"})
 	_, err = a.runner.Enqueue(r.Context(), jobs.Job{Kind: domain.JobKindLesson, Scope: topics.Scope(id), TopicID: id, Params: params})
 	a.afterEnqueue(w, r, id, err)
 }

@@ -157,7 +157,7 @@ func TestFirstLesson(t *testing.T) {
 	if n := e.count(`SELECT COUNT(*) FROM topics WHERE id = 2 AND status = 'content_ready'`); n != 1 {
 		t.Error("topic status not content_ready")
 	}
-	if n := e.count(`SELECT COUNT(*) FROM jobs WHERE skill = 'lesson-generator' AND skill_version = '1.3.0' AND model = 'm1' AND result_ref IS NOT NULL`); n != 1 {
+	if n := e.count(`SELECT COUNT(*) FROM jobs WHERE skill = 'lesson-generator' AND skill_version = '1.4.0' AND model = 'm1' AND result_ref IS NOT NULL`); n != 1 {
 		t.Error("job metadata not recorded")
 	}
 	if e.root.Exists(".app/work/1") {
@@ -544,5 +544,95 @@ func TestValidateMaxBytes(t *testing.T) {
 	}
 	if _, err := lessons.Validate(out, 0); err != nil {
 		t.Fatalf("no cap: %v", err)
+	}
+}
+
+// taskOf runs a lesson job on topic id with params, waits until the sandbox is composed and returns task.json
+// and the sandbox's input files; the hung fake keeps them in place.
+func (e *env) taskOf(topic int64, params string) (task map[string]any, inputs func(string) (string, bool)) {
+	e.t.Helper()
+	e.ad.Scenario = fake.Hang
+	id, err := e.runner.Enqueue(context.Background(), jobs.Job{Kind: domain.JobKindLesson, Scope: fmt.Sprintf("topic:%d", topic), TopicID: topic, Params: json.RawMessage(params)})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	rel := prompt.WorkRel(id) + "/inputs/"
+	for e.count(`SELECT COUNT(*) FROM jobs WHERE id = ? AND phase = 'ai'`, id) == 0 { // the sandbox is composed
+		time.Sleep(5 * time.Millisecond)
+	}
+	if err := json.Unmarshal([]byte(e.read(rel+"task.json")), &task); err != nil {
+		e.t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, n := range []string{"previous_lesson.md"} {
+		if e.root.Exists(rel + n) {
+			files[n] = e.read(rel + n)
+		}
+	}
+	e.runner.Cancel(context.Background(), id)
+	for e.count(`SELECT COUNT(*) FROM jobs WHERE id = ? AND status IN ('queued','running')`, id) > 0 {
+		time.Sleep(5 * time.Millisecond)
+	}
+	return task, func(name string) (string, bool) {
+		v, ok := files[name]
+		return v, ok
+	}
+}
+
+// T22.13: earlier lessons' keywords and the roadmap's weak points reach task.json only when asked for;
+// a regeneration with a note gets the lesson on disk; archived topics and flagged exercises are not used.
+func TestKnownLearner(t *testing.T) {
+	e := setup(t)
+	if st, _ := e.run(output("# one lesson text", "alpha", "beta"), `{}`); st != "succeeded" { // topic 2, so it is "earlier" for topic 3
+		t.Fatal(st)
+	}
+	exec := func(q string) {
+		t.Helper()
+		if _, err := e.db.Writer().Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`PRAGMA foreign_keys = OFF`)
+	exec(`INSERT INTO exercise_sets (id, topic_id, version, exercises_file, manifest_file, rubric_file, is_current) VALUES (1, 2, 1, 1, 1, 1, 1)`)
+	exec(`INSERT INTO exercises (id, set_id, ex_id, ord, title, type, difficulty, weight, answer_file_id, template_sha256) VALUES
+		(1, 1, 'q01', 1, 'Weak one', 'coding', 'easy', 1, 1, 'x'), (2, 1, 'q02', 2, 'Flagged', 'coding', 'easy', 1, 1, 'x'), (3, 1, 'q03', 3, 'Fine', 'coding', 'easy', 1, 1, 'x')`)
+	exec(`INSERT INTO attempts (id, set_id, attempt_no, mode, rubric_version, topic_score, answered_count, total_count, is_partial, result_file, summary_file, started_at, finished_at)
+		VALUES (1, 1, 1, 'full', 1, 50, 3, 3, 0, 1, 1, 'x', 'x')`)
+	exec(`INSERT INTO attempt_items (attempt_id, exercise_id, status, score, error_types) VALUES
+		(1, 1, 'evaluated', 30, '["off_by_one"]'), (1, 2, 'evaluated', 10, '["secret_flagged"]'), (1, 3, 'evaluated', 95, '[]')`)
+	exec(`INSERT INTO exercise_flags (exercise_id) VALUES (2)`)
+
+	plain, _ := e.taskOf(3, `{}`)
+	if _, ok := plain["known_terms"]; ok {
+		t.Errorf("use_results off: task.json has known_terms: %v", plain)
+	}
+	if _, ok := plain["difficulties"]; ok {
+		t.Errorf("use_results off: task.json has difficulties: %v", plain)
+	}
+	task, in := e.taskOf(3, `{"use_results":true}`)
+	if fmt.Sprint(task["known_terms"]) != "[alpha beta]" {
+		t.Errorf("known_terms = %v", task["known_terms"])
+	}
+	if got := fmt.Sprint(task["difficulties"]); got != "map[error_types:[off_by_one] weak_exercises:[Weak one]]" {
+		t.Errorf("difficulties = %v", got)
+	}
+	if _, ok := in("previous_lesson.md"); ok {
+		t.Error("first lesson without a note must not get previous_lesson.md")
+	}
+
+	exec(`UPDATE topics SET state = 'archived' WHERE id = 2`)
+	if task, _ := e.taskOf(3, `{"use_results":true}`); task["known_terms"] != nil || task["difficulties"] != nil {
+		t.Errorf("archived topic still used: %v", task)
+	}
+
+	// the first topic has no earlier lesson; regenerating topic 2 with a note sends its current file
+	exec(`UPDATE topics SET state = 'active' WHERE id = 2`)
+	_, in = e.taskOf(2, `{"confirm_regenerate":true,"note":"simpler"}`)
+	if got, ok := in("previous_lesson.md"); !ok || !strings.Contains(got, "# one lesson text") {
+		t.Errorf("previous_lesson.md = %q, %v", got, ok)
+	}
+	_, in = e.taskOf(2, `{"confirm_regenerate":true}`)
+	if _, ok := in("previous_lesson.md"); ok {
+		t.Error("no note: previous_lesson.md must not be sent")
 	}
 }

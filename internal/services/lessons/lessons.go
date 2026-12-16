@@ -20,6 +20,7 @@ import (
 	"learninghub/internal/jobs"
 	"learninghub/internal/roadmap"
 	"learninghub/internal/schema"
+	"learninghub/internal/services/exercises"
 	"learninghub/internal/store"
 	"learninghub/skills"
 )
@@ -29,7 +30,8 @@ const skillName = "lesson-generator"
 // Params is jobs.params for a lesson job.
 type Params struct {
 	ConfirmRegenerate bool   `json:"confirm_regenerate"`
-	Note              string `json:"note,omitempty"` // T20.3: learner's steer for a regeneration, ≤ MaxNote runes
+	Note              string `json:"note,omitempty"`        // T20.3: learner's steer for a regeneration, ≤ MaxNote runes
+	UseResults        bool   `json:"use_results,omitempty"` // T22.13: send earlier lessons' keywords and the roadmap's weak points
 }
 
 // MaxNote caps Params.Note (characters, not bytes).
@@ -62,7 +64,7 @@ type Output struct {
 }
 
 type topic struct {
-	ID                             int64
+	ID, RoadmapID                  int64
 	Title, Outline, Group, Roadmap string
 	Parent                         string   // parent record's title (tree rule); "" = top level
 	Children                       []string // active sub-records, each with its own lesson (§13.5)
@@ -104,7 +106,7 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 	if !utf8.ValidString(p.Note) || utf8.RuneCountInString(p.Note) > MaxNote {
 		return fmt.Errorf("%w: note must be valid UTF-8 of at most %d characters", domain.ErrInvalidInput, MaxNote)
 	}
-	in, err := s.input(j.ID, t, p.Note)
+	in, err := s.input(ctx, j.ID, t, p, cur)
 	if err != nil {
 		return err
 	}
@@ -152,13 +154,12 @@ func (s *Service) phase(ctx context.Context, id int64, phase string) {
 
 func (s *Service) loadTopic(ctx context.Context, id int64) (topic, error) {
 	t := topic{ID: id}
-	var rm int64
 	var ord float64
 	err := s.DB.Writer().QueryRowContext(ctx, `SELECT t.title, COALESCE(t.outline, ''), COALESCE(g.title, ''), r.title, r.id, t.ord, t.dir_name,
 		COALESCE(f.rel_path, ''), COALESCE(p.title, '')
 		FROM topics t JOIN roadmaps r ON r.id = t.roadmap_id LEFT JOIN groups g ON g.id = t.group_id
 		LEFT JOIN files f ON f.id = t.source_file_id LEFT JOIN topics p ON p.id = t.parent_id WHERE t.id = ?`, id).
-		Scan(&t.Title, &t.Outline, &t.Group, &t.Roadmap, &rm, &ord, &t.Dir, &t.Source, &t.Parent)
+		Scan(&t.Title, &t.Outline, &t.Group, &t.Roadmap, &t.RoadmapID, &ord, &t.Dir, &t.Source, &t.Parent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, fmt.Errorf("%w: topic %d", domain.ErrNotFound, id)
 	}
@@ -182,7 +183,7 @@ func (s *Service) loadTopic(ctx context.Context, id int64) (topic, error) {
 	}
 	neighbour := func(q string) (string, error) {
 		var title string
-		err := s.DB.Writer().QueryRowContext(ctx, q, rm, ord).Scan(&title)
+		err := s.DB.Writer().QueryRowContext(ctx, q, t.RoadmapID, ord).Scan(&title)
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", nil
 		}
@@ -206,7 +207,8 @@ func (s *Service) current(ctx context.Context, topicID int64) (current, error) {
 }
 
 // input reads AGENTS.md, profile.md and the skill from the base dir (installed by skills.Install).
-func (s *Service) input(jobID int64, t topic, note string) (prompt.Input, error) {
+func (s *Service) input(ctx context.Context, jobID int64, t topic, p Params, cur current) (prompt.Input, error) {
+	note := p.Note
 	read := func(rel string) ([]byte, error) {
 		b, err := s.Root.ReadFile(rel)
 		if err != nil {
@@ -235,17 +237,102 @@ func (s *Service) input(jobID int64, t topic, note string) (prompt.Input, error)
 	if note != "" {
 		fields["request"] = note
 	}
-	task, err := json.MarshalIndent(fields, "", "  ")
+	known, hard := []string{}, map[string][]string{}
+	if p.UseResults {
+		if known, hard, err = s.history(ctx, t); err != nil {
+			return in, err
+		}
+	}
+	task, err := marshalTask(fields, known, hard)
 	if err != nil {
 		return in, err
 	}
 	in.Files = map[string][]byte{"task.json": task, "roadmap_excerpt.md": []byte(excerpt(t))}
+	if note != "" && cur.ID != 0 { // "simpler" needs the lesson that should become simpler: the file as it is now
+		prev, err := s.Root.ReadFile(lessonRel(t.Dir))
+		if err != nil {
+			return in, fmt.Errorf("reading current lesson: %w", err)
+		}
+		if s.MaxSource > 0 && int64(len(prev)) > s.MaxSource {
+			prev = []byte(strings.ToValidUTF8(string(prev[:s.MaxSource]), ""))
+		}
+		in.Files["previous_lesson.md"] = prev
+	}
 	if t.Source != "" { // the current bytes on disk: the user may have edited source.md
 		if in.Files["source.md"], err = prompt.ReadSource(s.Root, t.Source, s.MaxSource); err != nil {
 			return in, err
 		}
 	}
 	return in, nil
+}
+
+// MaxKnownLessons and weakBelow bound what T22.13 sends about the learner.
+const (
+	MaxKnownLessons = 10
+	weakBelow       = 70
+)
+
+func marshalTask(fields map[string]string, known []string, hard map[string][]string) ([]byte, error) {
+	m := map[string]any{}
+	for k, v := range fields {
+		m[k] = v
+	}
+	if len(known) > 0 { // absent keys keep task.json byte-for-byte as before the feature
+		m["known_terms"] = known
+	}
+	if len(hard) > 0 {
+		m["difficulties"] = hard
+	}
+	return json.MarshalIndent(m, "", "  ")
+}
+
+// history is what the learner already has: keywords of the nearest earlier lessons of the roadmap, and the
+// roadmap's frequent error types and weakest exercise titles. Never scores, answers or notes.
+func (s *Service) history(ctx context.Context, t topic) ([]string, map[string][]string, error) {
+	return History(ctx, s.DB.Reader(), t.RoadmapID, t.ID)
+}
+
+// History reads what a lesson of the topic may be told about the learner; both results are empty with no history.
+func History(ctx context.Context, db *sql.DB, roadmapID, topicID int64) (known []string, hard map[string][]string, err error) {
+	known, hard = []string{}, map[string][]string{}
+	rows, err := db.QueryContext(ctx, `SELECT v.keywords FROM lesson_versions v JOIN topics x ON x.id = v.topic_id
+		WHERE v.is_current = 1 AND x.roadmap_id = ? AND x.state = 'active' AND x.id != ? AND x.ord < (SELECT ord FROM topics WHERE id = ?)
+		ORDER BY x.ord DESC LIMIT ?`, roadmapID, topicID, topicID, MaxKnownLessons)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	seen := map[string]bool{}
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, nil, err
+		}
+		var kws []struct{ Term string }
+		if json.Unmarshal([]byte(raw), &kws) != nil {
+			continue
+		}
+		for _, k := range kws {
+			if k.Term != "" && !seen[k.Term] {
+				seen[k.Term] = true
+				known = append(known, k.Term)
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	f, err := exercises.RoadmapWeaknesses(ctx, db, roadmapID, weakBelow)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(f.ErrorTypes) > 0 {
+		hard["error_types"] = f.ErrorTypes
+	}
+	for _, w := range f.Weak {
+		hard["weak_exercises"] = append(hard["weak_exercises"], w.Title)
+	}
+	return known, hard, nil
 }
 
 // excerpt places the record in the roadmap: parent title, own title, then either its sub-records

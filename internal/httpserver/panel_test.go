@@ -522,3 +522,25 @@ func TestPrintView(t *testing.T) {
 		t.Error("app.css print rules missing")
 	}
 }
+
+// T22.13: the "use my results" checkbox shows only when an earlier lesson has keywords, and is checked by default.
+func TestUseResultsCheckbox(t *testing.T) {
+	e := newEnv(t)
+	e.seedTopics()
+	e.ad.Output = lessonOutput("نسخه اول")
+	e.post("/topics/1/jobs/lesson", nil, true)
+	id, _ := e.lastJob()
+	e.pollUntilDone(id)
+	if strings.Contains(e.get("/topics/1").Body.String(), `name="use_results"`) {
+		t.Error("topic 1 has no earlier lesson: checkbox must be hidden")
+	}
+	page := e.get("/topics/2").Body.String()
+	if !strings.Contains(page, `name="use_results" value="1" checked`) {
+		t.Error("topic 2 follows a lesson: checkbox must be shown and checked")
+	}
+	e.post("/topics/2/jobs/lesson", url.Values{"use_results": {"1"}}, true)
+	var p string
+	if err := e.db.Writer().QueryRow(`SELECT params FROM jobs WHERE topic_id = 2`).Scan(&p); err != nil || !strings.Contains(p, `"use_results":true`) {
+		t.Errorf("params = %q (%v)", p, err)
+	}
+}
