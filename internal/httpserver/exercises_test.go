@@ -139,7 +139,7 @@ func TestExercisesTab(t *testing.T) {
 
 	// v2 keeps v1 selectable.
 	e.ad.Output = exOutput()
-	if rec := e.post("/topics/1/jobs/exercises", url.Values{"confirm_new_version": {"1"}}, false); rec.Code != http.StatusSeeOther {
+	if rec := e.post("/topics/1/jobs/exercises", url.Values{"confirm_new_version": {"1"}, "count": {"3"}}, false); rec.Code != http.StatusSeeOther {
 		t.Fatalf("confirmed new set: want 303, got %d", rec.Code)
 	}
 	id, _ := e.lastJob()

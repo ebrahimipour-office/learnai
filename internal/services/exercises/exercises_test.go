@@ -72,8 +72,10 @@ func setup(t *testing.T) *env {
 	ad := &fake.Adapter{Scenario: fake.OK}
 	r := jobs.New(db, 1)
 	r.Poll, r.Heartbeat, r.Files = 20*time.Millisecond, time.Hour, root
+	cfg := config.DefaultConfig(dir).Exercises
+	cfg.CountDefault = 3 // CR-83: good() has 3 exercises, and the requested count is now enforced
 	svc := &exercises.Service{DB: db, Root: root, Adapter: ad, Model: "m1", Language: "fa", Timeout: time.Minute, Stall: time.Minute,
-		Config: config.DefaultConfig(dir).Exercises, MaxSource: 64}
+		Config: cfg, MaxSource: 64}
 	r.Register(domain.JobKindExercises, svc.Handle)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -626,7 +628,7 @@ func TestWeaknesses(t *testing.T) {
 	for i := 1; i <= 7; i++ {
 		ex = append(ex, exercise(fmt.Sprintf("Ex %d", i), fmt.Sprintf("ex-%d", i), "go", 100))
 	}
-	if st, code := e.run(2, output(ex...), `{}`); st != "succeeded" {
+	if st, code := e.run(2, output(ex...), `{"count":7}`); st != "succeeded" {
 		t.Fatalf("status %s (%s)", st, code)
 	}
 	if _, ok, err := exercises.Weaknesses(ctx, e.db.Reader(), 2, 70); err != nil || ok {
@@ -790,7 +792,7 @@ func TestMixedSet(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if st, code := e.run(4, mixed("HTTP", "Routing", "HTTP", "Routing"), `{"mixed":true}`); st != "succeeded" {
+	if st, code := e.run(4, mixed("HTTP", "Routing", "HTTP", "Routing"), `{"mixed":true,"count":4}`); st != "succeeded" {
 		t.Fatalf("status %s (%s)", st, code)
 	}
 	if n := e.count(`SELECT COUNT(*) FROM topics WHERE id = 4 AND status = 'exercises_ready'`); n != 1 {
@@ -839,5 +841,38 @@ func TestBuildMixedChecksSourceTopic(t *testing.T) {
 	set, err := exercises.Build(output(ex("HTTP")), meta)
 	if err != nil || set.Manifest.Exercises[0].SourceTopic != "" {
 		t.Errorf("normal set: err %v, source_topic %q", err, set.Manifest.Exercises[0].SourceTopic)
+	}
+}
+
+// CR-83: the requested count is checked; a wrong one is retried once with the reason, then fails with both numbers.
+func TestRequestedCount(t *testing.T) {
+	e := setup(t)
+	ten := func(n int) json.RawMessage {
+		var ex []map[string]any
+		for i := 1; i <= n; i++ {
+			ex = append(ex, exercise(fmt.Sprintf("Ex %d", i), fmt.Sprintf("ex-%d", i), ".go", 100))
+		}
+		return output(ex...)
+	}
+	e.ad.Scenario = fake.InvalidThenValid // first call is invalid, the retry returns Output
+	if st, code := e.run(2, ten(10), `{"count":10}`); st != "succeeded" {
+		t.Fatalf("status %s (%s)", st, code)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM exercises`); n != 10 {
+		t.Errorf("set has %d exercises, want 10", n)
+	}
+
+	e.ad.Scenario = fake.OK
+	meta := exercises.Meta{StableKey: key, TopicTitle: "T", Version: 1, CreatedAt: "2026-11-01T00:00:00Z",
+		Generator: schema.ManifestGenerator{Adapter: "fake", Skill: "s", SkillVersion: "1"}, AllowedExts: []string{".go"}, CountMin: 1, CountMax: 12, Count: 10}
+	_, err := exercises.Build(ten(6), meta)
+	if !errors.Is(err, ai.ErrInvalidOutput) || !strings.Contains(err.Error(), "10") || !strings.Contains(err.Error(), "6") {
+		t.Errorf("wrong count: %v, want ErrInvalidOutput naming 10 and 6", err)
+	}
+	if st, code := e.run(2, ten(6), `{"count":10,"confirm_new_version":true}`); st != "failed" || code != ai.Code(ai.ErrInvalidOutput) {
+		t.Errorf("wrong count twice: %s %s", st, code)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM exercises`); n != 10 {
+		t.Errorf("a failed job left exercises behind: %d", n)
 	}
 }

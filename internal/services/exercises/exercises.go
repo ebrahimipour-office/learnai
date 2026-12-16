@@ -158,7 +158,7 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 	meta := Meta{StableKey: t.StableKey, TopicTitle: t.Title, Version: maxVer + 1,
 		CreatedAt:   time.Now().UTC().Format(time.RFC3339),
 		Generator:   schema.ManifestGenerator{Adapter: s.Adapter.Name(), Model: ai.ModelFor(s.Adapter, s.Model), Skill: req.Skill.Name, SkillVersion: req.Skill.Version, JobID: j.ID},
-		AllowedExts: s.Config.AllowedAnswerExts, CountMin: s.Config.CountMin, CountMax: s.Config.CountMax,
+		AllowedExts: s.Config.AllowedAnswerExts, CountMin: s.Config.CountMin, CountMax: s.Config.CountMax, Count: count,
 		Subtopics: subtopics, Seed: uint64(j.ID)}
 
 	// 2) ai + validate (one automatic retry on invalid output)

@@ -24,7 +24,7 @@ func TestExerciseHints(t *testing.T) {
 	_ = json.Unmarshal(exOutput(), &out)
 	out["exercises"].([]any)[0].(map[string]any)["hints"] = []string{"Think about **interfaces**.", "use `http.HandlerFunc` <script>alert(1)</script>"}
 	e.ad.Output, _ = json.Marshal(out)
-	e.post("/topics/1/jobs/exercises", url.Values{"tab": {"exercises"}, "confirm_new_version": {"1"}}, true)
+	e.post("/topics/1/jobs/exercises", url.Values{"tab": {"exercises"}, "count": {"3"}, "confirm_new_version": {"1"}}, true)
 	id, _ := e.lastJob()
 	e.pollUntilDone(id)
 	if _, st := e.lastJob(); st != "succeeded" {

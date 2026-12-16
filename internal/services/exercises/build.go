@@ -57,6 +57,7 @@ type Meta struct {
 	Generator             schema.ManifestGenerator
 	AllowedExts           []string
 	CountMin, CountMax    int
+	Count                 int      // requested count (CR-83); 0 = not checked
 	Subtopics             []string // mixed set (T21.4): every exercise names one; nil = normal set
 	Seed                  uint64   // mixed set: shuffle seed, so the order is Go's, not the AI's
 }
@@ -95,6 +96,10 @@ func Build(raw json.RawMessage, m Meta) (*Set, error) {
 	var out Output
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, invalid("%v", err)
+	}
+
+	if m.Count > 0 && len(out.Exercises) != m.Count {
+		return nil, invalid("task.json asks for exactly %d exercises, the output has %d", m.Count, len(out.Exercises))
 	}
 
 	if m.Subtopics != nil {

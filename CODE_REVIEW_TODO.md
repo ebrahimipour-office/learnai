@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16). CR-83 … CR-89, CR-91 and CR-92 are pending (audit of 2026-12-15, Phase 22), and CR-93 (found in T22.3, not scheduled yet).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16). CR-84 … CR-89, CR-91 and CR-92 are pending (audit of 2026-12-15, Phase 22), and CR-93 (found in T22.3, not scheduled yet).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -947,13 +947,13 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
   - [x] The CLI adapters' prompts are unchanged (existing tests stay green).
 - **Done (2026-12-16, T22.5):** the note is in `Request.RetryNote` and still in `Prompt`, so the CLI adapters needed no change. `max_tokens` is the new `ai.ErrOutputCut` (`output_cut`), whose message names the setting in both languages. Tested against a local fake server, not the real API.
 
-### - [ ] CR-83 — P2 — The requested number of exercises is neither explained to the AI nor checked
+### - [x] CR-83 — P2 — The requested number of exercises is neither explained to the AI nor checked
 - **Problem:** the form lets the learner pick a count, and `task.json` carries `exercise_count` (`internal/services/exercises/exercises.go:267`), but `skills/exercise-generator/SKILL.md` never mentions that field and the profile template says 6 (`skills/profile.md.tmpl:13`). The result is only checked against the general range 3–12 (`internal/services/exercises/build.go:174`, `internal/schema/crosscheck.go:28`). Reproduced: the default of 6 was requested, the stub returned 3, and the set was accepted without a word. How often a real model ignores the field was not measured.
 - **Fix:** one SKILL rule ("return exactly `exercise_count` exercises", minor version bump), and a count check in `Build` that returns `ErrInvalidOutput`, so the existing single retry applies.
 - **Acceptance criteria:**
-  - [ ] Requested 10, received 6, then 10 on the retry: the set has 10.
-  - [ ] Wrong count twice: the job fails with a message naming both numbers and no file is left behind.
-  - [ ] Mixed sets follow the same rule.
+  - [x] Requested 10, received 6, then 10 on the retry: the set has 10.
+  - [x] Wrong count twice: the job fails with a message naming both numbers and no file is left behind.
+  - [x] Mixed sets follow the same rule.
 
 ### - [ ] CR-84 — P3 — Search hides matches inside a collapsed group
 - **Problem:** search results open every group, then `restoreGroups` closes the ones the learner had collapsed (`internal/ui/static/app.js:118-122,137-139`). Reproduced: the match was in the page but not visible.
