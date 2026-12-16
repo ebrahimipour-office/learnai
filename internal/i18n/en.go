@@ -134,6 +134,10 @@ var en = map[string]string{
 	"step.evaluate":    "Evaluate answers",
 	"step.reports":     "Review reports",
 	"step.chapter":     "Next chapter: <bdi>%s</bdi>",
+	"step.fix.report":  "Fix your mistakes first: read the weakest report",
+	"step.fix.set":     "Make a focused exercise set",
+	"step.anyway":      "Go on anyway: next chapter <bdi>%s</bdi>",
+	"step.end":         "Roadmap complete: no chapter left",
 	// new.html
 	"new.title":           "Import a roadmap",
 	"new.file":            "Markdown file (at most %s)",

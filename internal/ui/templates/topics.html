@@ -7,12 +7,12 @@
   <h2 id="resume-h">{{t "topics.resume"}}</h2>
   <p><a href="/topics/{{.ID}}"><bdi>{{.Title}}</bdi></a> <span class="badge status-{{.Status}}">{{statusLabel .Status}}</span></p>
   {{/* same steps as next-step in topic.html */}}
-  <p class="next-step">{{t "step.next"}}
+  {{if $.Step}}{{template "step-evaluated" $.Step}}{{else}}<p class="next-step">{{t "step.next"}}
   {{if eq .Status "created"}}<a href="/topics/{{.ID}}">{{t "step.lesson"}}</a>
   {{else if eq .Status "content_ready"}}<a href="/topics/{{.ID}}/exercises">{{t "step.exercises"}}</a>
   {{else if eq .Status "exercises_ready"}}<a href="/topics/{{.ID}}/answers">{{t "step.answers"}}</a>
   {{else if eq .Status "answered"}}<a href="/topics/{{.ID}}/reports">{{t "step.evaluate"}}</a>
-  {{else}}<a href="/topics/{{.ID}}/reports">{{t "step.reports"}}</a>{{end}}</p>
+  {{else}}<a href="/topics/{{.ID}}/reports">{{t "step.reports"}}</a>{{end}}</p>{{end}}
   <ul class="status-counts">{{range $.Statuses}}<li>{{statusLabel .Value}}: <strong>{{index $.Resume.Counts .Value}}</strong></li>{{end}}</ul>
 </section>{{end}}
 {{if or .Review .DueCards .DueDrills}}<section class="resume review" aria-labelledby="review-h">

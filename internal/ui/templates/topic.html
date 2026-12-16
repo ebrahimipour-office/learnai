@@ -153,8 +153,9 @@
 {{if eq $s "content_ready"}}<p class="next-step">{{t "step.next"}} <a href="/topics/{{$id}}/exercises">{{t "step.exercises"}}</a></p>
 {{else if eq $s "exercises_ready"}}<p class="next-step">{{t "step.next"}} <a href="/topics/{{$id}}/answers">{{t "step.answers"}}</a></p>
 {{else if eq $s "answered"}}<p class="next-step">{{t "step.next"}} <a href="/topics/{{$id}}/reports">{{t "step.evaluate"}}</a></p>
-{{else if eq $s "evaluated"}}{{with .Panel.Next}}<p class="next-step">{{t "step.next"}} <a href="/topics/{{.ID}}">{{th "step.chapter" .Title}}</a></p>{{end}}
+{{else if eq $s "evaluated"}}{{with .Step}}{{template "step-evaluated" .}}{{end}}
 {{end}}{{end}}
+
 
 {{/* stepper (T10.9): the four steps of a topic; the step the status calls for next is the primary link. */}}
 {{define "stepper"}}{{$s := .Panel.Status}}{{$id := .Panel.ID}}

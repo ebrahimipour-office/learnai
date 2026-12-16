@@ -134,6 +134,10 @@ var fa = map[string]string{
 	"step.evaluate":    "ارزیابی پاسخ‌ها",
 	"step.reports":     "مرور گزارش‌ها",
 	"step.chapter":     "فصل بعد: <bdi>%s</bdi>",
+	"step.fix.report":  "اول اشتباه‌ها را رفع کنید: ضعیف‌ترین گزارش را بخوانید",
+	"step.fix.set":     "مجموعه تمرین متمرکز بسازید",
+	"step.anyway":      "به هر حال ادامه بده: فصل بعد <bdi>%s</bdi>",
+	"step.end":         "نقشه راه تمام شد: فصل دیگری نمانده است",
 	// new.html
 	"new.title":           "ورود نقشه راه",
 	"new.file":            "فایل Markdown (حداکثر %s)",

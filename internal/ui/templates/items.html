@@ -61,3 +61,10 @@
   {{end}}</ul>
   {{else}}<p class="note">{{t "items.weak.none"}}</p>{{end}}
 {{end}}
+
+{{/* step-evaluated (T22.9): the suggestion after an evaluation; also used by the resume card on /topics. */}}
+{{define "step-evaluated"}}<p class="next-step">{{t "step.next"}}
+{{if eq .Kind "partial"}}<a href="/topics/{{.ID}}/answers">{{t "step.answers"}}</a>
+{{else if eq .Kind "fix"}}<a href="/topics/{{.ID}}/reports">{{t "step.fix.report"}}</a> · <a href="/topics/{{.ID}}/exercises">{{t "step.fix.set"}}</a>{{with .Next}} · <a href="/topics/{{.ID}}">{{th "step.anyway" .Title}}</a>{{end}}
+{{else if eq .Kind "end"}}{{t "step.end"}}
+{{else}}{{with .Next}}<a href="/topics/{{.ID}}">{{th "step.chapter" .Title}}</a>{{end}}{{end}}</p>{{end}}

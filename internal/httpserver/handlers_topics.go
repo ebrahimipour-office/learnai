@@ -45,6 +45,13 @@ func (a *app) listTopics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rc := a.settings.Review
+	if data.Resume != nil && data.Resume.Status == string(domain.StatusEvaluated) {
+		if data.Step, err = a.topics.NextStep(r.Context(), data.Resume.ID, cmp.Or(rc.MasteryAt, 85)); err != nil {
+			slog.Error("loading next step", "error", err)
+			http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
+			return
+		}
+	}
 	if data.Review, err = a.topics.Review(r.Context(), cmp.Or(rc.ScoreBelow, 70), cmp.Or(rc.StaleDays, 14), time.Now()); err != nil {
 		slog.Error("loading review list", "error", err)
 		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)

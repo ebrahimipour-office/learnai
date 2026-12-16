@@ -70,7 +70,13 @@ func (a *app) panelData(r *http.Request, id int64, tab string, job *jobs.Info) (
 		title = "⏳ " + title // T10.13: visible on a background browser tab
 	}
 	c := a.settings.Exercises
-	return &pageData{Title: title, Panel: p, Job: job, Tab: tab, CountMin: c.CountMin, CountMax: c.CountMax, MaxQuestion: qa.MaxQuestion}, nil
+	d := &pageData{Title: title, Panel: p, Job: job, Tab: tab, CountMin: c.CountMin, CountMax: c.CountMax, MaxQuestion: qa.MaxQuestion}
+	if tab == "" && p.Status == string(domain.StatusEvaluated) {
+		if d.Step, err = a.topics.NextStep(r.Context(), id, cmp.Or(a.settings.Review.MasteryAt, 85)); err != nil {
+			return nil, err
+		}
+	}
+	return d, nil
 }
 
 func (a *app) showTopic(w http.ResponseWriter, r *http.Request) {

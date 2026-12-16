@@ -85,6 +85,7 @@ type pageData struct {
 	Topics              []*topics.Node
 	Matched, TopicTotal int
 	Resume              *topics.Resume    // T10.4: last opened topic; nil = none
+	Step                *topics.Step      // T22.9: next action of an evaluated topic; nil = status decides
 	Activity            []actDay          // T21.7: 12-week calendar on /review; nil = not loaded
 	CardStats           []topics.CardStat // T20.4: last 30 days on /review; nil = no reviews
 	Insights            *topics.Insights  // T21.3
