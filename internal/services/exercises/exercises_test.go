@@ -298,8 +298,19 @@ func TestNewVersionKeepsOld(t *testing.T) {
 	if n := e.count(`SELECT COUNT(*) FROM audit_log`); n != 0 {
 		t.Errorf("audit rows before confirm: %d", n)
 	}
+	e.attempt(1, map[int]string{1: "evaluated 50 []"})
+	if _, err := e.db.Writer().Exec(`UPDATE topics SET status = 'evaluated' WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
 	if st, code := e.run(2, good(), `{"confirm_new_version":true}`); st != "succeeded" {
 		t.Fatalf("v2: %s (%s)", st, code)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM topics WHERE id = 2 AND status = 'exercises_ready'`); n != 1 {
+		t.Error("evaluated topic with a new set: status not exercises_ready (CR-80)")
+	}
+	if n := e.count(`SELECT COUNT(*) FROM attempts a JOIN attempt_items i ON i.attempt_id = a.id JOIN exercise_sets s ON s.id = a.set_id
+		WHERE s.version = 1 AND a.topic_score = 50 AND i.score = 50`); n != 1 {
+		t.Error("v1 attempt not kept")
 	}
 	for rel, h := range v1 {
 		if fsx.HashBytes(e.read(rel)) != h {
@@ -781,6 +792,9 @@ func TestMixedSet(t *testing.T) {
 	}
 	if st, code := e.run(4, mixed("HTTP", "Routing", "HTTP", "Routing"), `{"mixed":true}`); st != "succeeded" {
 		t.Fatalf("status %s (%s)", st, code)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM topics WHERE id = 4 AND status = 'exercises_ready'`); n != 1 {
+		t.Error("chapter with a mixed set and no lesson: status not exercises_ready")
 	}
 	in := e.ad.Inputs()[0]
 	if l := in["lesson.md"]; !strings.Contains(l, "# HTTP\n") || !strings.Contains(l, "# Routing\n\nrouting body") {

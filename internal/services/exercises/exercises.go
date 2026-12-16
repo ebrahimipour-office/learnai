@@ -418,8 +418,10 @@ func (s *Service) commit(ctx context.Context, j jobs.Job, t topic, curID int64, 
 				return err
 			}
 		}
+		// A new set has no answers or attempts, whatever the old one had (CR-80). Not status.Recompute: it would
+		// call a chapter with a mixed set but no lesson of its own "created".
 		if _, err := tx.ExecContext(ctx, `UPDATE topics SET status = 'exercises_ready', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
-			WHERE id = ? AND status IN ('created', 'content_ready')`, t.ID); err != nil {
+			WHERE id = ?`, t.ID); err != nil {
 			return err
 		}
 		ref, _ := json.Marshal(map[string]int64{"exercise_set_id": setID})
