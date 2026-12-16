@@ -1233,7 +1233,7 @@ Enqueue ──▶ جدول jobs (queued) ──▶ Dispatcher goroutine ──�
 | `POST /roadmaps/drafts/{id}/selection` | تغییر قاعده انتخاب یا تیک‌ها | `rule`، `toggles[]` | fragment درخت به‌روز |
 | `POST /roadmaps/drafts/{id}/ai-assist` | درخواست تحلیل AI (Job نوع `roadmap_analyze`) | — | `202` + نشانگر Job؛ `409` اگر مشغول |
 | `POST /roadmaps/drafts/{id}/chapters` | تشخیص فصل‌ها با AI (Job نوع `chapter_detect`، ۱۲.۵) | — | `202` + نشانگر Job؛ `409` اگر مشغول |
-| `POST /roadmaps/drafts/{id}/confirm` | تأیید و ثبت رکوردها (یک تراکنش) | `confirm=1` | `303` به فهرست؛ `409 confirmation_required` |
+| `POST /roadmaps/drafts/{id}/confirm` | تأیید و ثبت رکوردها (یک تراکنش) | `confirm=1` و فیلدهای `#draft-form` (عنوان‌ها و تیک‌های ذخیره‌نشده هم ثبت می‌شوند، CR-81) | `303` به فهرست؛ `409 confirmation_required`؛ `422` برای عنوان نامعتبر (چیزی ثبت نمی‌شود) |
 | `POST /topics/{id}/jobs/lesson` | تولید/بازتولید درس | `confirm_regenerate` (لازم اگر درس هست) | `202`؛ `409 scope_busy` |
 | `POST /topics/{id}/jobs/exercises` | تولید مجموعه تمرین | `confirm_new_version` (لازم اگر مجموعه هست) | `202`؛ `409` |
 | `POST /topics/{id}/jobs/evaluate` | ارزیابی | `mode=incremental\|full` | `202`؛ `422 nothing_to_evaluate` اگر پاسخ جدیدی نیست |
@@ -1605,7 +1605,7 @@ command = ""                              # خالی = دکمه «باز کرد�
 
 - عنوان پیش‌فرض = متن **اولین H1** فایل؛ اگر H1 نبود = نام فایل بدون پسوند (رفتار فعلی). در پیش‌نمایش نشان داده و قابل ویرایش است و در ستون جدید `import_drafts.title` ذخیره می‌شود (`NULL` = همان پیش‌فرض).
 - **ورود مجدد:** `roadmaps.title` فقط وقتی عوض می‌شود که کاربر در پیش‌نمایش تیک «جایگزینی عنوان» را بزند؛ پیش‌فرض: عنوان فعلی می‌ماند.
-- **پیاده‌سازی (T7.2):** فیلد عنوان در فرم تأیید است و هنگام تأیید با `roadmaps.SetTitle` در `import_drafts.title` ذخیره می‌شود (trim، حداکثر ۲۰۰ نویسه، خالی ⇒ `NULL`). در ورود مجدد بدون تیک `replace_title` مقدار `NULL` ذخیره می‌شود ⇒ `roadmaps.title = COALESCE(import_drafts.title, title)`. **`roadmaps.slug` (نام پوشه `roadmaps/<slug>`) همچنان از نام فایل ساخته می‌شود**، نه از عنوان، تا ویرایش عنوان نام پوشه را عوض نکند. `hub rebuild` عنوان را مثل قبل از نام پوشه می‌گیرد.
+- **پیاده‌سازی (T7.2):** فیلد عنوان عضو `#draft-form` است و هنگام تأیید یا «ذخیره عنوان‌ها» با `roadmaps.SetTitle` در `import_drafts.title` ذخیره می‌شود (trim، حداکثر ۲۰۰ نویسه، خالی ⇒ `NULL`). در ورود مجدد بدون تیک `replace_title` مقدار `NULL` ذخیره می‌شود ⇒ `roadmaps.title = COALESCE(import_drafts.title, title)`. **`roadmaps.slug` (نام پوشه `roadmaps/<slug>`) همچنان از نام فایل ساخته می‌شود**، نه از عنوان، تا ویرایش عنوان نام پوشه را عوض نکند. `hub rebuild` عنوان را مثل قبل از نام پوشه می‌گیرد.
 - **H1 یکتا (B2):** اگر سند دقیقاً یک H1 دارد، آن H1 عنوان است و در پیش‌نمایش و فهرست **به‌عنوان گروه نشان داده نمی‌شود** و ردیف `groups` برایش ساخته نمی‌شود. **محاسبه `stable_key` تغییر نمی‌کند** (H1 همچنان جزء مسیر کلید موضوعات و گروه‌های زیرش است) تا ورود مجدد نقشه‌های موجود همه موضوعات را «جدید/ناپدیدشده» نشان ندهد؛ گروه H1 قدیمیِ نقشه‌های موجود حذف نمی‌شود (هیچ حذفی در نرم‌افزار نیست، I5).
 - درخت کامل سرفصل‌ها (با سطح و شماره خط) همچنان در `roadmap_revisions.parsed_tree` می‌ماند.
 

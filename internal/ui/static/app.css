@@ -62,6 +62,7 @@ header .theme-toggle:hover { color: var(--fg); }
 main { width: var(--page); min-height: calc(100dvh - 3.2rem); margin: 0 auto; padding: .5rem 0 4rem; padding-inline-start: 1.25rem; border-inline-start: 2px solid var(--mark); }
 
 /* sections are stretches of the same sheet, parted by a rule, not boxed cards */
+button[hidden] { display: none; }
 main > section, #topic-results > section, .ai-suggestion, #draft-form { border-top: 1px solid var(--line); padding: .25rem 0 1rem; margin: 1.5rem 0; }
 .meta { margin: 0 0 .5rem; }
 /* T10.10: the tab bar already draws the rule above a topic's section */

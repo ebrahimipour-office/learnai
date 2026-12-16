@@ -46,7 +46,7 @@ func TestAutoDetectAndConditionalConfirm(t *testing.T) {
 	// The failure page: message, technical details, settings link and both choices.
 	page := e.do(httptest.NewRequest(http.MethodGet, draft, nil)).Body.String()
 	for _, want := range []string{"فایل اجرایی ابزار انتخاب‌شده پیدا نشد", "جزئیات فنی", fmt.Sprintf(".app/logs/jobs/%d/", jobID),
-		`href="/settings"`, "هوش مصنوعی در دسترس نیست", `name="no_ai" value="1"`, "ادامه بدون AI", "تشخیص فصل‌ها با AI"} {
+		`href="/settings"`, "هوش مصنوعی در دسترس نیست", `/confirm?no_ai=1&amp;rule=tree"`, "ادامه بدون AI", "تشخیص فصل‌ها با AI"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("failure page lacks %q", want)
 		}

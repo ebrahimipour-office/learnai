@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 too (T22.3, 2026-12-16). CR-81 … CR-92 are pending (audit of 2026-12-15, Phase 22), and CR-93 (found in T22.3, not scheduled yet).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16). CR-82 … CR-92 are pending (audit of 2026-12-15, Phase 22), and CR-93 (found in T22.3, not scheduled yet).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -18,7 +18,7 @@ There are **no P0 tasks**.
 | Phase 18 review (done in T18.6) | CR-66 … CR-70 |
 | T19.5d review (T19.6) | CR-71 … CR-75 |
 | Phase 22 audit, P1 (completed) | CR-76 |
-| Phase 22 audit, P2 (CR-77 … CR-79 completed, others pending) | CR-77 … CR-83 |
+| Phase 22 audit, P2 (CR-77 … CR-81 completed, others pending) | CR-77 … CR-83 |
 | Phase 22 audit, P3 (pending) | CR-84 … CR-92 |
 | INFO (optional) | CR-I1 … CR-I14 |
 
@@ -929,13 +929,14 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
   - [x] The old attempts and reports are still listed and unchanged.
 - **Done (2026-12-16, T22.3):** not with `status.Recompute`: it would set a chapter that has a mixed set but no lesson of its own back to `created` (CR-93). The commit now sets `exercises_ready` whatever the old status was; a new set never has answers or attempts. The roadmap count is computed from `topics.status`, so it follows.
 
-### - [ ] CR-81 — P2 — Edited titles are dropped silently when a roadmap is confirmed
+### - [x] CR-81 — P2 — Edited titles are dropped silently when a roadmap is confirmed
 - **Problem:** titles in the import preview are saved only by their own "Save titles" button (`internal/ui/templates/draft.html:38,49`). The confirm and "continue without AI" forms are separate and do not send `ch_title`, and `confirmDraft` (`internal/httpserver/handlers_roadmaps.go:466-535`) does not look for it. Reproduced with "continue without AI": the roadmap was created with the original title and no warning. The main confirm form has the same shape but was not run.
 - **Fix:** give both confirm buttons the `form` of the titles table, or send its fields with the confirm, and save them with the existing `formTree`/`formChapters` before confirming.
 - **Acceptance criteria:**
-  - [ ] Given an edited title that was not saved, when I confirm by either button, then the topic has the edited title.
-  - [ ] Given an invalid chapter edit, then confirm returns 422, nothing is imported, and the edits stay in the fields.
-  - [ ] Without JavaScript the behaviour is the same.
+  - [x] Given an edited title that was not saved, when I confirm by either button, then the topic has the edited title.
+  - [x] Given an invalid chapter edit, then confirm returns 422, nothing is imported, and the edits stay in the fields.
+  - [x] Without JavaScript the behaviour is the same.
+- **Done (2026-12-16, T22.4):** every preview field and both confirm buttons belong to `#draft-form` (`form`/`formaction`), and confirm saves the form under the rule it was shown with. Unsaved ticks are sent too. "Continue without AI" on a chapters list still imports every heading, with the chapters' titles. Rows nobody edited keep the stored rule, so a heading over 200 characters still imports. A hidden first button makes Enter save instead of confirm.
 
 ### - [ ] CR-82 — P2 — Anthropic API: the retry after invalid output is an identical request
 - **Problem:** `ai.WatchValid` adds the validator's reason to `req.Prompt` (`internal/ai/retry.go:58`), but the API adapter builds its message in `readSandbox` (`internal/ai/anthropicapi/adapter.go:185-222`) and never reads `req.Prompt`. Reproduced against a local fake server: two identical bodies, the reason was not sent. `stop_reason=max_tokens` is mapped to `ErrInvalidOutput` too (`adapter.go:157`), so a cut-off reply is paid for twice. The CLI adapters are not affected.

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"path"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -392,12 +393,9 @@ func (a *app) showDraft(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (a *app) updateSelection(w http.ResponseWriter, r *http.Request) {
-	d := a.loadDraft(w, r)
-	if d == nil {
-		return
-	}
-	value := r.FormValue("rule")
+// formChoice reads the submitted #draft-form as a selection under rule value.
+func formChoice(r *http.Request, d *roadmaps.Draft, value string) (roadmaps.Choice, error) {
+	shown := value == r.FormValue("shown_rule")
 	var rule roadmap.Rule
 	ok := false
 	switch value {
@@ -411,24 +409,26 @@ func (a *app) updateSelection(w http.ResponseWriter, r *http.Request) {
 		rule, ok = roadmap.Rule{Kind: roadmap.RuleTree}, true
 		if d.Choice.Rule.Kind == roadmap.RuleTree {
 			rule = d.Choice.Rule
-			if value == r.FormValue("shown_rule") && len(r.Form["ch_line"]) > 0 { // the rows carry the edited titles
-				rule, ok = formTree(r)
+		}
+		if shown && len(r.Form["ch_line"]) > 0 { // the rows carry the edited titles
+			edited, valid := formTree(r)
+			// Untouched rows keep the rule: a heading with an empty or very long title is fine until it is listed.
+			if !valid || !sameRows(d, rule, edited.Chapters) {
+				rule, ok = edited, valid
 			}
 		}
 	default:
 		rule, ok = parseRule(value)
 	}
 	if !ok {
-		a.renderDraft(w, r, http.StatusUnprocessableEntity, d, a.t("msg.draft.bad_rule"))
-		return
+		return roadmaps.Choice{}, errors.New("bad rule")
 	}
 	c := roadmaps.Choice{Rule: rule}
 	// Ticks belong to the rule they were shown under; a rule change starts with everything ticked.
-	if value == r.FormValue("shown_rule") {
+	if shown {
 		sel, err := d.Preview(c)
 		if err != nil {
-			a.renderDraft(w, r, http.StatusUnprocessableEntity, d, selectionError(err, a.t("msg.draft.bad_rule")))
-			return
+			return roadmaps.Choice{}, err
 		}
 		ticked := map[string]bool{}
 		for _, k := range r.Form["include"] {
@@ -439,6 +439,75 @@ func (a *app) updateSelection(w http.ResponseWriter, r *http.Request) {
 				c.Excluded = append(c.Excluded, t.StableKey)
 			}
 		}
+	}
+	return c, nil
+}
+
+// sameRows reports whether rows are exactly what the preview shows for rule.
+func sameRows(d *roadmaps.Draft, rule roadmap.Rule, rows []roadmap.Chapter) bool {
+	sel, err := d.Preview(roadmaps.Choice{Rule: rule})
+	return err == nil && slices.EqualFunc(sel.Topics, rows, func(t roadmap.Topic, c roadmap.Chapter) bool {
+		return t.Line == c.Line && strings.TrimSpace(t.Title) == c.Title
+	})
+}
+
+// saveFormTitle stores the roadmap title sent with #draft-form (T7.2); on re-import it counts only when
+// "replace" is ticked. It writes the error response itself and then returns false.
+func (a *app) saveFormTitle(w http.ResponseWriter, r *http.Request, d *roadmaps.Draft) bool {
+	title := r.FormValue("title")
+	if _, ok := r.Form["title"]; !ok {
+		return true
+	}
+	if d.RoadmapID != 0 && r.FormValue("replace_title") != "1" {
+		title = ""
+	}
+	err := a.drafts.SetTitle(r.Context(), d, title)
+	if errors.Is(err, roadmaps.ErrDraftNotFound) {
+		a.renderNew(w, r, http.StatusNotFound, a.t("msg.draft.gone"))
+	} else if err != nil {
+		a.renderDraft(w, r, http.StatusUnprocessableEntity, d, a.t("msg.draft.title_long", roadmaps.MaxTitleRunes))
+	}
+	return err == nil
+}
+
+// treeRule is every heading as a record, keeping the titles of d's chapters (edited ones included).
+func treeRule(d *roadmaps.Draft) (roadmap.Rule, error) {
+	rule := roadmap.Rule{Kind: roadmap.RuleTree}
+	if d.Choice.Rule.Kind != roadmap.RuleChapters {
+		return rule, nil
+	}
+	sel, err := d.Preview(roadmaps.Choice{Rule: rule})
+	if err != nil {
+		return rule, err
+	}
+	titles := map[int]string{}
+	for _, c := range d.Choice.Rule.Chapters {
+		titles[c.Line] = c.Title
+	}
+	var rows []roadmap.Chapter
+	for _, t := range sel.Topics {
+		rows = append(rows, roadmap.Chapter{Line: t.Line, Title: cmp.Or(titles[t.Line], t.Title)})
+	}
+	if !sameRows(d, rule, rows) {
+		rule.Chapters = rows
+	}
+	return rule, nil
+}
+
+func (a *app) updateSelection(w http.ResponseWriter, r *http.Request) {
+	d := a.loadDraft(w, r)
+	if d == nil {
+		return
+	}
+	// A full submit reloads the page, so the typed roadmap title is kept too; an htmx swap leaves its field alone.
+	if r.Header.Get("HX-Request") != "true" && !a.saveFormTitle(w, r, d) {
+		return
+	}
+	value := r.FormValue("rule")
+	c, err := formChoice(r, d, value)
+	if err != nil {
+		a.renderDraft(w, r, http.StatusUnprocessableEntity, d, selectionError(err, a.t("msg.draft.bad_rule")))
+		return
 	}
 	if err := a.drafts.SetChoice(r.Context(), d, c); err != nil {
 		if errors.Is(err, roadmaps.ErrDraftNotFound) {
@@ -489,26 +558,31 @@ func (a *app) confirmDraft(w http.ResponseWriter, r *http.Request) {
 		a.renderDraft(w, r, http.StatusConflict, d, a.t("msg.draft.ai_pending"))
 		return
 	}
-	// The «ادامه بدون AI» button imports with every heading as a record (I10); ticks under tree are kept.
-	if r.FormValue("rule") == string(roadmap.RuleTree) && d.Choice.Rule.Kind != roadmap.RuleTree {
-		if err := a.drafts.SetChoice(r.Context(), d, roadmaps.Choice{Rule: roadmap.Rule{Kind: roadmap.RuleTree}}); err != nil {
-			slog.Error("saving no-AI selection", "error", err)
-			a.renderDraft(w, r, http.StatusUnprocessableEntity, d, a.t("msg.draft.save_failed"))
-			return
-		}
+	if !a.saveFormTitle(w, r, d) {
+		return
 	}
-	// T7.2: the title edited in the preview; on re-import it is used only when "replace" is ticked.
-	if _, ok := r.Form["title"]; ok {
-		title := r.FormValue("title")
-		if d.RoadmapID != 0 && r.FormValue("replace_title") != "1" {
-			title = ""
+	save := func(c roadmaps.Choice, err error) bool {
+		if err == nil {
+			err = a.drafts.SetChoice(r.Context(), d, c)
 		}
-		if err := a.drafts.SetTitle(r.Context(), d, title); err != nil {
-			if errors.Is(err, roadmaps.ErrDraftNotFound) {
-				a.renderNew(w, r, http.StatusNotFound, a.t("msg.draft.gone"))
-				return
-			}
-			a.renderDraft(w, r, http.StatusUnprocessableEntity, d, a.t("msg.draft.title_long", roadmaps.MaxTitleRunes))
+		if errors.Is(err, roadmaps.ErrDraftNotFound) {
+			a.renderNew(w, r, http.StatusNotFound, a.t("msg.draft.gone"))
+		} else if err != nil {
+			slog.Warn("saving draft selection on confirm", "error", err)
+			a.renderDraft(w, r, http.StatusUnprocessableEntity, d, selectionError(err, a.t("msg.draft.save_failed")))
+		}
+		return err == nil
+	}
+	// CR-81: the form carries titles and ticks that were not saved yet. They are read under the rule they
+	// were shown with: a rule picked but not applied (no JavaScript) was never previewed.
+	if shown := r.FormValue("shown_rule"); shown != "" && !save(formChoice(r, d, shown)) {
+		return
+	}
+	// The «ادامه بدون AI» button imports with every heading as a record (I10); ticks under tree are kept.
+	// Its rule=tree is in the URL, next to the form's own rule field.
+	if r.FormValue("no_ai") == "1" && slices.Contains(r.Form["rule"], string(roadmap.RuleTree)) && d.Choice.Rule.Kind != roadmap.RuleTree {
+		rule, err := treeRule(d)
+		if !save(roadmaps.Choice{Rule: rule}, err) {
 			return
 		}
 	}
@@ -552,6 +626,13 @@ func (a *app) renderDraft(w http.ResponseWriter, r *http.Request, status int, d 
 	for _, k := range d.Choice.Excluded {
 		excluded[k] = true
 	}
+	// A refused form was not saved: show its ticks and titles again, not the stored ones (CR-81).
+	refused := errMsg != "" && r.FormValue("shown_rule") == ruleValue(d.Choice.Rule)
+	if refused {
+		for _, t := range sel.Topics {
+			excluded[t.StableKey] = !slices.Contains(r.Form["include"], t.StableKey)
+		}
+	}
 	items, included := buildTree(sel, excluded)
 	diff, err := a.drafts.Diff(r.Context(), d)
 	if err != nil {
@@ -579,6 +660,21 @@ func (a *app) renderDraft(w http.ResponseWriter, r *http.Request, status int, d 
 			k := key[c.Line]
 			chapters = append(chapters, chapterRow{N: i + 1, Line: c.Line, EndLine: c.EndLine, Title: c.Title, Key: k,
 				Included: !excluded[k], Last: i == len(d.Choice.Rule.Chapters)-1})
+		}
+	}
+	if titles := r.Form["ch_title"]; refused {
+		for i := range chapters {
+			if j := slices.Index(r.Form["ch_line"], strconv.Itoa(chapters[i].Line)); j >= 0 && j < len(titles) {
+				chapters[i].Title = titles[j]
+			}
+		}
+	}
+	if diff != nil && len(r.Form["link"]) > 0 {
+		c := *diff // Diff is cached: never write to the shared one
+		c.New = slices.Clone(c.New)
+		diff = &c
+		for i, n := range diff.New {
+			diff.New[i].Linked = n.GuessKey != "" && slices.Contains(r.Form["link"], n.Key+"="+n.GuessKey)
 		}
 	}
 	value := ruleValue(d.Choice.Rule)

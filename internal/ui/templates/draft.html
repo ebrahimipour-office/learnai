@@ -1,20 +1,21 @@
 {{define "content"}}
+{{/* CR-81: every field and confirm button belongs to #draft-form, so confirming also sends unsaved edits. Enter in a
+field presses the form's first button: this one, which only saves, not a confirm. */}}
+<button type="submit" form="draft-form" hidden></button>
 <h1>{{if .Draft.RoadmapID}}{{th "draft.title.reimport" .Draft.SourceName}}{{else}}{{th "draft.title" .Draft.SourceName}}{{end}}</h1>
 <p class="note">{{th "draft.note" .Expires}}</p>
 {{template "draft-ai" .}}
 {{template "draft-form" .}}
-<form method="post" action="/roadmaps/drafts/{{.Draft.ID}}/confirm" id="confirm-draft">
-  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-  <input type="hidden" name="confirm" value="1">
+<div id="confirm-draft">
   <label>{{t "draft.rmtitle"}}
-    <input type="text" name="title" value="{{or .Draft.Title .Draft.DefaultTitle}}" maxlength="200" dir="auto">
+    <input type="text" name="title" value="{{or .Draft.Title .Draft.DefaultTitle}}" maxlength="200" dir="auto" form="draft-form">
   </label>
-  {{if .Draft.RoadmapID}}<label><input type="checkbox" name="replace_title" value="1"{{if .Draft.Title}} checked{{end}}> {{t "draft.replacetitle"}}</label>
+  {{if .Draft.RoadmapID}}<label><input type="checkbox" name="replace_title" value="1" form="draft-form"{{if .Draft.Title}} checked{{end}}> {{t "draft.replacetitle"}}</label>
   <p class="note">{{t "draft.replacetitle.note"}}</p>{{else}}
   <p class="note">{{t "draft.title.default"}}</p>{{end}}
-  <button type="submit" class="primary"{{if or (not .Draft.AI) (and .Job .Job.Active)}} disabled{{end}}>{{t "draft.confirm"}}</button>
+  <button type="submit" class="primary" form="draft-form" formaction="/roadmaps/drafts/{{.Draft.ID}}/confirm" name="confirm" value="1"{{if or (not .Draft.AI) (and .Job .Job.Active)}} disabled{{end}}>{{t "draft.confirm"}}</button>
   {{if not .Draft.AI}}<p class="note">{{t "draft.confirm.wait"}}</p>{{end}}
-</form>
+</div>
 {{end}}
 
 {{define "draft-form"}}
@@ -86,12 +87,7 @@
   </details>{{end}}{{else}}{{if and (not .AIRule) (not .PrivacyAck)}}<p class="error" role="alert">{{t "draft.ai.noprivacy"}} <a href="/settings">{{t "layout.nav.settings"}}</a></p>{{end}}{{end}}
   {{if and (not .AIRule) (not (and .Job .Job.Active))}}
   <p><strong>{{t "draft.ai.unavailable"}}</strong></p>
-  <form method="post" action="/roadmaps/drafts/{{.Draft.ID}}/confirm">
-    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-    <input type="hidden" name="confirm" value="1"><input type="hidden" name="no_ai" value="1">
-    <input type="hidden" name="rule" value="tree">
-    <button type="submit" class="primary">{{t "draft.ai.without"}}</button>
-  </form>{{end}}
+  <p><button type="submit" class="primary" form="draft-form" formaction="/roadmaps/drafts/{{.Draft.ID}}/confirm?no_ai=1&amp;rule=tree" name="confirm" value="1">{{t "draft.ai.without"}}</button></p>{{end}}
   {{if not (and .Job .Job.Active)}}<form method="post" action="/roadmaps/drafts/{{.Draft.ID}}/ai-assist"
         hx-post="/roadmaps/drafts/{{.Draft.ID}}/ai-assist" hx-target="#draft-ai" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
@@ -120,7 +116,7 @@
     <thead><tr><th>{{t "diff.col.status"}}</th><th>{{t "diff.col.topic"}}</th><th>{{t "diff.col.note"}}</th></tr></thead>
     <tbody>
     {{range .New}}<tr class="diff-new"><td>{{t "diff.new"}}</td><td><bdi>{{.Title}}</bdi></td><td>{{if .GuessKey}}{{th "diff.guess" .Guess}}
-      <label><input type="checkbox" name="link" value="{{.Key}}={{.GuessKey}}" form="confirm-draft"> {{t "diff.same"}}</label>{{end}}</td></tr>{{end}}
+      <label><input type="checkbox" name="link" value="{{.Key}}={{.GuessKey}}"{{if .Linked}} checked{{end}}> {{t "diff.same"}}</label>{{end}}</td></tr>{{end}}
     {{range .Changed}}<tr class="diff-changed"><td>{{if .Restored}}{{t "diff.restored"}}{{else}}{{t "diff.changed"}}{{end}}</td><td><bdi>{{.Title}}</bdi></td><td>{{with .OldTitle}}{{t "diff.oldtitle"}} <bdi>{{.}}</bdi>{{end}}</td></tr>{{end}}
     {{range .Gone}}<tr class="diff-gone"><td>{{t "diff.gone"}}</td><td><bdi>{{.Title}}</bdi></td><td></td></tr>{{end}}
     </tbody>

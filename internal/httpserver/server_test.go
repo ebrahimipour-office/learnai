@@ -358,7 +358,7 @@ func TestConfirmImport(t *testing.T) {
 	e := newEnv(t)
 	draftURL := e.upload("go.md", []byte("# Go\n## Basics\n### Types\n### Loops\n")).Header().Get("Location")
 	page := e.do(httptest.NewRequest(http.MethodGet, draftURL, nil)).Body.String()
-	if !strings.Contains(page, `action="`+draftURL+`/confirm"`) {
+	if !strings.Contains(page, `formaction="`+draftURL+`/confirm"`) {
 		t.Fatalf("preview must offer a confirm form:\n%s", page)
 	}
 	csrf := e.sm.CSRFToken()
@@ -629,12 +629,20 @@ func TestReimportLinkFlow(t *testing.T) {
 	}
 	draftURL = e.uploadTo("1", "go.md", []byte("# Go\n## Basics\n### Types\n### Loop\n")).Header().Get("Location")
 	page := e.do(httptest.NewRequest(http.MethodGet, draftURL, nil)).Body.String()
-	m := regexp.MustCompile(`name="link" value="([^"]+)" form="confirm-draft"`).FindStringSubmatch(page)
-	if m == nil || !strings.Contains(page, `id="confirm-draft"`) {
+	m := regexp.MustCompile(`name="link" value="([^"]+)"`).FindStringSubmatch(page)
+	if m == nil {
 		t.Fatalf("link checkbox missing:\n%s", page)
 	}
 	link := html.UnescapeString(m[1])
 	newKey, _, _ := strings.Cut(link, "=")
+	// CR-81: a refused title edit keeps the link tick, or the next confirm would archive the old topic.
+	rec := e.confirm(draftURL, url.Values{"csrf_token": {csrf}, "confirm": {"1"}, "link": {link}, "shown_rule": {"chapters"}})
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `name="link" value="`+m[1]+`" checked`) {
+		t.Errorf("refused confirm: %d, link tick lost", rec.Code)
+	}
+	if strings.Contains(e.get(draftURL).Body.String(), `value="`+m[1]+`" checked`) {
+		t.Error("the link tick leaked into the cached diff")
+	}
 	for _, bad := range []string{newKey + "=nope", "garbage"} {
 		if rec := e.confirm(draftURL, url.Values{"csrf_token": {csrf}, "confirm": {"1"}, "link": {bad}}); rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("link %q: want 422, got %d", bad, rec.Code)

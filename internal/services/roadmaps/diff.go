@@ -18,6 +18,7 @@ type DiffItem struct {
 	Restored   bool   // Changed: the topic was archived and comes back
 	Guess      string // New: title of a similar disappeared topic (RK8)
 	GuessKey   string // New: stable key of that topic; the preview offers linking the two (T11.2)
+	Linked     bool   // New: the link box is ticked in the submitted form; set by the preview page only
 }
 
 // Diff compares the kept topics of a re-import draft with the roadmap's recorded topics (R2.5).
