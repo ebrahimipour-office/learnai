@@ -104,3 +104,82 @@ func TestWriteFileFailureLeavesNoFinalFile(t *testing.T) {
 		}
 	}
 }
+
+func writeZip(t *testing.T, entries map[string][]byte, m *Manifest) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "b.zip")
+	f, _ := os.Create(p)
+	zw := zip.NewWriter(f)
+	for n, c := range entries {
+		w, _ := zw.Create(n)
+		w.Write(c)
+	}
+	if m != nil {
+		w, _ := zw.Create(ManifestName)
+		json.NewEncoder(w).Encode(m)
+	}
+	zw.Close()
+	f.Close()
+	return p
+}
+
+func entry(n string, c []byte) Entry {
+	s := sha256.Sum256(c)
+	return Entry{n, int64(len(c)), hex.EncodeToString(s[:])}
+}
+
+func TestRestoreRoundTripAndRefusals(t *testing.T) {
+	src := t.TempDir()
+	os.MkdirAll(filepath.Join(src, "topics/go"), 0o755)
+	os.WriteFile(filepath.Join(src, "topics/go/lesson.md"), []byte("درس"), 0o644)
+	db, _ := store.Open(filepath.Join(src, "app.db"))
+	defer db.Close()
+	root, _ := fsx.OpenRoot(src)
+	defer root.Close()
+	zp := filepath.Join(t.TempDir(), "ok.zip")
+	if err := WriteFile(context.Background(), zp, db, root, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(t.TempDir(), "پوشه تازه")
+	if err := Restore(zp, dest); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dest, "topics/go/lesson.md")); string(b) != "درس" {
+		t.Errorf("lesson = %q", b)
+	}
+	if err := store.QuickCheck(filepath.Join(dest, DBName)); err != nil {
+		t.Error(err)
+	}
+	if err := Restore(zp, dest); err == nil {
+		t.Error("restore into a non-empty folder must fail")
+	}
+
+	dbBytes, _ := os.ReadFile(filepath.Join(dest, DBName))
+	good := []byte("x")
+	bad := map[string]struct {
+		files map[string][]byte
+		m     *Manifest
+	}{
+		"traversal":    {map[string][]byte{"topics/../../evil": good, DBName: dbBytes}, &Manifest{Format: 1, Files: []Entry{entry("topics/../../evil", good), entry(DBName, dbBytes)}}},
+		"absolute":     {map[string][]byte{"/etc/x": good, DBName: dbBytes}, &Manifest{Format: 1, Files: []Entry{entry("/etc/x", good), entry(DBName, dbBytes)}}},
+		"backslash":    {map[string][]byte{`topics\x`: good, DBName: dbBytes}, &Manifest{Format: 1, Files: []Entry{entry(`topics\x`, good), entry(DBName, dbBytes)}}},
+		"outside tree": {map[string][]byte{"config.toml": good, DBName: dbBytes}, &Manifest{Format: 1, Files: []Entry{entry("config.toml", good), entry(DBName, dbBytes)}}},
+		"tampered":     {map[string][]byte{"profile.md": []byte("y"), DBName: dbBytes}, &Manifest{Format: 1, Files: []Entry{entry("profile.md", good), entry(DBName, dbBytes)}}},
+		"unlisted":     {map[string][]byte{"profile.md": good, DBName: dbBytes}, &Manifest{Format: 1, Files: []Entry{entry(DBName, dbBytes)}}},
+		"no manifest":  {map[string][]byte{DBName: dbBytes}, nil},
+		"newer schema": {map[string][]byte{DBName: dbBytes}, &Manifest{Format: 1, SchemaVersion: store.SchemaVersion() + 1, Files: []Entry{entry(DBName, dbBytes)}}},
+		"corrupt db":   {map[string][]byte{DBName: []byte("not sqlite at all")}, &Manifest{Format: 1, Files: []Entry{entry(DBName, []byte("not sqlite at all"))}}},
+	}
+	for name, c := range bad {
+		d := filepath.Join(t.TempDir(), "out")
+		if err := Restore(writeZip(t, c.files, c.m), d); err == nil {
+			t.Errorf("%s: want error", name)
+		}
+		if _, err := os.Stat(filepath.Join(d, "evil")); err == nil {
+			t.Errorf("%s: wrote outside", name)
+		}
+		if ents, _ := os.ReadDir(d); len(ents) != 0 {
+			t.Errorf("%s: left %d entries behind", name, len(ents))
+		}
+	}
+}

@@ -138,3 +138,9 @@ make vuln      # govulncheck (به دسترسی به vuln.go.dev نیاز دار
 - [ ] دکمه «باز کردن» فایل پاسخ را در ویرایشگر تنظیم‌شده باز می‌کند.
 - [ ] مسیر طولانی (دایرکتوری پایه عمیق) و نام فارسی موضوع مشکلی ایجاد نمی‌کند.
 - [ ] باز بودن فایل پاسخ در ویرایشگر هنگام ارزیابی باعث خطا یا بازنویسی نمی‌شود.
+
+## Restoring a full backup
+
+`hub restore --from learninghub-<date>.zip --to <new or empty folder>` unpacks a backup made by `hub backup` or Settings > Full backup.
+It writes only into a new or empty folder, checks every file's size and SHA-256 against `manifest.json`, refuses unsafe paths, links, damaged files and a database newer than this hub, and removes everything it wrote if any check fails.
+Afterwards set `base_dir` in `config.toml` to that folder and start the hub; a database from an older version is migrated at that start.

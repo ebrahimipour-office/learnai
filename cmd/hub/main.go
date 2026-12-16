@@ -74,6 +74,8 @@ func main() {
 		runBackup(os.Args[2:])
 	case "rebuild":
 		runRebuild(args)
+	case "restore":
+		runRestore(args)
 	case "version":
 		runVersion()
 	default:
@@ -82,7 +84,7 @@ func main() {
 			serve(os.Args[1:])
 			return
 		}
-		fmt.Fprintf(os.Stderr, "Unknown command: %s\nUsage: hub [serve | doctor | migrate | rebuild | version]\n", subcommand)
+		fmt.Fprintf(os.Stderr, "Unknown command: %s\nUsage: hub [serve | doctor | migrate | backup | restore | rebuild | version]\n", subcommand)
 		os.Exit(1)
 	}
 }
@@ -318,6 +320,24 @@ func runBackup(args []string) {
 		os.Exit(1)
 	}
 	fmt.Println("Backup written to " + *out)
+}
+
+// runRestore unpacks a backup ZIP into a new or empty folder, verifying every file against the manifest (T22.8).
+// It never touches an existing base dir; point base_dir at the result afterwards.
+func runRestore(args []string) {
+	fs := flag.NewFlagSet("restore", flag.ExitOnError)
+	from := fs.String("from", "", "Backup ZIP to restore (required)")
+	to := fs.String("to", "", "New or empty folder to restore into (required)")
+	_ = fs.Parse(args)
+	if *from == "" || *to == "" {
+		fmt.Fprintln(os.Stderr, "Usage: hub restore --from backup.zip --to <new or empty folder>")
+		os.Exit(1)
+	}
+	if err := archive.Restore(*from, *to); err != nil {
+		fmt.Fprintf(os.Stderr, "Restore failed, nothing was kept: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Printf("Restored into %s. Set base_dir to it in config.toml and start the hub; an older database is migrated then.\n", *to)
 }
 
 // runRebuild recreates the tables from the files (T6.8) into an empty database; files are only read.
