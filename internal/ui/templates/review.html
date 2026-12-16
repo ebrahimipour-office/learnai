@@ -8,7 +8,8 @@
 <h2><a href="/topics/{{.TopicID}}"><bdi>{{.TopicTitle}}</bdi></a></h2>
 {{if eq .Kind "card"}}{{template "card-item" (item .TopicID $.CSRF "review" $.NextCard)}}{{else}}{{template "drill-item" (item .TopicID $.CSRF "review" .Drill)}}{{end}}
 {{else}}
-<p role="status"><strong>{{t "review.done"}}</strong></p>
+{{if $.Left.Waiting.IsZero}}{{if $.Left.AllCards}}<p role="status"><strong>{{t "review.done"}}</strong></p>{{else}}<p role="status">{{t "review.nocards"}} <a href="/topics">{{t "review.nocards.link"}}</a></p>{{end}}
+{{else}}<p role="status">{{t "review.relearn.wait" ($.Left.Waiting.Local.Format "15:04")}}</p>{{end}}
 {{with $.Review}}<section class="resume review" aria-labelledby="weak-h">
   <h2 id="weak-h">{{t "review.weak"}}</h2>
   {{template "weak-topics" .}}

@@ -14,6 +14,9 @@ import (
 // dbTime is the format of the DB's strftime('%Y-%m-%dT%H:%M:%fZ'), so due_at compares as text.
 const dbTime = "2006-01-02T15:04:05.000Z"
 
+// RelearnStep is how long after Again a card comes back (T22.11).
+const RelearnStep = 10 * time.Minute
+
 // MaxBox is the last Leitner box.
 const MaxBox = 5
 
@@ -55,9 +58,9 @@ func (s *Service) Deck(ctx context.Context, topicID int64, now time.Time) (*Deck
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
-	rows, err := s.db.Reader().QueryContext(ctx, `SELECT f.id, f.front, f.back, f.box, `+fromVersion+`, f.due_at <= ?
+	rows, err := s.db.Reader().QueryContext(ctx, `SELECT f.id, f.front, f.back, f.box, `+fromVersion+`, COALESCE(f.relearn_at, f.due_at) <= ?
 		FROM flashcards f JOIN lesson_versions lv ON lv.id = f.lesson_version_id
-		WHERE f.topic_id = ? AND f.retired_at IS NULL ORDER BY f.due_at, f.id`, now.UTC().Format(dbTime), topicID)
+		WHERE f.topic_id = ? AND f.retired_at IS NULL ORDER BY COALESCE(f.relearn_at, f.due_at), f.id`, now.UTC().Format(dbTime), topicID)
 	if err != nil {
 		return nil, err
 	}
@@ -90,9 +93,9 @@ func (s *Service) GradeCard(ctx context.Context, topicID, cardID int64, seenBox,
 	return s.db.WithTx(ctx, func(tx *sql.Tx) error {
 		var box int
 		var stab, diff sql.NullFloat64
-		var last sql.NullString
-		err := tx.QueryRowContext(ctx, `SELECT box, stability, difficulty, last_review_at FROM flashcards WHERE id = ? AND topic_id = ? AND retired_at IS NULL`,
-			cardID, topicID).Scan(&box, &stab, &diff, &last)
+		var last, relearn sql.NullString
+		err := tx.QueryRowContext(ctx, `SELECT box, stability, difficulty, last_review_at, relearn_at FROM flashcards WHERE id = ? AND topic_id = ? AND retired_at IS NULL`,
+			cardID, topicID).Scan(&box, &stab, &diff, &last, &relearn)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: card %d", domain.ErrNotFound, cardID)
 		}
@@ -102,11 +105,27 @@ func (s *Service) GradeCard(ctx context.Context, topicID, cardID int64, seenBox,
 		if box != seenBox {
 			return nil
 		}
+		at := now.UTC().Format(dbTime)
+		if relearn.Valid { // T22.11: a repeat step; FSRS state and due date stay those of the first grade
+			next := any(nil) // Hard or better ends the relearning
+			if grade == 1 {
+				next = now.Add(RelearnStep).UTC().Format(dbTime)
+			}
+			if _, err = tx.ExecContext(ctx, `UPDATE flashcards SET relearn_at = ? WHERE id = ?`, next, cardID); err != nil {
+				return err
+			}
+			_, err = tx.ExecContext(ctx, `INSERT INTO card_reviews (card_id, knew, grade, box_before, box_after, reviewed_at, relearn) VALUES (?, ?, ?, ?, ?, ?, 1)`,
+				cardID, grade > 1, grade, box, box, at)
+			return err
+		}
 		after, _ := NextBox(box, grade > 1)
 		st, d, wait := Schedule(stab, diff, last, grade, now, s.retention())
-		at := now.UTC().Format(dbTime)
-		if _, err = tx.ExecContext(ctx, `UPDATE flashcards SET box = ?, due_at = ?, stability = ?, difficulty = ?, last_review_at = ? WHERE id = ?`,
-			after, now.Add(wait).UTC().Format(dbTime), st, d, at, cardID); err != nil {
+		var again any // Again: the card comes back in this session
+		if grade == 1 {
+			again = now.Add(RelearnStep).UTC().Format(dbTime)
+		}
+		if _, err = tx.ExecContext(ctx, `UPDATE flashcards SET box = ?, due_at = ?, stability = ?, difficulty = ?, last_review_at = ?, relearn_at = ? WHERE id = ?`,
+			after, now.Add(wait).UTC().Format(dbTime), st, d, at, again, cardID); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO card_reviews (card_id, knew, grade, box_before, box_after, reviewed_at) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -120,7 +139,7 @@ type CardStat struct{ Box, Reviews, Known int }
 
 // CardStats counts card reviews since the given time: the first row is the total (Box 0), then one row per box, by box before the grade.
 func (s *Service) CardStats(ctx context.Context, since time.Time) ([]CardStat, error) {
-	rows, err := s.db.Reader().QueryContext(ctx, `SELECT box_before, COUNT(*), SUM(knew) FROM card_reviews WHERE reviewed_at >= ? GROUP BY box_before ORDER BY box_before`,
+	rows, err := s.db.Reader().QueryContext(ctx, `SELECT box_before, COUNT(*), SUM(knew) FROM card_reviews WHERE relearn = 0 AND reviewed_at >= ? GROUP BY box_before ORDER BY box_before`,
 		since.UTC().Format(dbTime))
 	if err != nil {
 		return nil, err
@@ -176,7 +195,7 @@ func (s *Service) DueCards(ctx context.Context, now time.Time) ([]DueTopic, erro
 const dueCardsFrom = ` FROM flashcards f
 	JOIN lesson_versions lv ON lv.id = f.lesson_version_id
 	JOIN topics t ON t.id = f.topic_id AND t.state = 'active'
-	WHERE f.retired_at IS NULL AND f.due_at <= ?`
+	WHERE f.retired_at IS NULL AND COALESCE(f.relearn_at, f.due_at) <= ?`
 
 // dueDrillsFrom selects the drills due at ? of active topics (DueDrills, NextDue).
 const dueDrillsFrom = ` FROM drills d JOIN topics t ON t.id = d.topic_id AND t.state = 'active' WHERE d.retired_at IS NULL AND d.due_at <= ?`
@@ -191,7 +210,11 @@ type DueItem struct {
 }
 
 // DueCounts is how many cards and drills are due, the current item included.
-type DueCounts struct{ Cards, Drills int }
+type DueCounts struct {
+	Cards, Drills int
+	AllCards      int       // cards not retired of active topics, due or not
+	Waiting       time.Time // when the first card still relearning is due; zero = none
+}
 
 // NextDue returns the next due item of every active topic: cards first (they are quick), then drills
 // (only with drillsOn, i.e. run_tests); oldest due first, then id. nil = nothing due.
@@ -200,6 +223,14 @@ func (s *Service) NextDue(ctx context.Context, now time.Time, drillsOn bool) (*D
 	var c DueCounts
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*)`+dueCardsFrom, at).Scan(&c.Cards); err != nil {
 		return nil, c, err
+	}
+	if c.Cards == 0 {
+		var w sql.NullString
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(*), MIN(f.relearn_at) FROM flashcards f JOIN topics t ON t.id = f.topic_id AND t.state = 'active'
+			WHERE f.retired_at IS NULL`).Scan(&c.AllCards, &w); err != nil {
+			return nil, c, err
+		}
+		c.Waiting, _ = time.Parse(dbTime, w.String)
 	}
 	if drillsOn {
 		if err := db.QueryRowContext(ctx, `SELECT COUNT(*)`+dueDrillsFrom, at).Scan(&c.Drills); err != nil {
@@ -211,7 +242,7 @@ func (s *Service) NextDue(ctx context.Context, now time.Time, drillsOn bool) (*D
 	switch {
 	case c.Cards > 0:
 		it.Kind, it.Card = "card", &Flashcard{}
-		err = db.QueryRowContext(ctx, `SELECT t.id, t.title, f.id, f.front, f.back, f.box, `+fromVersion+dueCardsFrom+` ORDER BY f.due_at, f.id LIMIT 1`, at).
+		err = db.QueryRowContext(ctx, `SELECT t.id, t.title, f.id, f.front, f.back, f.box, `+fromVersion+dueCardsFrom+` ORDER BY COALESCE(f.relearn_at, f.due_at), f.id LIMIT 1`, at).
 			Scan(&it.TopicID, &it.TopicTitle, &it.Card.ID, &it.Card.Front, &it.Card.Back, &it.Card.Box, &it.Card.From)
 	case c.Drills > 0:
 		it.Kind, it.Drill = "drill", &Drill{}

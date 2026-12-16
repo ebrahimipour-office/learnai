@@ -64,7 +64,7 @@ func TestNextDue(t *testing.T) {
 		t.Fatalf("first: %+v %+v %v, want card 3 of b, 3 cards and 2 drills", it, n, err)
 	}
 	exec(`UPDATE flashcards SET due_at = ? WHERE id IN (2, 3, 6)`, ts(time.Hour))
-	if it, n, err = s.NextDue(ctx, now, true); err != nil || it == nil || it.Kind != "drill" || it.Drill.ID != 2 || it.TopicID != b || n != (struct{ Cards, Drills int }{0, 2}) {
+	if it, n, err = s.NextDue(ctx, now, true); err != nil || it == nil || it.Kind != "drill" || it.Drill.ID != 2 || it.TopicID != b || n.Cards != 0 || n.Drills != 2 {
 		t.Fatalf("after cards: %+v %+v %v, want drill 2", it, n, err)
 	}
 	if it, n, err = s.NextDue(ctx, now, false); err != nil || it != nil || n.Drills != 0 {

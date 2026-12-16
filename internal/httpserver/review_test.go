@@ -16,6 +16,10 @@ func TestReviewSession(t *testing.T) {
 	e := newEnv(t, func(s *httpserver.Settings) { s.RunTests = true })
 	e.exerciseSet()   // topic 1 with a lesson
 	e.evaluate("q01") // score 50: topic 1 is weak
+	if _, err := e.db.Writer().Exec(`INSERT INTO flashcards (id, topic_id, lesson_version_id, front, back, due_at, job_id)
+		SELECT 99, 1, id, 'f', 'b', '2999-01-01T00:00:00.000Z', 1 FROM lesson_versions WHERE topic_id = 1`); err != nil { // a card not due: «done», not «no cards»
+		t.Fatal(err)
+	}
 	page := func(path string) string {
 		t.Helper()
 		rec := e.do(httptest.NewRequest(http.MethodGet, path, nil))
@@ -90,6 +94,10 @@ func TestReviewSession(t *testing.T) {
 func TestReviewSessionDrillsOff(t *testing.T) {
 	e := newEnv(t)
 	e.exerciseSet()
+	if _, err := e.db.Writer().Exec(`INSERT INTO flashcards (id, topic_id, lesson_version_id, front, back, due_at, job_id)
+		SELECT 99, 1, id, 'f', 'b', '2999-01-01T00:00:00.000Z', 1 FROM lesson_versions WHERE topic_id = 1`); err != nil { // a card not due: «done», not «no cards»
+		t.Fatal(err)
+	}
 	if _, err := e.db.Writer().Exec(`INSERT INTO drills (topic_id, lesson_version_id, concept, program, kind, expected, explanation_md, due_at, job_id)
 		SELECT 1, id, 'c', 'p', 'output', 'x', 'e', '2000-01-01T00:00:00.000Z', 1 FROM lesson_versions WHERE topic_id = 1`); err != nil {
 		t.Fatal(err)
