@@ -1,7 +1,23 @@
 {{define "content"}}
 <h1>{{t "topics.title"}}</h1>
+{{if .FirstRun}}<section class="first-run resume" aria-labelledby="first-h">
+  <h2 id="first-h">{{t "first.title"}}</h2>
+  <ol>
+    <li>{{t "first.ai"}}:
+      {{if .Doctor}}{{if .Doctor.Ready}}<span class="badge">{{t "first.ai.ok"}}</span>{{else}}<span class="badge warn">{{t "first.ai.bad"}}</span> {{.Doctor.Hint}} {{t "first.ai.skip"}}{{end}}
+      {{else}}<span class="note">{{t "settings.ai.notchecked"}}</span>{{end}}
+      <form method="post" action="/settings/doctor" class="inline" data-once>
+        <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="back" value="topics">
+        <button type="submit"{{if eq .TopicTotal 0}} class="primary"{{end}}>{{if .Doctor}}{{t "settings.ai.recheck"}}{{else}}{{t "settings.ai.check"}}{{end}}</button>
+      </form></li>
+    <li>{{t "first.import"}}: {{if gt .TopicTotal 0}}<span class="badge">{{t "first.done"}}</span>{{else}}
+      <a class="button primary" href="/roadmaps/new">{{t "topics.empty.import"}}</a>
+      <form method="post" action="/roadmaps/drafts/sample" class="inline"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit">{{t "first.sample"}}</button></form>{{end}}</li>
+    <li>{{t "first.lesson"}}: {{if gt .TopicTotal 0}}{{t "first.lesson.open"}}{{else}}<span class="note">{{t "first.waiting"}}</span>{{end}}</li>
+  </ol>
+</section>{{end}}
 {{if eq .TopicTotal 0}}
-<p class="note empty">{{t "topics.empty"}}<br><a class="button primary" href="/roadmaps/new">{{t "topics.empty.import"}}</a></p>
+<p class="note empty">{{t "topics.empty"}}</p>
 {{else}}
 {{with .Resume}}<section class="resume" aria-labelledby="resume-h">
   <h2 id="resume-h">{{t "topics.resume"}}</h2>

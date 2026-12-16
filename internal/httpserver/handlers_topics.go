@@ -33,6 +33,11 @@ func (a *app) listTopics(w http.ResponseWriter, r *http.Request) {
 	}
 	data := &pageData{Title: a.t("msg.title.topics"), Query: f.Query, Status: f.Status, Archived: f.Archived, Statuses: opts,
 		Topics: tree, Matched: matched, TopicTotal: total}
+	if err := a.settings.DB.Reader().QueryRowContext(r.Context(),
+		`SELECT NOT EXISTS (SELECT 1 FROM lesson_versions)`).Scan(&data.FirstRun); err != nil {
+		slog.Error("checking first run", "error", err) // the guide is only a hint
+	}
+	data.Doctor = a.doctor()
 	// A search keystroke (htmx) swaps only #topic-results; the resume card and «برای مرور» do not depend
 	// on the query, so they are loaded for full pages only (T12.1).
 	if r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-History-Restore-Request") != "true" {

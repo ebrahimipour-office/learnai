@@ -4,7 +4,10 @@
 <form method="post" action="/roadmaps/drafts" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <label>{{t "new.file" uploadLimit}}
-    <input type="file" name="file" accept=".md,.markdown,text/markdown" required>
+    <input type="file" name="file" accept=".md,.markdown,text/markdown">
+  </label>
+  <label>{{t "new.text"}}
+    <textarea name="text" rows="8" dir="auto" placeholder="# {{t "new.text.example"}}&#10;## ...&#10;- ..."></textarea>
   </label>
   {{if .Roadmaps}}<label>{{t "new.target"}}
     <select name="roadmap_id">

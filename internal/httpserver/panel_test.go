@@ -1,9 +1,11 @@
 package httpserver_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"html"
 	"io/fs"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -542,5 +544,44 @@ func TestUseResultsCheckbox(t *testing.T) {
 	var p string
 	if err := e.db.Writer().QueryRow(`SELECT params FROM jobs WHERE topic_id = 2`).Scan(&p); err != nil || !strings.Contains(p, `"use_results":true`) {
 		t.Errorf("params = %q (%v)", p, err)
+	}
+}
+
+// T22.14: the guide shows until a lesson exists; the sample and pasted text open the normal preview.
+func TestFirstRunGuide(t *testing.T) {
+	e := newEnv(t)
+	if b := e.do(httptest.NewRequest(http.MethodGet, "/topics", nil)).Body.String(); !strings.Contains(b, `id="first-h"`) {
+		t.Error("empty folder: guide expected")
+	}
+	for name, r := range map[string]*httptest.ResponseRecorder{
+		"sample": e.post("/roadmaps/drafts/sample", url.Values{}, false),
+		"text":   e.post("/roadmaps/drafts", url.Values{"text": {"# A\n## B\n- c\n"}}, false),
+	} {
+		if r.Code != http.StatusSeeOther || !strings.HasPrefix(r.Header().Get("Location"), "/roadmaps/drafts/") {
+			t.Errorf("%s: want redirect to preview, got %d", name, r.Code)
+		}
+	}
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	_ = mw.WriteField("csrf_token", e.sm.CSRFToken())
+	_ = mw.WriteField("text", "# X\n## Y\n")
+	fw, _ := mw.CreateFormFile("file", "a.md")
+	_, _ = fw.Write([]byte("# A\n## B\n"))
+	_ = mw.Close()
+	req := httptest.NewRequest(http.MethodPost, "/roadmaps/drafts", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("Origin", "http://127.0.0.1:8787")
+	if r := e.do(req); r.Code != http.StatusUnprocessableEntity {
+		t.Errorf("file and text: want 422, got %d", r.Code)
+	}
+	e.seedTopics()
+	if _, err := e.db.Writer().Exec(`INSERT INTO files (id, topic_id, kind, owner_type, owner_id, rel_path, sha256, size_bytes) VALUES (1, 1, 'lesson', 'lesson_version', 1, 'l.md', 'x', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Writer().Exec(`INSERT INTO lesson_versions (topic_id, version, file_id, keywords, is_current) VALUES (1, 1, 1, '[]', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if b := e.do(httptest.NewRequest(http.MethodGet, "/topics", nil)).Body.String(); strings.Contains(b, `id="first-h"`) {
+		t.Error("a lesson exists: guide gone")
 	}
 }

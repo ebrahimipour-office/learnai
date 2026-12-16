@@ -84,6 +84,7 @@ type pageData struct {
 	Statuses            []ruleOption
 	Topics              []*topics.Node
 	Matched, TopicTotal int
+	FirstRun            bool              // T22.14: no lesson yet, so /topics shows the three starting steps
 	Resume              *topics.Resume    // T10.4: last opened topic; nil = none
 	HasHistory          bool              // T22.13: show the "use my results" checkbox
 	Step                *topics.Step      // T22.9: next action of an evaluated topic; nil = status decides
@@ -309,7 +310,25 @@ func (a *app) newRoadmap(w http.ResponseWriter, r *http.Request) {
 func (a *app) createDraft(w http.ResponseWriter, r *http.Request) {
 	fail := func(status int, msg string) { a.renderNew(w, r, status, msg) }
 	file, hdr, err := r.FormFile("file")
-	if err != nil {
+	text := r.FormValue("text") // T22.14: pasted text is an alternative to the file, with the same limits
+	var name string
+	var content []byte
+	switch {
+	case err == nil && strings.TrimSpace(text) != "":
+		file.Close()
+		fail(http.StatusUnprocessableEntity, a.t("msg.upload.both"))
+		return
+	case err == nil:
+		defer file.Close()
+		name = hdr.Filename
+		content, err = io.ReadAll(io.LimitReader(file, int64(a.drafts.MaxBytes)+1))
+		if err != nil {
+			fail(http.StatusBadRequest, a.t("msg.upload.read_failed"))
+			return
+		}
+	case strings.TrimSpace(text) != "":
+		name, content = "pasted.md", []byte(text)
+	default:
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
 			fail(http.StatusRequestEntityTooLarge, a.t("msg.upload.too_large", faSize(a.uiLang(), a.drafts.MaxBytes)))
@@ -318,13 +337,26 @@ func (a *app) createDraft(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, a.t("msg.upload.none"))
 		return
 	}
-	defer file.Close()
-	content, err := io.ReadAll(io.LimitReader(file, int64(a.drafts.MaxBytes)+1))
+	a.saveDraft(w, r, name, content)
+}
+
+// sampleDraft opens the built-in sample roadmap in the normal preview; nothing is recorded before confirm.
+func (a *app) sampleDraft(w http.ResponseWriter, r *http.Request) {
+	content, err := ui.FS.ReadFile("samples/go." + a.uiLang() + ".md")
 	if err != nil {
-		fail(http.StatusBadRequest, a.t("msg.upload.read_failed"))
+		content, err = ui.FS.ReadFile("samples/go.en.md")
+	}
+	if err != nil {
+		slog.Error("reading sample roadmap", "error", err)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
+	a.saveDraft(w, r, "go.md", content)
+}
 
+func (a *app) saveDraft(w http.ResponseWriter, r *http.Request, name string, content []byte) {
+	fail := func(status int, msg string) { a.renderNew(w, r, status, msg) }
+	var err error
 	var id string
 	if v := r.FormValue("roadmap_id"); v != "" {
 		rid, perr := strconv.ParseInt(v, 10, 64)
@@ -332,9 +364,9 @@ func (a *app) createDraft(w http.ResponseWriter, r *http.Request) {
 			fail(http.StatusUnprocessableEntity, a.t("msg.roadmap.invalid"))
 			return
 		}
-		id, err = a.drafts.CreateReimport(r.Context(), rid, hdr.Filename, content)
+		id, err = a.drafts.CreateReimport(r.Context(), rid, name, content)
 	} else {
-		id, err = a.drafts.CreateDraft(r.Context(), hdr.Filename, content)
+		id, err = a.drafts.CreateDraft(r.Context(), name, content)
 	}
 	switch {
 	case errors.Is(err, roadmaps.ErrTooLarge):

@@ -99,6 +99,7 @@ func NewServer(addr string, sm *SecurityManager, drafts *roadmaps.Service, topic
 	mux.HandleFunc("POST /sync/{id}/apply", a.applySync)
 	mux.HandleFunc("GET /roadmaps/new", a.newRoadmap)
 	mux.HandleFunc("POST /roadmaps/drafts", a.createDraft)
+	mux.HandleFunc("POST /roadmaps/drafts/sample", a.sampleDraft)
 	mux.HandleFunc("GET /roadmaps/drafts/{id}", a.showDraft)
 	mux.HandleFunc("POST /roadmaps/drafts/{id}/selection", a.updateSelection)
 	mux.HandleFunc("POST /roadmaps/drafts/{id}/confirm", a.confirmDraft)

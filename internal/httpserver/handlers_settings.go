@@ -409,6 +409,10 @@ func (a *app) upgradeSkill(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) rerunDoctor(w http.ResponseWriter, r *http.Request) {
 	a.probe(r.Context())
+	if r.FormValue("back") == "topics" { // the first-run guide on /topics (T22.14); a fixed value, not a URL
+		http.Redirect(w, r, "/topics", http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 

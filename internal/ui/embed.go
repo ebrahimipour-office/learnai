@@ -3,5 +3,5 @@ package ui
 
 import "embed"
 
-//go:embed templates static
+//go:embed templates static samples
 var FS embed.FS
