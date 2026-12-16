@@ -54,8 +54,8 @@ func WatchValid(ctx context.Context, a Adapter, req Request, events chan<- Event
 	if noteCap < 0 {
 		noteCap = 0
 	}
-	note := Truncate(err.Error(), noteCap)
-	req.Prompt += prefix + note + suffix
+	req.RetryNote = prefix + Truncate(err.Error(), noteCap) + suffix
+	req.Prompt += req.RetryNote
 	first := resp
 	resp, err = watchChecked(ctx, a, req, events, check, 2)
 	if first != nil && resp != nil {

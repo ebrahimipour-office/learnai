@@ -491,7 +491,7 @@ CREATE TABLE jobs (
   phase              TEXT,                             -- 'prepare'|'ai'|'validate'|'commit'
   progress_done      INTEGER NOT NULL DEFAULT 0,
   progress_total     INTEGER NOT NULL DEFAULT 0,
-  error_code         TEXT,                             -- timeout|canceled|auth_required|invalid_output|interrupted|source_too_large|source_missing|...
+  error_code         TEXT,                             -- timeout|canceled|auth_required|invalid_output|output_cut|interrupted|source_too_large|source_missing|...
   error_message      TEXT,                             -- پیام قابل اقدام برای کاربر
   commit_journal     TEXT,                             -- JSON فهرست فایل‌هایی که commit می‌نویسد (بازیابی)
   result_ref         TEXT,                             -- JSON: شناسه موجودیت‌های ساخته‌شده
@@ -1039,6 +1039,7 @@ type Capabilities struct {
 | `ErrRateLimited` | `rate_limited` | خیر | «سهمیه یا محدودیت نرخ؛ بعداً دوباره تلاش کنید.» |
 | `ErrToolFailed` | `tool_error` | یک‌بار (برای خطاهای گذرا) | «ابزار AI با خطا پایان یافت (جزئیات در لاگ).» |
 | `ErrInvalidOutput` | `invalid_output` | **یک‌بار** (R3.2) با ارسال فهرست خطاهای اعتبارسنجی | «خروجی AI معتبر نبود.» |
+| `ErrOutputCut` | `output_cut` | خیر (همان سقف دوباره می‌بُرد) | «خروجی AI از سقف مجاز بلندتر بود و بریده شد؛ `adapter.anthropic.max_tokens` را در config.toml افزایش دهید.» |
 | `ErrSourceTooLarge` | `source_too_large` | خیر (پیش از فراخوانی AI) | «متن فصل بزرگ‌تر از سقف است؛ فصل را در پیش‌نمایش کوچک‌تر کنید یا سقف `limits.max_source_bytes` را افزایش دهید.» (۱۲.۸) |
 | `ErrSourceMissing` | `source_missing` | خیر (پیش از فراخوانی AI) | «فایل متن فصل پیدا نشد …» (۱۲.۸) |
 
@@ -1069,7 +1070,7 @@ cwd = WorkDir
 | **مدل** | از پیکربندی (`agy models`)؛ نام مدل ناشناخته با خطای روشن رد می‌شود و بی‌صدا به مدل دیگری برنمی‌گردد. |
 | **ثبت لاگ** | `prompt.txt`، `events.ndjson`، `response.json`، `stderr.txt`، `meta.json` (نسخه CLI، مدت، توکن) و در صورت رد اعتبارسنجی `validation_error.txt` (دلیل رد؛ هر تلاش جدا، حتی اگر retry موفق شود؛ همراه `WARN` در لاگ سرور) در `.app/logs/jobs/<id>/`؛ رازها و توکن‌ها پیش از ثبت mask می‌شوند. |
 
-**Adapterهای دیگر:** `fake` (تست، بخش ۶.۷). **`anthropic` (T12.3، پیاده‌سازی‌شده):** فراخوانی مستقیم Messages API با SDK رسمی Go (`internal/ai/anthropicapi`) با همان interface؛ `WorkDir` به‌صورت متن بسته‌بندی می‌شود (`SKILL.md`/`AGENTS.md`/`profile.md` در system با cache، هر `inputs/*` با برچسب «داده» در پیام کاربر)، خروجی با structured outputs (`output_config.format`؛ کلیدواژه‌های پشتیبانی‌نشده به توضیح منتقل و اعتبارسنجی کامل سمت برنامه)، streaming با heartbeat برای نگهبان stall، `effort` و fallback سمت سرور هنگام refusal. خطاها: 401/403 ⇐ `auth_required`، 429/529 ⇐ `rate_limited`، `max_tokens` ⇐ `invalid_output`، refusal ⇐ `tool_error`. کلید فقط از محیط (`adapter.anthropic.api_key_env` یا جست‌وجوی خود SDK)، هرگز در config/DB/لاگ. `geminiapi` همچنان آینده است.
+**Adapterهای دیگر:** `fake` (تست، بخش ۶.۷). **`anthropic` (T12.3، پیاده‌سازی‌شده):** فراخوانی مستقیم Messages API با SDK رسمی Go (`internal/ai/anthropicapi`) با همان interface؛ `WorkDir` به‌صورت متن بسته‌بندی می‌شود (`SKILL.md`/`AGENTS.md`/`profile.md` در system با cache، هر `inputs/*` با برچسب «داده» در پیام کاربر، درون تگی با نام تصادفی برای هر درخواست تا متن فایل نتواند بلوک خود را ببندد؛ دلیل رد در تلاش دوم از `Request.RetryNote` در پایان همان پیام)، خروجی با structured outputs (`output_config.format`؛ کلیدواژه‌های پشتیبانی‌نشده به توضیح منتقل و اعتبارسنجی کامل سمت برنامه)، streaming با heartbeat برای نگهبان stall، `effort` و fallback سمت سرور هنگام refusal. خطاها: 401/403 ⇐ `auth_required`، 429/529 ⇐ `rate_limited`، `max_tokens` ⇐ `output_cut` (بدون تلاش دوباره)، refusal ⇐ `tool_error`. کلید فقط از محیط (`adapter.anthropic.api_key_env` یا جست‌وجوی خود SDK)، هرگز در config/DB/لاگ. `geminiapi` همچنان آینده است.
 
 ### ۶.۳. ترکیب Prompt و Skill (D6)
 

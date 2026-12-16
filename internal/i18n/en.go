@@ -768,6 +768,7 @@ var en = map[string]string{
 	"ai.rate_limited":                 "Quota or rate limit; try again later.",
 	"ai.tool_error":                   "The AI tool exited with an error (details in the log).",
 	"ai.invalid_output":               "The AI output was not valid.",
+	"ai.output_cut":                   "The AI output was longer than the limit and was cut; raise `adapter.anthropic.max_tokens` in config.toml.",
 	"ai.source_too_large":             "The chapter text is over the limit; make the chapter smaller in the preview or raise `limits.max_source_bytes` in config.toml.",
 	"ai.source_missing":               "The chapter text file was not found; restore the chapter's `source.md` or import the roadmap again (the technical details show the path).",
 }

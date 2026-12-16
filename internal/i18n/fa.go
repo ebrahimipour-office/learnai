@@ -768,6 +768,7 @@ var fa = map[string]string{
 	"ai.rate_limited":                 "سهمیه یا محدودیت نرخ؛ بعداً دوباره تلاش کنید.",
 	"ai.tool_error":                   "ابزار AI با خطا پایان یافت (جزئیات در لاگ).",
 	"ai.invalid_output":               "خروجی AI معتبر نبود.",
+	"ai.output_cut":                   "خروجی AI از سقف مجاز بلندتر بود و بریده شد؛ `adapter.anthropic.max_tokens` را در config.toml افزایش دهید.",
 	"ai.source_too_large":             "متن فصل بزرگ‌تر از سقف است؛ فصل را در پیش‌نمایش کوچک‌تر کنید یا سقف `limits.max_source_bytes` را در config.toml افزایش دهید.",
 	"ai.source_missing":               "فایل متن فصل پیدا نشد؛ `source.md` فصل را بازگردانید یا نقشه راه را دوباره وارد کنید (جزئیات فنی مسیر را نشان می‌دهد).",
 }

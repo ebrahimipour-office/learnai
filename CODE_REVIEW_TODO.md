@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16). CR-82 … CR-92 are pending (audit of 2026-12-15, Phase 22), and CR-93 (found in T22.3, not scheduled yet).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16). CR-83 … CR-89, CR-91 and CR-92 are pending (audit of 2026-12-15, Phase 22), and CR-93 (found in T22.3, not scheduled yet).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -938,13 +938,14 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
   - [x] Without JavaScript the behaviour is the same.
 - **Done (2026-12-16, T22.4):** every preview field and both confirm buttons belong to `#draft-form` (`form`/`formaction`), and confirm saves the form under the rule it was shown with. Unsaved ticks are sent too. "Continue without AI" on a chapters list still imports every heading, with the chapters' titles. Rows nobody edited keep the stored rule, so a heading over 200 characters still imports. A hidden first button makes Enter save instead of confirm.
 
-### - [ ] CR-82 — P2 — Anthropic API: the retry after invalid output is an identical request
+### - [x] CR-82 — P2 — Anthropic API: the retry after invalid output is an identical request
 - **Problem:** `ai.WatchValid` adds the validator's reason to `req.Prompt` (`internal/ai/retry.go:58`), but the API adapter builds its message in `readSandbox` (`internal/ai/anthropicapi/adapter.go:185-222`) and never reads `req.Prompt`. Reproduced against a local fake server: two identical bodies, the reason was not sent. `stop_reason=max_tokens` is mapped to `ErrInvalidOutput` too (`adapter.go:157`), so a cut-off reply is paid for twice. The CLI adapters are not affected.
 - **Fix:** carry the note in its own `Request` field that every adapter sends. Map `max_tokens` to an error that is not retried, keeping the hint to raise `adapter.anthropic.max_tokens`.
 - **Acceptance criteria:**
-  - [ ] The second request contains the rejection reason; the first one is unchanged.
-  - [ ] `max_tokens` causes exactly one request and the message names the setting.
-  - [ ] The CLI adapters' prompts are unchanged (existing tests stay green).
+  - [x] The second request contains the rejection reason; the first one is unchanged.
+  - [x] `max_tokens` causes exactly one request and the message names the setting.
+  - [x] The CLI adapters' prompts are unchanged (existing tests stay green).
+- **Done (2026-12-16, T22.5):** the note is in `Request.RetryNote` and still in `Prompt`, so the CLI adapters needed no change. `max_tokens` is the new `ai.ErrOutputCut` (`output_cut`), whose message names the setting in both languages. Tested against a local fake server, not the real API.
 
 ### - [ ] CR-83 — P2 — The requested number of exercises is neither explained to the AI nor checked
 - **Problem:** the form lets the learner pick a count, and `task.json` carries `exercise_count` (`internal/services/exercises/exercises.go:267`), but `skills/exercise-generator/SKILL.md` never mentions that field and the profile template says 6 (`skills/profile.md.tmpl:13`). The result is only checked against the general range 3–12 (`internal/services/exercises/build.go:174`, `internal/schema/crosscheck.go:28`). Reproduced: the default of 6 was requested, the stub returned 3, and the set was accepted without a word. How often a real model ignores the field was not measured.
@@ -990,11 +991,12 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
 - **Acceptance criteria:**
   - [ ] A program importing `text/template` is refused for answers, drills and projects; `text/tabwriter` still works.
 
-### - [ ] CR-90 — P3 — Anthropic API: file content can close its own delimiter
+### - [x] CR-90 — P3 — Anthropic API: file content can close its own delimiter
 - **Problem:** inputs are wrapped in `<file name=…>…</file>` without escaping (`internal/ai/anthropicapi/adapter.go:208,219`). Reproduced: a lesson containing `</file>` and a new `<file name="inputs/rubric.json">` reaches the message as if it were a second file. An imported book could forge a rubric. Whether a real model would be fooled was not tested. The CLI adapters read real files and are not affected.
 - **Fix:** use a random tag name per request and name it in the instruction line.
 - **Acceptance criteria:**
-  - [ ] Content with `</file>` cannot end its block; the system block stays identical between jobs of one kind, so prompt caching still works.
+  - [x] Content with `</file>` cannot end its block; the system block stays identical between jobs of one kind, so prompt caching still works.
+- **Done (2026-12-16, T22.5):** as planned, for `inputs/` only. The system block keeps its fixed tag: it holds `SKILL.md`, `AGENTS.md` and `profile.md`, no imported text, and must stay identical to be cached.
 
 ### - [ ] CR-91 — P3 — Pages scroll sideways on phones because of the header menu
 - **Problem:** the six menu links do not wrap (`internal/ui/static/app.css:55,292`). Reproduced: every page is 394–396 px wide at a 390 px viewport and "Settings" is cut off; at 360 px it is worse. The browser report of 2026-11-09 found no overflow; the menu has grown since. Long paths also overflow on `/jobs/{id}` (681 px, `jobs.html`).

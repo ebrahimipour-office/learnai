@@ -49,6 +49,7 @@ type Request struct {
 	Step         string // optional step/sub-task identifier (e.g. exercise ID for evaluate)
 	Skill        SkillRef
 	Prompt       string   // short; large data lives in WorkDir files
+	RetryNote    string   // why the previous reply was rejected; already part of Prompt, for adapters that do not send Prompt
 	WorkDir      string   // absolute temporary sandbox
 	InputFiles   []string // relative to WorkDir (for logs)
 	OutputSchema []byte   // JSON Schema of the output (for --json-schema)
@@ -100,6 +101,7 @@ var (
 	ErrRateLimited          = errors.New("ai: rate limited")
 	ErrToolFailed           = errors.New("ai: tool failed")
 	ErrInvalidOutput        = errors.New("ai: invalid output")
+	ErrOutputCut            = errors.New("ai: output cut at the token limit") // not retried: the same limit cuts it again
 	// Chapter source.md problems found while preparing inputs (TDD §12.8); never truncated or skipped.
 	ErrSourceTooLarge = errors.New("ai: chapter source too large")
 	ErrSourceMissing  = errors.New("ai: chapter source missing")
@@ -136,6 +138,8 @@ func Code(err error) string {
 		return "rate_limited"
 	case errors.Is(err, ErrInvalidOutput):
 		return "invalid_output"
+	case errors.Is(err, ErrOutputCut):
+		return "output_cut"
 	case errors.Is(err, ErrSourceTooLarge):
 		return "source_too_large"
 	case errors.Is(err, ErrSourceMissing):
