@@ -53,10 +53,11 @@ type EvalConfig struct {
 
 // ReviewConfig picks the topics shown under «برای مرور» on /topics (T10.17).
 type ReviewConfig struct {
-	ScoreBelow float64 `toml:"score_below"` // latest score under this is "low"
-	StaleDays  int     `toml:"stale_days"`  // latest evaluation older than this is "stale"
-	Retention  float64 `toml:"retention"`   // T21.1: FSRS target recall, 0.7..0.99
-	MasteryAt  float64 `toml:"mastery_at"`  // T20.5: latest full, unflagged score at or above this = mastered
+	ScoreBelow  float64 `toml:"score_below"`  // latest score under this is "low"
+	StaleDays   int     `toml:"stale_days"`   // latest evaluation older than this is "stale"
+	Retention   float64 `toml:"retention"`    // T21.1: FSRS target recall, 0.7..0.99
+	MasteryAt   float64 `toml:"mastery_at"`   // T20.5: latest full, unflagged score at or above this = mastered
+	SessionSize int     `toml:"session_size"` // T22.12: items per /review session, then «continue»; default 20
 }
 
 // AdapterConfig: the top-level keys configure agy; [adapter.claude] and [adapter.codex] the other
@@ -180,7 +181,7 @@ func DefaultConfig(defaultBaseDir string) Config {
 		Editor: EditorConfig{
 			Command: "",
 		},
-		Review: ReviewConfig{ScoreBelow: 70, StaleDays: 14, MasteryAt: 85, Retention: 0.9},
+		Review: ReviewConfig{ScoreBelow: 70, StaleDays: 14, MasteryAt: 85, Retention: 0.9, SessionSize: 20},
 	}
 }
 
@@ -382,6 +383,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Review.Retention < 0.7 || c.Review.Retention > 0.99 {
 		c.Review.Retention = 0.9
+	}
+	if c.Review.SessionSize < 1 {
+		c.Review.SessionSize = 20
 	}
 	if c.Review.StaleDays < 1 {
 		c.Review.StaleDays = 14

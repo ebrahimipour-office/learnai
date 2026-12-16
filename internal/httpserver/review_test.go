@@ -49,29 +49,10 @@ func TestReviewSession(t *testing.T) {
 		t.Error("/topics: want «شروع مرور (۳)»")
 	}
 
-	// Oldest card first, with the counts and return=review in its form.
+	// T22.12: 2 cards fit 3 per drill, so the drill comes first; its answer reveals on /review with «بعدی».
 	b := page("/review")
-	if !strings.Contains(b, "جلوی دو") || strings.Contains(b, "جلوی <strong>یک") || !strings.Contains(b, "۲ کارت و ۱ تمرین باقی مانده") ||
-		!strings.Contains(b, `action="/topics/1/cards/2"`) || !strings.Contains(b, `name="return" value="review"`) {
-		t.Fatalf("first item: want card 2 with counts\n%s", b)
-	}
-	grade := func(card string, ret string) *httptest.ResponseRecorder {
-		return e.post("/topics/1/cards/"+card, url.Values{"grade": {"3"}, "box": {"1"}, "return": {ret}}, false)
-	}
-	if rec := grade("2", "review"); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/review" {
-		t.Fatalf("grade from /review: %d %s", rec.Code, rec.Header().Get("Location"))
-	}
-	if b = page("/review"); !strings.Contains(b, "جلوی <strong>یک</strong>") || !strings.Contains(b, "۱ کارت و ۱ تمرین") {
-		t.Fatalf("second item: want card 1\n%s", b)
-	}
-	// Any other return value keeps today's destination (no open redirect).
-	if rec := grade("1", "https://evil.example/"); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/topics/1#cards" {
-		t.Fatalf("foreign return: %d %s", rec.Code, rec.Header().Get("Location"))
-	}
-
-	// Cards done: the drill, answered here, reveals on /review with «بعدی».
-	if b = page("/review"); !strings.Contains(b, `action="/topics/1/drills/1"`) || !strings.Contains(b, "۰ کارت و ۱ تمرین") {
-		t.Fatalf("drill item missing\n%s", b)
+	if !strings.Contains(b, `action="/topics/1/drills/1"`) || !strings.Contains(b, "۲ کارت و ۱ تمرین باقی مانده") {
+		t.Fatalf("first item: want the drill with counts\n%s", b)
 	}
 	rec := e.post("/topics/1/drills/1", url.Values{"choice": {"output"}, "prediction": {"x"}, "confidence": {"2"}, "return": {"review"}}, false)
 	loc := rec.Header().Get("Location")
@@ -81,8 +62,28 @@ func TestReviewSession(t *testing.T) {
 	if b = page(strings.TrimSuffix(loc, "#drill-result")); !strings.Contains(b, "✓ درست پیش‌بینی کردی") || !strings.Contains(b, `<a href="/review" class="button primary">بعدی</a>`) {
 		t.Fatalf("reveal on /review\n%s", b)
 	}
+	// Then the oldest card first, with return=review in its form.
+	b = page("/review")
+	if !strings.Contains(b, "جلوی دو") || strings.Contains(b, "جلوی <strong>یک") || !strings.Contains(b, "۲ کارت و ۰ تمرین باقی مانده") ||
+		!strings.Contains(b, `action="/topics/1/cards/2"`) || !strings.Contains(b, `name="return" value="review"`) {
+		t.Fatalf("card item: want card 2 with counts\n%s", b)
+	}
+	grade := func(card string, ret string) *httptest.ResponseRecorder {
+		return e.post("/topics/1/cards/"+card, url.Values{"grade": {"3"}, "box": {"1"}, "return": {ret}}, false)
+	}
+	if rec := grade("2", "review"); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/review" {
+		t.Fatalf("grade from /review: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	if b = page("/review"); !strings.Contains(b, "جلوی <strong>یک</strong>") || !strings.Contains(b, "۱ کارت و ۰ تمرین") {
+		t.Fatalf("second item: want card 1\n%s", b)
+	}
+	// Any other return value keeps today's destination (no open redirect).
+	if rec := grade("1", "https://evil.example/"); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/topics/1#cards" {
+		t.Fatalf("foreign return: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	loc = strings.TrimSuffix(loc, "#drill-result")
 	// Another topic's answer is 404, as on the topic page's actions.
-	if c := e.do(httptest.NewRequest(http.MethodGet, strings.Replace(strings.TrimSuffix(loc, "#drill-result"), "topic=1", "topic=2", 1), nil)).Code; c != http.StatusNotFound {
+	if c := e.do(httptest.NewRequest(http.MethodGet, strings.Replace(loc, "topic=1", "topic=2", 1), nil)).Code; c != http.StatusNotFound {
 		t.Errorf("answer of another topic: %d, want 404", c)
 	}
 	if b = page("/review"); !strings.Contains(b, "مرور امروز تمام شد") {
@@ -132,5 +133,38 @@ func TestReviewActivityCalendar(t *testing.T) {
 	}
 	if strings.Count(b, `class="act-3`)+strings.Count(b, `class="act-4`) != 0 {
 		t.Error("no day should reach act-3 or act-4")
+	}
+}
+
+// T22.12: a session stops after session_size items; «continue» starts a new one, and a refresh changes nothing.
+func TestReviewSessionStops(t *testing.T) {
+	e := newEnv(t, func(s *httpserver.Settings) { s.Review.SessionSize = 1 })
+	e.exerciseSet()
+	if _, err := e.db.Writer().Exec(`
+		INSERT INTO flashcards (id, topic_id, lesson_version_id, front, back, due_at, job_id)
+			SELECT 1, 1, id, 'یک', 'پشت', '2000-01-02T00:00:00.000Z', 1 FROM lesson_versions WHERE topic_id = 1 AND is_current = 1;
+		INSERT INTO flashcards (id, topic_id, lesson_version_id, front, back, due_at, job_id)
+			SELECT 2, 1, lesson_version_id, 'دو', 'پشت', '2000-01-03T00:00:00.000Z', 1 FROM flashcards WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string) *httptest.ResponseRecorder {
+		return e.do(httptest.NewRequest(http.MethodGet, path, nil))
+	}
+	if b := get("/review").Body.String(); !strings.Contains(b, `action="/topics/1/cards/1"`) {
+		t.Fatalf("first card\n%s", b)
+	}
+	e.post("/topics/1/cards/1", url.Values{"grade": {"3"}, "box": {"1"}, "return": {"review"}}, false)
+	b := get("/review").Body.String()
+	if !strings.Contains(b, "۱ مورد در این جلسه انجام شد") || !strings.Contains(b, `href="/review?continue=1"`) || strings.Contains(b, "/cards/2") {
+		t.Fatalf("session end\n%s", b)
+	}
+	rec := get("/review?continue=1")
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/review" || !strings.Contains(rec.Header().Get("Set-Cookie"), "review_from=") {
+		t.Fatalf("continue: %d %v", rec.Code, rec.Header())
+	}
+	req := httptest.NewRequest(http.MethodGet, "/review", nil)
+	req.AddCookie(&http.Cookie{Name: "review_from", Value: "9999999999"})
+	if b := e.do(req).Body.String(); !strings.Contains(b, `action="/topics/1/cards/2"`) {
+		t.Fatalf("new session\n%s", b)
 	}
 }

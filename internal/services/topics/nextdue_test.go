@@ -60,9 +60,16 @@ func TestNextDue(t *testing.T) {
 		t.Fatalf("old-version card must stay due, labelled v1: %+v %v", d, err)
 	}
 	it, n, err := s.NextDue(ctx, now, true)
-	if err != nil || it == nil || it.Kind != "card" || it.Card.ID != 3 || it.TopicID != b || it.TopicTitle != "کتابخانه استاندارد" || n.Cards != 3 || n.Drills != 2 {
-		t.Fatalf("first: %+v %+v %v, want card 3 of b, 3 cards and 2 drills", it, n, err)
+	if err != nil || it == nil || it.Kind != "drill" || it.Drill.ID != 2 || n.Cards != 3 || n.Drills != 2 {
+		t.Fatalf("first: %+v %+v %v, want drill 2: 3 cards fit 3 per drill (T22.12)", it, n, err)
 	}
+	for id := 10; id < 14; id++ { // 7 cards > 3 x 2 drills: a card first again
+		card(int64(id), b, 902, ts(-time.Duration(id)*time.Minute))
+	}
+	if it, n, err = s.NextDue(ctx, now, true); err != nil || it == nil || it.Kind != "card" || it.Card.ID != 3 || it.TopicID != b || it.TopicTitle != "کتابخانه استاندارد" || n.Cards != 7 {
+		t.Fatalf("7 cards: %+v %+v %v, want card 3 of b", it, n, err)
+	}
+	exec(`DELETE FROM flashcards WHERE id >= 10`)
 	exec(`UPDATE flashcards SET due_at = ? WHERE id IN (2, 3, 6)`, ts(time.Hour))
 	if it, n, err = s.NextDue(ctx, now, true); err != nil || it == nil || it.Kind != "drill" || it.Drill.ID != 2 || it.TopicID != b || n.Cards != 0 || n.Drills != 2 {
 		t.Fatalf("after cards: %+v %+v %v, want drill 2", it, n, err)

@@ -45,6 +45,11 @@ func (a *app) showReview(w http.ResponseWriter, r *http.Request) {
 		a.render(w, http.StatusOK, "review", "layout", d)
 		return
 	}
+	if r.URL.Query().Has("continue") { // T22.12: a new session starts now
+		http.SetCookie(w, &http.Cookie{Name: "review_from", Value: strconv.FormatInt(time.Now().Unix(), 10), Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+		http.Redirect(w, r, "/review", http.StatusSeeOther)
+		return
+	}
 	var err error
 	if d.Next, d.Left, err = a.topics.NextDue(r.Context(), time.Now(), a.settings.RunTests); err != nil {
 		slog.Error("loading next review item", "error", err)
@@ -57,7 +62,23 @@ func (a *app) showReview(w http.ResponseWriter, r *http.Request) {
 	if d.Activity, err = a.activityGrid(r.Context(), time.Now()); err != nil {
 		slog.Error("loading activity", "error", err) // the session still works without it
 	}
+	if d.Next != nil {
+		now := time.Now()
+		from := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+		if c, err := r.Cookie("review_from"); err == nil {
+			if sec, err := strconv.ParseInt(c.Value, 10, 64); err == nil && time.Unix(sec, 0).After(from) {
+				from = time.Unix(sec, 0)
+			}
+		}
+		d.SessionSize = cmp.Or(a.settings.Review.SessionSize, 20)
+		if n, err := a.topics.SessionDone(r.Context(), from); err != nil {
+			slog.Error("counting session items", "error", err) // no limit then
+		} else if n >= d.SessionSize {
+			d.SessionEnd, d.Next = true, nil
+		}
+	}
 	switch {
+	case d.SessionEnd:
 	case d.Next != nil && d.Next.Card != nil:
 		c := d.Next.Card
 		d.NextCard = &cardRow{c.ID, c.Box, c.From, render.Markdown([]byte(c.Front)), render.Markdown([]byte(c.Back))}

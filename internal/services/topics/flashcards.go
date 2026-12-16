@@ -216,8 +216,21 @@ type DueCounts struct {
 	Waiting       time.Time // when the first card still relearning is due; zero = none
 }
 
-// NextDue returns the next due item of every active topic: cards first (they are quick), then drills
-// (only with drillsOn, i.e. run_tests); oldest due first, then id. nil = nothing due.
+// CardsPerDrill caps the cards between two drills in a review session (T22.12).
+const CardsPerDrill = 3
+
+// SessionDone counts the items graded since the time: card grades (not repeats) and drill answers.
+func (s *Service) SessionDone(ctx context.Context, since time.Time) (n int, err error) {
+	at := since.UTC().Format(dbTime)
+	err = s.db.Reader().QueryRowContext(ctx, `SELECT
+		(SELECT COUNT(*) FROM card_reviews WHERE relearn = 0 AND reviewed_at >= ?) + (SELECT COUNT(*) FROM drill_answers WHERE created_at >= ?)`, at, at).Scan(&n)
+	return n, err
+}
+
+// NextDue returns the next due item of every active topic, oldest due first, then id (only with drillsOn,
+// i.e. run_tests, drills come at all). A drill is due next once the cards left fit CardsPerDrill per drill
+// left, so no more than three cards come between two drills; the order depends only on what is due, not on
+// the page load. nil = nothing due.
 func (s *Service) NextDue(ctx context.Context, now time.Time, drillsOn bool) (*DueItem, DueCounts, error) {
 	at, db := now.UTC().Format(dbTime), s.db.Reader()
 	var c DueCounts
@@ -240,7 +253,7 @@ func (s *Service) NextDue(ctx context.Context, now time.Time, drillsOn bool) (*D
 	it := &DueItem{}
 	var err error
 	switch {
-	case c.Cards > 0:
+	case c.Cards > 0 && c.Cards > CardsPerDrill*c.Drills:
 		it.Kind, it.Card = "card", &Flashcard{}
 		err = db.QueryRowContext(ctx, `SELECT t.id, t.title, f.id, f.front, f.back, f.box, `+fromVersion+dueCardsFrom+` ORDER BY COALESCE(f.relearn_at, f.due_at), f.id LIMIT 1`, at).
 			Scan(&it.TopicID, &it.TopicTitle, &it.Card.ID, &it.Card.Front, &it.Card.Back, &it.Card.Box, &it.Card.From)

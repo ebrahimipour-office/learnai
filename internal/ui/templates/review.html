@@ -7,6 +7,9 @@
 <p class="note" role="status">{{if $.RunTests}}{{t "review.left.both" (fa $.Left.Cards) (fa $.Left.Drills)}}{{else}}{{t "review.left.cards" (fa $.Left.Cards)}}{{end}}</p>
 <h2><a href="/topics/{{.TopicID}}"><bdi>{{.TopicTitle}}</bdi></a></h2>
 {{if eq .Kind "card"}}{{template "card-item" (item .TopicID $.CSRF "review" $.NextCard)}}{{else}}{{template "drill-item" (item .TopicID $.CSRF "review" .Drill)}}{{end}}
+{{else}}{{if $.SessionEnd}}
+<p role="status"><strong>{{t "review.session.end" (fa $.SessionSize)}}</strong></p>
+<p><a href="/review?continue=1" class="button primary">{{t "review.session.continue"}}</a> <a href="/topics">{{t "review.session.enough"}}</a></p>
 {{else}}
 {{if $.Left.Waiting.IsZero}}{{if $.Left.AllCards}}<p role="status"><strong>{{t "review.done"}}</strong></p>{{else}}<p role="status">{{t "review.nocards"}} <a href="/topics">{{t "review.nocards.link"}}</a></p>{{end}}
 {{else}}<p role="status">{{t "review.relearn.wait" ($.Left.Waiting.Local.Format "15:04")}}</p>{{end}}
@@ -15,7 +18,7 @@
   {{template "weak-topics" .}}
 </section>{{end}}
 <p><a href="/topics">{{t "common.back"}}</a></p>
-{{end}}{{end}}
+{{end}}{{end}}{{end}}
 {{with .Activity}}<section class="activity" aria-labelledby="act-h">
   <h2 id="act-h">{{t "review.activity"}}</h2>
   <ol class="act-grid">{{range .}}<li class="act-{{.Level}}{{if .Future}} act-future{{end}}"{{if .Label}} title="{{.Label}}"{{end}}>{{if .Label}}<span class="sr-only">{{.Label}}</span>{{end}}</li>{{end}}</ol>

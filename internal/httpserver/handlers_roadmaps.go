@@ -96,6 +96,8 @@ type pageData struct {
 	Next                *topics.DueItem   // T18.3: /review's current item; nil = done
 	NextCard            *cardRow          // Next's card, rendered
 	Left                topics.DueCounts  // due items left, Next included
+	SessionSize         int               // T22.12
+	SessionEnd          bool              // T22.12: /review stops at session_size with «continue»
 	RevealTopic         int64             // topic of the drill answer /review reveals
 	JobList             []*jobs.Info      // T20.6: /jobs rows
 	JobFilter           jobs.Filter
