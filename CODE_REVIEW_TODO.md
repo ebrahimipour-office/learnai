@@ -961,11 +961,12 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
 - **Acceptance criteria:**
   - [ ] A match in a collapsed group is visible during a search; clearing the search collapses the group again, and the stored choice is unchanged.
 
-### - [ ] CR-85 — P3 — A card can be graded twice when its box does not change
+### - [x] CR-85 — P3 — A card can be graded twice when its box does not change
 - **Problem:** `GradeCard` ignores a repeated grade only if the box changed (`internal/services/topics/flashcards.go:102`). With "Again" in box 1 or "Good" in box 5 it stays the same. Reproduced with the same card open in two tabs: two `card_reviews` rows 0.8 s apart, and the stability was updated twice. A double click sent only one request in Chrome.
 - **Fix:** ignore a grade for a card that is no longer due, as `AnswerDrill` already does for drills (`internal/services/topics/drills.go:100`). Grade buttons are only shown for due cards.
 - **Acceptance criteria:**
-  - [ ] The same form posted twice creates one review, for every grade and box; the next real review still counts.
+  - [x] The same form posted twice creates one review, for every grade and box; the next real review still counts.
+- **Done (2026-12-19, T22.19):** `GradeCard` reads `COALESCE(relearn_at, due_at) <= now` and ignores a card no longer due (the box guard stays). This also closes the T22.11 limit (a second "Good" on a relearning card). `TestGradeTwiceOneReview`; `TestFlashcards` now makes the card due before its "Again".
 
 ### - [x] CR-86 — P3 — Every saved note is listed as a new file on `/sync`
 - **Problem:** notes are on purpose not in the `files` table (T21.5), but the walk in `internal/services/syncsvc/syncsvc.go:252-275` reports every unregistered file. Reproduced: one saved note gave `topics/01-http/notes/notes-0001.md` under "new".

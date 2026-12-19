@@ -127,6 +127,13 @@ func TestFlashcards(t *testing.T) {
 	if !strings.Contains(e.get("/topics/1").Body.String(), "۱ کارت از ۲") {
 		t.Error("a graded card is no longer due")
 	}
+	grade(card, "1", "2") // CR-85: not due any more (a second tab), so ignored
+	if n := e.count(`SELECT box FROM flashcards WHERE id = ` + itoa(card)); n != 2 {
+		t.Errorf("not due: box %d, want 2", n)
+	}
+	if _, err := e.db.Writer().Exec(`UPDATE flashcards SET due_at = '2000-01-01T00:00:00.000Z' WHERE id = ?`, card); err != nil {
+		t.Fatal(err)
+	}
 	grade(card, "1", "2")
 	if n := e.count(`SELECT box FROM flashcards WHERE id = ` + itoa(card)); n != 1 {
 		t.Errorf("unknown answer: box %d, want 1", n)

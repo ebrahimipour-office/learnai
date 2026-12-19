@@ -82,10 +82,10 @@ func (s *Service) Deck(ctx context.Context, topicID int64, now time.Time) (*Deck
 	return d, rows.Err()
 }
 
-// GradeCard schedules a due-or-not card of the topic with an FSRS grade (1 Again … 4 Easy, T21.1) and
-// still moves its Leitner box (kept for stats and the double-click guard).
-// A card of another topic or a retired one is domain.ErrNotFound. seenBox is the box the
-// page showed: a card no longer in it was already graded (a double-click), so this grade is a no-op.
+// GradeCard schedules a due card of the topic with an FSRS grade (1 Again … 4 Easy, T21.1) and
+// still moves its Leitner box (kept for stats). A card of another topic or a retired one is
+// domain.ErrNotFound. A card no longer due, or no longer in seenBox (the box the page showed), was
+// already graded (a double-click or a second tab, CR-85), so this grade is a no-op.
 func (s *Service) GradeCard(ctx context.Context, topicID, cardID int64, seenBox, grade int, now time.Time) error {
 	if grade < 1 || grade > 4 {
 		return fmt.Errorf("%w: grade %d", domain.ErrInvalidInput, grade)
@@ -94,15 +94,17 @@ func (s *Service) GradeCard(ctx context.Context, topicID, cardID int64, seenBox,
 		var box int
 		var stab, diff sql.NullFloat64
 		var last, relearn sql.NullString
-		err := tx.QueryRowContext(ctx, `SELECT box, stability, difficulty, last_review_at, relearn_at FROM flashcards WHERE id = ? AND topic_id = ? AND retired_at IS NULL`,
-			cardID, topicID).Scan(&box, &stab, &diff, &last, &relearn)
+		var due bool
+		err := tx.QueryRowContext(ctx, `SELECT box, stability, difficulty, last_review_at, relearn_at, COALESCE(relearn_at, due_at) <= ?
+			FROM flashcards WHERE id = ? AND topic_id = ? AND retired_at IS NULL`,
+			now.UTC().Format(dbTime), cardID, topicID).Scan(&box, &stab, &diff, &last, &relearn, &due)
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: card %d", domain.ErrNotFound, cardID)
 		}
 		if err != nil {
 			return err
 		}
-		if box != seenBox {
+		if !due || box != seenBox {
 			return nil
 		}
 		at := now.UTC().Format(dbTime)
