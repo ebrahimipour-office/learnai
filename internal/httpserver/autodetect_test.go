@@ -55,23 +55,31 @@ func TestAutoDetectAndConditionalConfirm(t *testing.T) {
 		t.Error("privacy warning shown although the notice is acknowledged")
 	}
 
-	// While a detection runs: refused even with no_ai.
+	// While a detection runs: a plain confirm is refused; the page offers cancel and «ادامه بدون AI» (T22.15).
 	e.ad.Scenario = fake.Hang
 	if rec := e.post(draft+"/chapters", nil, true); rec.Code != http.StatusAccepted {
 		t.Fatalf("retry detection: %d", rec.Code)
 	}
-	if rec := e.confirm(draft, url.Values{"csrf_token": {csrf}, "confirm": {"1"}, "rule": {"tree"}}); rec.Code != http.StatusConflict {
+	if rec := e.confirm(draft, url.Values{"csrf_token": {csrf}, "confirm": {"1"}, "no_ai": {""}, "rule": {"tree"}}); rec.Code != http.StatusConflict {
 		t.Fatalf("confirm while detecting: %d, want 409", rec.Code)
 	}
-	id, _ := e.lastJob()
-	if _, err := e.runner.Cancel(t.Context(), id); err != nil {
-		t.Fatal(err)
+	page = e.do(httptest.NewRequest(http.MethodGet, draft, nil)).Body.String()
+	for _, want := range []string{draft + `/cancel"`, `/confirm?no_ai=1&amp;rule=tree"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page during analysis lacks %q", want)
+		}
 	}
-	e.waitDraftJob(draft)
 
-	// «ادامه بدون AI»: every heading is a record (tree), with parent links.
+	// «ادامه بدون AI» stops the analysis and imports at once: every heading is a record (tree), with parent links.
 	if rec := e.confirm(draft, url.Values{"csrf_token": {csrf}, "confirm": {"1"}, "no_ai": {"1"}, "rule": {"tree"}}); rec.Code != http.StatusSeeOther {
 		t.Fatalf("confirm without AI: %d %s", rec.Code, rec.Body.String())
+	}
+	e.waitDraftJob(draft)
+	if _, status := e.lastJob(); status != "canceled" {
+		t.Errorf("analysis after «ادامه بدون AI»: %s, want canceled", status)
+	}
+	if n := count(`SELECT COUNT(*) FROM roadmaps`); n != 1 {
+		t.Errorf("roadmaps: %d, want 1", n)
 	}
 	if n := count(`SELECT COUNT(*) FROM topics`); n != 3 {
 		t.Errorf("topics: %d, want 3 (Basics, Types, Loops)", n)
@@ -103,5 +111,86 @@ func TestTreeCap(t *testing.T) {
 	var n int
 	if err := e.db.Writer().QueryRow(`SELECT COUNT(*) FROM topics`).Scan(&n); err != nil || n != 0 {
 		t.Errorf("topics after refused confirm: %d %v", n, err)
+	}
+}
+
+// TestImportNeverBlocks is T22.15 (F-24): a running analysis can be canceled and asked for again,
+// /roadmaps/new lists unexpired drafts, and discard needs confirm=1.
+func TestImportNeverBlocks(t *testing.T) {
+	e := newEnv(t)
+	exists := func(draft string) bool {
+		t.Helper()
+		var n int
+		if err := e.db.Writer().QueryRow(`SELECT COUNT(*) FROM import_drafts WHERE id = ?`, strings.TrimPrefix(draft, "/roadmaps/drafts/")).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n == 1
+	}
+	status := func(draft string) (s string) {
+		t.Helper()
+		if err := e.db.Writer().QueryRow(`SELECT status FROM jobs WHERE scope_key = ? ORDER BY id DESC LIMIT 1`,
+			"draft:"+strings.TrimPrefix(draft, "/roadmaps/drafts/")).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	src := []byte("# Go\n## Basics\n### Types\n")
+	e.ad.Scenario = fake.Missing
+	expired := e.upload("old.md", src).Header().Get("Location")
+	if _, err := e.db.Writer().Exec(`UPDATE import_drafts SET expires_at = '2000-01-01T00:00:00.000Z' WHERE id = ?`,
+		strings.TrimPrefix(expired, "/roadmaps/drafts/")); err != nil {
+		t.Fatal(err)
+	}
+	a := e.upload("a.md", src).Header().Get("Location") // upload waits for its own analysis
+	b := e.upload("b.md", src).Header().Get("Location")
+	e.ad.Scenario = fake.Hang
+	for _, d := range []string{a, b} {
+		if rec := e.post(d+"/chapters", nil, true); rec.Code != http.StatusAccepted {
+			t.Fatalf("analysis of %s: %d", d, rec.Code)
+		}
+	}
+
+	// Cancel: the job ends canceled and the page offers the analysis again and the no-AI import.
+	if rec := e.post(a+"/cancel", nil, true); rec.Code != http.StatusOK {
+		t.Fatalf("cancel: %d %s", rec.Code, rec.Body.String())
+	}
+	e.waitDraftJob(a)
+	if s := status(a); s != "canceled" {
+		t.Fatalf("analysis after cancel: %s, want canceled", s)
+	}
+	page := e.do(httptest.NewRequest(http.MethodGet, a, nil)).Body.String()
+	for _, want := range []string{a + `/chapters"`, `/confirm?no_ai=1&amp;rule=tree"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page after cancel lacks %q", want)
+		}
+	}
+	if strings.Contains(page, a+`/cancel"`) {
+		t.Error("cancel still offered without a running analysis")
+	}
+
+	// The list: both open drafts, not the expired one.
+	list := e.do(httptest.NewRequest(http.MethodGet, "/roadmaps/new", nil)).Body.String()
+	for _, d := range []string{a, b} {
+		if !strings.Contains(list, `href="`+d+`"`) || !strings.Contains(list, d+`/discard"`) {
+			t.Errorf("/roadmaps/new does not list %s", d)
+		}
+	}
+	if strings.Contains(list, expired) {
+		t.Error("/roadmaps/new lists an expired draft")
+	}
+
+	// Discard without confirm=1 does nothing; with it the draft and its analysis are gone.
+	if rec := e.post(b+"/discard", nil, false); rec.Code != http.StatusConflict || !exists(b) {
+		t.Fatalf("discard without confirm: %d, draft kept %v", rec.Code, exists(b))
+	}
+	if rec := e.post(b+"/discard", url.Values{"confirm": {"1"}}, false); rec.Code != http.StatusSeeOther || exists(b) {
+		t.Fatalf("discard: %d, draft kept %v", rec.Code, exists(b))
+	}
+	e.waitDraftJob(b)
+	if s := status(b); s != "canceled" {
+		t.Errorf("analysis of a discarded draft: %s, want canceled", s)
+	}
+	if rec := e.post(b+"/discard", url.Values{"confirm": {"1"}}, false); rec.Code != http.StatusNotFound {
+		t.Errorf("second discard: %d, want 404", rec.Code)
 	}
 }

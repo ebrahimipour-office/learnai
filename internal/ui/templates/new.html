@@ -17,4 +17,19 @@
   </label>{{end}}
   <button type="submit" class="primary">{{t "new.preview"}}</button>
 </form>
+{{with .Drafts}}<section aria-labelledby="drafts-title">
+  <h2 id="drafts-title">{{t "new.drafts"}}</h2>
+  <ul>{{range .}}
+    <li><bdi>{{.Name}}</bdi>{{if .Reimport}} <span class="note">{{t "new.drafts.reimport"}}</span>{{end}}
+      <span class="note">{{t "new.drafts.until" .Expires}}</span>
+      <a href="/roadmaps/drafts/{{.ID}}">{{t "new.drafts.continue"}}</a>
+      <details><summary>{{t "new.drafts.discard"}}</summary>
+        <form method="post" action="/roadmaps/drafts/{{.ID}}/discard">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="confirm" value="1">
+          <button type="submit">{{t "new.drafts.discard.yes"}}</button>
+        </form>
+      </details>
+    </li>{{end}}
+  </ul>
+</section>{{end}}
 {{end}}

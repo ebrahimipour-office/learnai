@@ -103,6 +103,8 @@ func NewServer(addr string, sm *SecurityManager, drafts *roadmaps.Service, topic
 	mux.HandleFunc("GET /roadmaps/drafts/{id}", a.showDraft)
 	mux.HandleFunc("POST /roadmaps/drafts/{id}/selection", a.updateSelection)
 	mux.HandleFunc("POST /roadmaps/drafts/{id}/confirm", a.confirmDraft)
+	mux.HandleFunc("POST /roadmaps/drafts/{id}/discard", a.discardDraft)
+	mux.HandleFunc("POST /roadmaps/drafts/{id}/cancel", a.cancelDraftJob)
 	mux.HandleFunc("POST /roadmaps/{id}/jobs/batch", a.requireAck(a.batchJobs))
 	mux.HandleFunc("POST /roadmaps/{id}/target", a.setTarget)
 	mux.HandleFunc("POST /roadmaps/{id}/jobs/batch/{batch}/cancel", a.cancelBatch)

@@ -72,6 +72,7 @@ type pageData struct {
 	SuggestItems    bool
 	Diff            *roadmaps.Diff
 	Roadmaps        []roadmaps.RoadmapRef
+	Drafts          []draftRow   // T22.15: unfinished imports on /roadmaps/new
 	RoadmapID       int64        // re-import target preselected in the upload form
 	AIRule, AILabel string       // T6.2 suggested rule as form value and label; "" = no suggestion
 	AIApplied       bool         // the draft's rule is exactly the suggested one
@@ -299,8 +300,84 @@ func (a *app) renderNew(w http.ResponseWriter, r *http.Request, status int, msg 
 	if err != nil {
 		slog.Error("listing roadmaps", "error", err)
 	}
+	drafts, err := a.drafts.List(r.Context())
+	if err != nil {
+		slog.Error("listing drafts", "error", err)
+	}
+	rows := make([]draftRow, len(drafts))
+	for i, d := range drafts {
+		rows[i] = draftRow{ID: d.ID, Name: d.SourceName, Reimport: d.RoadmapID != 0,
+			Expires: a.digits(d.ExpiresAt.Local().Format("2006-01-02 15:04"))}
+	}
 	rid, _ := strconv.ParseInt(r.FormValue("roadmap_id"), 10, 64)
-	a.render(w, status, "new", "layout", &pageData{Title: a.t("msg.title.new"), Error: msg, Roadmaps: list, RoadmapID: rid})
+	a.render(w, status, "new", "layout", &pageData{Title: a.t("msg.title.new"), Error: msg, Roadmaps: list, RoadmapID: rid, Drafts: rows})
+}
+
+// draftRow is one unfinished import listed on /roadmaps/new (T22.15).
+type draftRow struct {
+	ID, Name, Expires string
+	Reimport          bool
+}
+
+// discardDraft deletes an unfinished import after stopping its analysis (T22.15).
+func (a *app) discardDraft(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if r.FormValue("confirm") != "1" {
+		a.renderNew(w, r, http.StatusConflict, a.t("msg.draft.need_confirm"))
+		return
+	}
+	if _, err := a.cancelAnalysis(r.Context(), id); err != nil {
+		slog.Error("canceling draft analysis", "draft", id, "error", err)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
+		return
+	}
+	err := a.drafts.Discard(r.Context(), id)
+	switch {
+	case errors.Is(err, roadmaps.ErrDraftNotFound):
+		a.renderNew(w, r, http.StatusNotFound, a.t("msg.draft.gone"))
+	case err != nil:
+		slog.Error("discarding draft", "draft", id, "error", err)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
+	default:
+		http.Redirect(w, r, "/roadmaps/new", http.StatusSeeOther)
+	}
+}
+
+// cancelAnalysis cancels the draft's queued or running AI job, if any (T22.15). late: the job was already
+// writing its suggestion, which then lands. Once it returns with late false, no AI result can be committed.
+func (a *app) cancelAnalysis(ctx context.Context, id string) (late bool, err error) {
+	j, err := a.runner.Latest(ctx, roadmaps.DraftScope(id), "")
+	if err != nil || j == nil || !j.Active() {
+		return false, err
+	}
+	late, err = a.runner.Cancel(ctx, j.ID)
+	if errors.Is(err, domain.ErrInvalidState) { // it finished meanwhile
+		return false, nil
+	}
+	return late, err
+}
+
+// cancelDraftJob is «لغو تحلیل»; a canceled analysis can be asked for again.
+func (a *app) cancelDraftJob(w http.ResponseWriter, r *http.Request) {
+	d := a.loadDraft(w, r)
+	if d == nil {
+		return
+	}
+	late, err := a.cancelAnalysis(r.Context(), d.ID)
+	if err != nil {
+		slog.Error("canceling draft analysis", "draft", d.ID, "error", err)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
+		return
+	}
+	if r.Header.Get("HX-Request") != "true" {
+		http.Redirect(w, r, "/roadmaps/drafts/"+d.ID, http.StatusSeeOther)
+		return
+	}
+	notice := ""
+	if late {
+		notice = a.t("msg.draft.cancel_late")
+	}
+	a.renderDraftAI(w, r, http.StatusOK, d, notice)
 }
 
 func (a *app) newRoadmap(w http.ResponseWriter, r *http.Request) {
@@ -580,6 +657,8 @@ func (a *app) confirmDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// §13.3: confirm only after the AI suggestion, or when the user explicitly chose «ادامه بدون AI».
+	// That choice stops a running analysis first (T22.15): the learner's choice wins over a late result.
+	noAI := r.FormValue("no_ai") == "1"
 	j, err := a.runner.Latest(r.Context(), roadmaps.DraftScope(d.ID), "")
 	if err != nil {
 		slog.Error("loading draft job", "error", err)
@@ -587,10 +666,20 @@ func (a *app) confirmDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if j != nil && j.Active() {
-		a.renderDraft(w, r, http.StatusConflict, d, a.t("msg.draft.detecting"))
-		return
+		late := true
+		if noAI {
+			if late, err = a.cancelAnalysis(r.Context(), d.ID); err != nil {
+				slog.Error("canceling draft analysis", "draft", d.ID, "error", err)
+				http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
+				return
+			}
+		}
+		if late { // a result being written may still change the selection: confirm after it lands
+			a.renderDraft(w, r, http.StatusConflict, d, a.t("msg.draft.detecting"))
+			return
+		}
 	}
-	if d.AI == nil && r.FormValue("no_ai") != "1" {
+	if d.AI == nil && !noAI {
 		a.renderDraft(w, r, http.StatusConflict, d, a.t("msg.draft.ai_pending"))
 		return
 	}
@@ -616,7 +705,7 @@ func (a *app) confirmDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	// The «ادامه بدون AI» button imports with every heading as a record (I10); ticks under tree are kept.
 	// Its rule=tree is in the URL, next to the form's own rule field.
-	if r.FormValue("no_ai") == "1" && slices.Contains(r.Form["rule"], string(roadmap.RuleTree)) && d.Choice.Rule.Kind != roadmap.RuleTree {
+	if noAI && slices.Contains(r.Form["rule"], string(roadmap.RuleTree)) && d.Choice.Rule.Kind != roadmap.RuleTree {
 		rule, err := treeRule(d)
 		if !save(roadmaps.Choice{Rule: rule}, err) {
 			return

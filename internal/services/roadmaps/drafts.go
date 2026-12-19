@@ -281,6 +281,39 @@ func (s *Service) PurgeExpired(ctx context.Context) (int64, error) {
 	return res.RowsAffected()
 }
 
+// List returns the unexpired drafts without their content, newest first (T22.15).
+func (s *Service) List(ctx context.Context) ([]Draft, error) {
+	rows, err := s.db.Reader().QueryContext(ctx, `SELECT id, COALESCE(roadmap_id, 0), source_name, expires_at
+		FROM import_drafts WHERE expires_at > ? ORDER BY expires_at DESC, id`, s.ts(s.Now()))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Draft
+	for rows.Next() {
+		var d Draft
+		var expires string
+		if err := rows.Scan(&d.ID, &d.RoadmapID, &d.SourceName, &expires); err != nil {
+			return nil, err
+		}
+		d.ExpiresAt, _ = time.Parse(tsFormat, expires)
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// Discard deletes an unexpired draft, as expiry does; a draft has no file, so nothing else is removed.
+func (s *Service) Discard(ctx context.Context, id string) error {
+	res, err := s.db.Writer().ExecContext(ctx, `DELETE FROM import_drafts WHERE id = ? AND expires_at > ?`, id, s.ts(s.Now()))
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrDraftNotFound
+	}
+	return nil
+}
+
 // RoadmapRef names a recorded roadmap for the re-import picker.
 type RoadmapRef struct {
 	ID    int64
