@@ -12,7 +12,7 @@
   {{range .RetriedBy}}<li>{{t "jobs.retriedby"}} <a href="/jobs/{{.}}">{{fa .}}</a></li>{{end}}
   {{if .LogDir}}<li>{{t "jobs.log"}} <code dir="ltr">{{.LogDir}}</code></li>{{end}}
 </ul>
-{{if .ErrorCode}}<p role="alert">{{t "jobs.error"}} <code dir="ltr">{{.ErrorCode}}</code> {{aiMessage .ErrorCode}}{{if .ErrorMessage}}<br><bdi dir="ltr">{{.ErrorMessage}}</bdi>{{end}}</p>{{end}}
+{{if .ErrorCode}}<p role="alert">{{t "jobs.error"}} <code dir="ltr">{{.ErrorCode}}</code> {{aiMessage .ErrorCode}}{{if .ErrorMessage}}<br><bdi>{{jobText .ErrorMessage}}</bdi>{{end}}</p>{{end}}
 <h2>{{t "jobs.params"}}</h2>
 <pre dir="ltr">{{.Params}}</pre>
 {{if .Steps}}<h2>{{t "jobs.steps"}}</h2>

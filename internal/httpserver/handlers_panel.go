@@ -598,7 +598,7 @@ func (a *app) cancelJob(w http.ResponseWriter, r *http.Request) {
 		slog.Error("canceling job", "job", j.ID, "error", err)
 		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 	case late:
-		a.respond(w, r, http.StatusOK, j.TopicID, nil, jobs.LateCancelMessage)
+		a.respond(w, r, http.StatusOK, j.TopicID, nil, a.jobText(jobs.LateCancelMessage))
 	default:
 		a.respond(w, r, http.StatusOK, j.TopicID, nil, "")
 	}

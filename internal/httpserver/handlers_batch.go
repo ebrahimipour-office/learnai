@@ -155,7 +155,7 @@ func (a *app) setTarget(w http.ResponseWriter, r *http.Request) {
 	}
 	date := r.FormValue("target")
 	if _, err := time.Parse(time.DateOnly, date); date != "" && err != nil {
-		http.Error(w, a.t("msg.answer.invalid"), http.StatusBadRequest)
+		http.Error(w, a.t("msg.target.invalid"), http.StatusBadRequest)
 		return
 	}
 	switch err := a.topics.SetTarget(r.Context(), rid, date); {

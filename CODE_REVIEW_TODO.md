@@ -19,7 +19,7 @@ There are **no P0 tasks**.
 | T19.5d review (T19.6) | CR-71 … CR-75 |
 | Phase 22 audit, P1 (completed) | CR-76 |
 | Phase 22 audit, P2 (CR-77 … CR-81 completed, others pending) | CR-77 … CR-83 |
-| Phase 22 audit, P3 (pending) | CR-84 … CR-92 |
+| Phase 22 audit, P3 (pending) | CR-88, CR-89 (T22.20) |
 | INFO (optional) | CR-I1 … CR-I14 |
 
 ---
@@ -1009,11 +1009,12 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
   - [x] No page scrolls sideways at 360 and 390 px in both UI languages; the menu links keep their 44 px height.
 - **Done (2026-12-19, T22.19):** `header nav` wraps (`gap: 0 1.25rem`); `main code, main bdi` get `overflow-wrap: anywhere`. Playwright on a fresh scratch install: `/settings`, `/topics`, `/roadmaps/new`, `/jobs`, `/sync`, `/insights`, `/review` at 360 and 390 px in fa and en: no page wider than the viewport, every menu link 44 px. `/jobs/{id}` with a long path was not checked (no job in the scratch data).
 
-### - [ ] CR-92 — P3 — Wrong or untranslated messages
+### - [x] CR-92 — P3 — Wrong or untranslated messages
 - **Problem:** an invalid target date answers "Invalid answer" (`internal/httpserver/handlers_batch.go:158`). Several stored errors are fixed Persian text and appear unchanged in the English UI through `jobs.html:15`: `internal/jobs/runner.go:29,31`, `internal/services/drills/drills.go:35,182`, `internal/services/projects/evaluate.go:34`.
 - **Fix:** a message key for the date, and error codes translated at display time for the others.
 - **Acceptance criteria:**
-  - [ ] A bad date says so in both languages; the job pages show no Persian system text in the English UI.
+  - [x] A bad date says so in both languages; the job pages show no Persian system text in the English UI.
+- **Done (2026-12-19, T22.19):** `msg.target.invalid`. The fixed texts stay Persian in `jobs.error_message` (old rows keep working) and are exported (`jobs.InterruptedMessage`, `jobs.LateCancelMessage`, `drills.RunTestsOffText`, `drills.NoneRunnableText`, `projects.NoProjectText`); the `jobText` template func swaps each for its `job.text.*` key in `jobs.html`, `topic.html`, `draft.html` and the late-cancel response. `TestJobTextAndTargetDate` also checks that the fa catalog equals the stored text. Other Persian `%w:` texts not listed in this CR still show as-is.
 
 ### - [ ] CR-93 — P2 — Sync sets a chapter with only a mixed set back to "created"
 - **Problem:** `status.Recompute` (`internal/services/status/status.go:17`) answers `created` for every topic without a current lesson, before it looks at exercise sets. A mixed set (T21.4) needs no lesson of the chapter itself, and the form ticks "mixed" by default exactly then (`internal/ui/templates/topic.html:386`). So the next sync or `hub rebuild` drops such a chapter from `exercises_ready`/`answered`/`evaluated` to `created`, and the roadmap no longer counts it as done. Found by reading the code in T22.3; not run.

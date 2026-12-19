@@ -84,10 +84,10 @@ field presses the form's first button: this one, which only saves, not a confirm
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
     <button type="submit">{{t "draft.ai.cancel"}}</button>
   </form>{{end}}
-  {{else if eq .Status "failed"}}<p class="error" role="alert">{{t "draft.ai.failed"}} {{or (aiMessage .ErrorCode) .ErrorMessage}}
+  {{else if eq .Status "failed"}}<p class="error" role="alert">{{t "draft.ai.failed"}} {{or (aiMessage .ErrorCode) (jobText .ErrorMessage)}}
     {{if or (eq .ErrorCode "auth_required") (eq .ErrorCode "adapter_missing")}}<a href="/settings">{{t "layout.nav.settings"}}</a>{{end}}</p>
   <details><summary>{{t "common.details"}}</summary>
-    <p dir="ltr"><code>{{.ErrorCode}}</code> {{.ErrorMessage}}</p>
+    <p dir="ltr"><code>{{.ErrorCode}}</code> {{jobText .ErrorMessage}}</p>
     <p>{{t "draft.ai.log"}} <code dir="ltr">.app/logs/jobs/{{.ID}}/</code></p>
   </details>{{end}}{{else}}{{if and (not .AIRule) (not .PrivacyAck)}}<p class="error" role="alert">{{t "draft.ai.noprivacy"}} <a href="/settings">{{t "layout.nav.settings"}}</a></p>{{end}}{{end}}
   {{if and (not .AIRule) (not (and .Job .Job.Active))}}<p><strong>{{t "draft.ai.unavailable"}}</strong></p>{{end}}

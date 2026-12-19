@@ -210,6 +210,7 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 		"nextp":       func(n int) int { return n + 1 },
 		"jobKind":     func(s string) string { return a.label("label.job_kind", s) },
 		"aiMessage":   func(code string) string { return ai.Message(a.uiLang(), code) },
+		"jobText":     a.jobText,
 		"uploadLimit": func() string { return faSize(a.uiLang(), a.drafts.MaxBytes) },
 		"size":        func(n int64) string { return faSize(a.uiLang(), int(n)) },
 		"base":        path.Base,

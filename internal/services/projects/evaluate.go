@@ -31,7 +31,10 @@ const (
 )
 
 // ErrNoProject is a project_evaluate job on a topic (or version) without a chapter project.
-var ErrNoProject = fmt.Errorf("%w: این موضوع پروژه فصل ندارد", domain.ErrInvalidState)
+var ErrNoProject = fmt.Errorf("%w: %s", domain.ErrInvalidState, NoProjectText)
+
+// NoProjectText ends up in jobs.error_message; the UI translates it (CR-92).
+const NoProjectText = "این موضوع پروژه فصل ندارد"
 
 // EvalParams is jobs.params for a project_evaluate job; Version 0 is the latest project.
 type EvalParams struct {

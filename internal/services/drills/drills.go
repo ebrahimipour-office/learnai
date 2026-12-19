@@ -32,7 +32,13 @@ const (
 
 // ErrRunTestsOff refuses a drills job while evaluation.run_tests is off: it is the only setting under which
 // the app runs code.
-var ErrRunTestsOff = fmt.Errorf("%w: تمرین پیش‌بینی خروجی برنامه را اجرا می‌کند و فقط با `evaluation.run_tests` روشن ساخته می‌شود", domain.ErrInvalidState)
+var ErrRunTestsOff = fmt.Errorf("%w: %s", domain.ErrInvalidState, RunTestsOffText)
+
+// RunTestsOffText and NoneRunnableText end up in jobs.error_message; the UI translates them (CR-92).
+const (
+	RunTestsOffText  = "تمرین پیش‌بینی خروجی برنامه را اجرا می‌کند و فقط با `evaluation.run_tests` روشن ساخته می‌شود"
+	NoneRunnableText = "هیچ‌یک از برنامه‌های AI قابل اجرا نبود (import یا directive غیرمجاز، اتمام مهلت یا خروجی خالی)"
+)
 
 // Drill is one program the AI wrote; the answer key is not part of it.
 type Drill struct {
@@ -184,7 +190,7 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 		slog.Info("Drill dropped", "job", j.ID, "concept", d.Concept, "kind", d.Kind, "reason", d.Reason)
 	}
 	if len(keep) == 0 {
-		return fmt.Errorf("%w: هیچ‌یک از %d برنامه AI قابل اجرا نبود (import یا directive غیرمجاز، اتمام مهلت یا خروجی خالی)", ai.ErrInvalidOutput, len(drills))
+		return fmt.Errorf("%w: %s (%d)", ai.ErrInvalidOutput, NoneRunnableText, len(drills))
 	}
 
 	return j.Commit(ctx, func(ctx context.Context) error {
