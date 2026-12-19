@@ -764,6 +764,7 @@ var en = map[string]string{
 	"label.job_kind.drills":           "Output-prediction drill generation",
 	"label.job_kind.project":          "Chapter project generation",
 	"label.job_kind.project_evaluate": "Chapter project evaluation",
+	"label.job_kind.recall":           "Recall check",
 	"label.tab.lesson":                "Lesson",
 	"label.tab.source":                "Chapter text",
 	"label.tab.exercises":             "Exercises",

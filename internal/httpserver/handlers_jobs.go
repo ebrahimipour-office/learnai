@@ -12,7 +12,7 @@ import (
 
 // jobKinds and jobStatuses feed the /jobs filter selects (T20.6).
 var (
-	jobKinds    = []string{"lesson", "exercises", "evaluate", "roadmap_analyze", "chapter_detect", "qa", "flashcards", "drills", "project", "project_evaluate"}
+	jobKinds    = []string{"lesson", "exercises", "evaluate", "roadmap_analyze", "chapter_detect", "qa", "flashcards", "drills", "project", "project_evaluate", "recall"}
 	jobStatuses = []string{"queued", "running", "succeeded", "failed", "canceled"}
 )
 

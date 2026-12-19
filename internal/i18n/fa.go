@@ -764,6 +764,7 @@ var fa = map[string]string{
 	"label.job_kind.drills":           "ساخت تمرین پیش‌بینی خروجی",
 	"label.job_kind.project":          "ساخت پروژه فصل",
 	"label.job_kind.project_evaluate": "ارزیابی پروژه فصل",
+	"label.job_kind.recall":           "بررسی یادآوری",
 	"label.tab.lesson":                "درس",
 	"label.tab.source":                "متن فصل",
 	"label.tab.exercises":             "تمرین‌ها",

@@ -973,11 +973,12 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
 - **Acceptance criteria:**
   - [ ] Saved notes are not listed; another file in `notes/` still is.
 
-### - [ ] CR-87 — P3 — `/jobs` cannot filter recall jobs
+### - [x] CR-87 — P3 — `/jobs` cannot filter recall jobs
 - **Problem:** `jobKinds` (`internal/httpserver/handlers_jobs.go:16`) has no `recall`, added in migration 0028.
 - **Fix:** add it, and add a test that compares the list with the job kinds in `internal/domain`.
 - **Acceptance criteria:**
-  - [ ] The filter offers recall, and the test fails if a future kind is forgotten.
+  - [x] The filter offers recall, and the test fails if a future kind is forgotten.
+- **Done (2026-12-19, T22.19):** `recall` in `jobKinds` with fa/en labels; `TestJobKindsCoverDomain` parses `internal/domain` for every `JobKind` constant and compares.
 
 ### - [ ] CR-88 — P3 — A correct program can be graded as "does not compile"
 - **Problem:** with `evaluation.compile_check` on (default off), any non-zero exit of `go vet` counts as a failed compile (`internal/services/evaluation/compile.go:176,185`). Reproduced: `fmt.Printf("%d\n", "x")` and passing a `sync.Mutex` by value both build, and both came back as `failed`. The evaluator is then told to halve correctness (`skills/answer-evaluator/SKILL.md:23`), the hidden tests are skipped (`evaluation.go:381`) and the topic cannot count as mastered.
