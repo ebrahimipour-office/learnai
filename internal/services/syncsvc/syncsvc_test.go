@@ -662,3 +662,18 @@ func TestScanHashesOnlySameSizeCandidates(t *testing.T) {
 		t.Fatalf("unchanged scan updated %d files rows; want 0", touched)
 	}
 }
+
+// CR-86: saved notes are not in files on purpose and are not "new"; another file in notes/ still is.
+func TestSavedNotesNotNew(t *testing.T) {
+	e := setup(t)
+	e.write("topics/01-http/notes/notes-0001.md", "my note")
+	e.write("topics/01-http/notes/notes-0002.md", "my note, edited")
+	e.write("topics/01-http/notes/draft.md", "other")
+	run, err := e.svc.Scan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := run.Report; len(r.New) != 1 || r.New[0] != "topics/01-http/notes/draft.md" {
+		t.Errorf("new = %v, want only notes/draft.md", r.New)
+	}
+}

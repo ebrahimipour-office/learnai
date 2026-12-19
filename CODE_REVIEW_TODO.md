@@ -967,11 +967,12 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
 - **Acceptance criteria:**
   - [ ] The same form posted twice creates one review, for every grade and box; the next real review still counts.
 
-### - [ ] CR-86 — P3 — Every saved note is listed as a new file on `/sync`
+### - [x] CR-86 — P3 — Every saved note is listed as a new file on `/sync`
 - **Problem:** notes are on purpose not in the `files` table (T21.5), but the walk in `internal/services/syncsvc/syncsvc.go:252-275` reports every unregistered file. Reproduced: one saved note gave `topics/01-http/notes/notes-0001.md` under "new".
 - **Fix:** skip `topics/<dir>/notes/notes-NNNN.md` in the walk, and only that pattern.
 - **Acceptance criteria:**
-  - [ ] Saved notes are not listed; another file in `notes/` still is.
+  - [x] Saved notes are not listed; another file in `notes/` still is.
+- **Done (2026-12-19, T22.19):** `savedNoteRe` (`^topics/[^/]+/notes/notes-\d{4,}\.md$`) skipped in the walk; `TestSavedNotesNotNew`.
 
 ### - [x] CR-87 — P3 — `/jobs` cannot filter recall jobs
 - **Problem:** `jobKinds` (`internal/httpserver/handlers_jobs.go:16`) has no `recall`, added in migration 0028.

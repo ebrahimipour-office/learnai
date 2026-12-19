@@ -246,6 +246,9 @@ type candidate struct {
 	size int64
 }
 
+// savedNoteRe is a note saved by topics.SaveNote: on purpose not in files (T21.5, CR-86).
+var savedNoteRe = regexp.MustCompile(`^topics/[^/]+/notes/notes-\d{4,}\.md$`)
+
 // unregistered lists regular files under topics/ that no files row points at, in path order.
 // A path fsx would refuse to open (CR-04) goes to skipped instead of failing the scan.
 func (s *Service) unregistered(registered map[string]bool) (out []candidate, skipped []string, err error) {
@@ -263,7 +266,7 @@ func (s *Service) unregistered(registered map[string]bool) (out []candidate, ski
 			}
 			return nil
 		}
-		if !d.Type().IsRegular() || registered[p] || fsx.IsTempName(d.Name()) {
+		if !d.Type().IsRegular() || registered[p] || fsx.IsTempName(d.Name()) || savedNoteRe.MatchString(p) {
 			return nil // temp files are in-flight writes or crash leftovers, not the learner's (T13.4)
 		}
 		fi, ierr := d.Info()
