@@ -33,6 +33,9 @@ func (a *app) fillDrills(r *http.Request, d *pageData) {
 	if d.Drills, err = a.topics.Drills(r.Context(), d.Panel.ID, time.Now()); err != nil {
 		slog.Error("loading drills", "topic", d.Panel.ID, "error", err) // the lesson still shows
 	}
+	if d.GoTopic, err = a.topics.GoTopic(r.Context(), d.Panel.ID, false); err != nil {
+		slog.Error("checking Go exercises", "topic", d.Panel.ID, "error", err)
+	}
 	id, _ := strconv.ParseInt(r.URL.Query().Get("answer"), 10, 64)
 	if id <= 0 {
 		return
@@ -78,6 +81,14 @@ func (a *app) buildDrills(w http.ResponseWriter, r *http.Request) {
 		return
 	case len(p.Lessons) == 0:
 		a.respond(w, r, http.StatusConflict, id, nil, a.t("msg.need_lesson.exercises"))
+		return
+	}
+	if ok, err := a.topics.GoTopic(r.Context(), id, false); err != nil {
+		slog.Error("checking Go exercises", "topic", id, "error", err)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
+		return
+	} else if !ok {
+		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, a.t("msg.drills.go_only"))
 		return
 	}
 	_, err = a.runner.Enqueue(r.Context(), jobs.Job{Kind: domain.JobKindDrills, Scope: topics.Scope(id), TopicID: id, Params: []byte("{}")})

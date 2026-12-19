@@ -162,11 +162,11 @@
 {{/* project (T19.4, TDD §16.7): forms sit outside job-area, like the drills ones, so a job poll keeps them. */}}
 {{define "project"}}<section id="project" class="qa" aria-labelledby="project-title">
   <h2 id="project-title">{{t "topic.tab.project"}}</h2>
-  <form method="post" action="/topics/{{.Panel.ID}}/jobs/project" hx-post="/topics/{{.Panel.ID}}/jobs/project" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
+  {{if .GoTopic}}<form method="post" action="/topics/{{.Panel.ID}}/jobs/project" hx-post="/topics/{{.Panel.ID}}/jobs/project" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="tab" value="project">
     <button type="submit"{{if .Panel.Busy}} disabled{{end}}{{if not .Project}} class="primary"{{end}}>{{if .Project}}{{t "project.again"}}{{else}}{{t "project.make"}}{{end}}</button>
     <span class="hint">{{if .Project}}{{t "project.again.hint"}}{{else}}{{t "project.make.hint"}}{{end}}</span>
-  </form>
+  </form>{{else}}<p class="note">{{t "msg.project.go_only"}}</p>{{end}}
   {{with .Project}}{{$p := .}}
   <p class="note">{{t "topic.version" (fa .Version)}}{{with .Dir}} · {{t "project.dir"}} <code dir="ltr">{{.}}</code>{{end}}</p>
   {{with .Brief}}<article class="md" dir="{{contentDir}}">{{.}}</article>{{end}}
@@ -352,11 +352,11 @@
 {{define "sec-drills"}}{{with .Drills}}<section id="drills" class="qa" aria-labelledby="drills-title"{{if $.Swap}} hx-swap-oob="true"{{end}}>
     <h2 id="drills-title">{{t "topic.drills"}}</h2>
     {{with $.Reveal}}{{template "drill-reveal" .}}{{end}}
-    <form method="post" action="/topics/{{$.Panel.ID}}/jobs/drills" hx-post="/topics/{{$.Panel.ID}}/jobs/drills" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
+    {{if $.GoTopic}}<form method="post" action="/topics/{{$.Panel.ID}}/jobs/drills" hx-post="/topics/{{$.Panel.ID}}/jobs/drills" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
       <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
       <button type="submit"{{if $.Panel.Busy}} disabled{{end}}>{{if .Total}}{{t "topic.drills.more"}}{{else}}{{t "topic.drills.make"}}{{end}}</button>
       <span class="hint">{{t "topic.drills.hint"}}</span>
-    </form>
+    </form>{{else}}<p class="note">{{t "msg.drills.go_only"}}</p>{{end}}
     <div id="drills-status" class="job-status" aria-live="polite">{{if eq $.Section "drills"}}{{template "job-status" $}}{{end}}</div>
     {{with .Calibration}}<section class="calibration" aria-labelledby="calibration-title">
       <h3 id="calibration-title">{{t "topic.calibration"}}</h3>

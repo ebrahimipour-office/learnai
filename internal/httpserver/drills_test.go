@@ -42,6 +42,7 @@ func TestDrills(t *testing.T) {
 	e.post("/topics/1/jobs/lesson", nil, true)
 	lessonJob, _ := e.lastJob()
 	e.pollUntilDone(lessonJob)
+	e.seedExercise(1, ".go")
 	if page := e.get("/topics/1").Body.String(); !strings.Contains(page, `id="drills"`) || !strings.Contains(page, ">ساخت تمرین</button>") {
 		t.Error("run_tests on, no drills: want the section with the build button")
 	}
@@ -171,5 +172,62 @@ func TestDrills(t *testing.T) {
 		if !strings.Contains(page, want) {
 			t.Errorf("calibration: missing %s", want)
 		}
+	}
+}
+
+// seedExercise gives the topic a current exercise set whose one answer file has the extension ext (F-26).
+func (e *env) seedExercise(topic int64, ext string) {
+	e.t.Helper()
+	b := 800 + topic*10
+	for _, q := range []string{
+		`INSERT INTO files (id, topic_id, kind, rel_path, sha256, size_bytes) VALUES
+			(?1, ?2, 'exercises_md', 'f26/' || ?2 || '/exercises.md', 'h', 1),
+			(?1 + 1, ?2, 'manifest', 'f26/' || ?2 || '/manifest.json', 'h', 1),
+			(?1 + 2, ?2, 'rubric', 'f26/' || ?2 || '/rubric.json', 'h', 1),
+			(?1 + 3, ?2, 'answer', 'f26/' || ?2 || '/q01' || ?3, 'h', 1)`,
+		`INSERT INTO exercise_sets (id, topic_id, version, exercises_file, manifest_file, rubric_file, is_current) VALUES (?1, ?2, 1, ?1, ?1 + 1, ?1 + 2, 1)`,
+		`INSERT INTO exercises (set_id, ex_id, ord, title, type, difficulty, weight, answer_file_id, template_sha256) VALUES (?1, 'q01', 1, 't', 'coding', 'easy', 1, ?1 + 3, 'h')`,
+	} {
+		if _, err := e.db.Writer().Exec(q, b, topic, ext); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+}
+
+// F-26 (T22.17): drills are offered and built only for a topic with a current Go exercise; existing drills stay.
+func TestDrillsGoOnly(t *testing.T) {
+	e := newEnv(t, func(s *httpserver.Settings) { s.RunTests = true })
+	e.seedTopics()
+	e.ad.Output = lessonOutput("درس")
+	e.post("/topics/1/jobs/lesson", nil, true)
+	id, _ := e.lastJob()
+	e.pollUntilDone(id)
+	const button, note = `action="/topics/1/jobs/drills"`, "تمرین پیش‌بینی برنامه Go است"
+	if page := e.get("/topics/1").Body.String(); strings.Contains(page, button) || !strings.Contains(page, note) {
+		t.Error("no exercise set: want the note, not the button")
+	}
+	e.seedExercise(1, ".py")
+	calls := len(e.ad.Inputs())
+	if rec := e.post("/topics/1/jobs/drills", nil, true); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), note) {
+		t.Errorf("only .py answers: want 422 with the note, got %d", rec.Code)
+	}
+	if last, _ := e.lastJob(); last != id || len(e.ad.Inputs()) != calls {
+		t.Error("only .py answers: no job and no AI call")
+	}
+	if _, err := e.db.Writer().Exec(`INSERT INTO drills (topic_id, lesson_version_id, concept, program, kind, expected, explanation_md, job_id)
+		SELECT 1, id, 'c', 'package main', 'output', 'x', 'e', ? FROM lesson_versions WHERE topic_id = 1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if page := e.get("/topics/1").Body.String(); !strings.Contains(page, `id="drills"`) || !strings.Contains(page, "/drills/1") || strings.Contains(page, button) {
+		t.Error("existing drill in a non-Go topic: want it shown and answerable, without the build button")
+	}
+	if _, err := e.db.Writer().Exec(`UPDATE files SET rel_path = 'f26/1/q01.go' WHERE id = 813`); err != nil {
+		t.Fatal(err)
+	}
+	if page := e.get("/topics/1").Body.String(); !strings.Contains(page, button) {
+		t.Error("a .go answer: want the build button")
+	}
+	if c := e.post("/topics/1/jobs/drills", nil, true).Code; c != http.StatusAccepted {
+		t.Errorf("a .go answer: want 202, got %d", c)
 	}
 }

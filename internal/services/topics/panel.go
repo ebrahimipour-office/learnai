@@ -192,6 +192,17 @@ func (s *Service) LessonChildren(ctx context.Context, id int64) (n int, err erro
 	return n, err
 }
 
+// GoTopic tells whether the topic, or with children one of its active sub-topics, has a current exercise
+// with a .go answer file (F-26): output drills and chapter projects only build and run Go.
+func (s *Service) GoTopic(ctx context.Context, id int64, children bool) (ok bool, err error) {
+	err = s.db.Reader().QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM exercise_sets es
+		JOIN exercises e ON e.set_id = es.id JOIN files f ON f.id = e.answer_file_id
+		WHERE es.is_current = 1 AND f.rel_path LIKE '%.go'
+		AND (es.topic_id = ?1 OR (?2 AND es.topic_id IN (SELECT id FROM topics WHERE parent_id = ?1 AND state = 'active'))))`,
+		id, children).Scan(&ok)
+	return ok, err
+}
+
 // HasLessonHistory tells whether a lesson of the topic could be told anything about the learner (T22.13);
 // the "use my results" checkbox is hidden when not.
 func (s *Service) HasLessonHistory(ctx context.Context, id int64) (bool, error) {

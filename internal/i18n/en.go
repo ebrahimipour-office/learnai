@@ -607,6 +607,8 @@ var en = map[string]string{
 	"msg.project.report_unreadable":   "Project report file is unreadable: %s",
 	"msg.suggestion.decided":          "This suggestion has already been decided.",
 	"msg.file.too_large":              "File is larger than the display limit: %s",
+	"msg.drills.go_only":              "Output-prediction drills are Go programs: make an exercise set with Go answers first.",
+	"msg.project.go_only":             "A chapter project is a Go project: make an exercise set with Go answers in this chapter first.",
 	"msg.drills.run_tests_off":        "Output-prediction drills run the program and are built only with evaluation.run_tests on.",
 	"msg.need_lesson.exercises":       "Generate this topic's lesson before building exercises.",
 	"msg.answer.invalid":              "Invalid answer",

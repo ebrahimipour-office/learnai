@@ -126,6 +126,7 @@ type pageData struct {
 	Deck      *topics.Deck          // T11.3: cards of the current lesson; nil = not loaded
 	Cards     []cardRow             // T11.3: due cards, rendered
 	RunTests  bool                  // T16.5: evaluation.run_tests; off hides «پیش‌بینی خروجی»
+	GoTopic   bool                  // F-26: a current Go exercise exists, so drills (or a project) may be built
 	Drills    *topics.DrillSet      // T16.5: nil = not loaded
 	Reveal    *drillReveal          // T16.5: the answer in ?answer=; nil = none
 	Project   *projectView          // T19.4: latest chapter project; nil = none

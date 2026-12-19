@@ -22,6 +22,15 @@ func TestBuildProject(t *testing.T) {
 	if _, err := e.db.Writer().Exec(`UPDATE topics SET state = 'active' WHERE id = 2`); err != nil {
 		t.Fatal(err)
 	}
+	// F-26: a chapter without Go exercises gets 422; a Go exercise in a sub-topic is enough.
+	if rec := e.post("/topics/1/jobs/project", nil, true); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "پروژه فصل یک پروژه Go است") {
+		t.Errorf("no Go exercise: want 422, got %d", rec.Code)
+	}
+	e.seedExercise(1, ".py")
+	if c := e.post("/topics/1/jobs/project", nil, true).Code; c != http.StatusUnprocessableEntity {
+		t.Errorf("only .py answers: want 422, got %d", c)
+	}
+	e.seedExercise(2, ".go")
 	if c := e.post("/topics/1/jobs/project", nil, true).Code; c != http.StatusAccepted {
 		t.Fatalf("chapter: want 202, got %d", c)
 	}
@@ -63,6 +72,10 @@ func TestShowProject(t *testing.T) {
 	if _, err := e.db.Writer().Exec(`UPDATE topics SET parent_id = 1 WHERE id = 2`); err != nil {
 		t.Fatal(err)
 	}
+	if body := e.get("/topics/1/project").Body.String(); strings.Contains(body, "/topics/1/jobs/project\"") || !strings.Contains(body, "پروژه فصل یک پروژه Go است") {
+		t.Error("no Go exercise: want the note, not the build button")
+	}
+	e.seedExercise(2, ".go")
 	body := e.get("/topics/1/project").Body.String()
 	if !strings.Contains(body, "ساخت پروژه فصل") || !strings.Contains(body, "/topics/1/jobs/project") {
 		t.Fatalf("no project: want the build button\n%s", body)

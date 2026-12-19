@@ -44,6 +44,14 @@ func (a *app) buildProject(w http.ResponseWriter, r *http.Request) {
 		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, a.t("msg.project.not_chapter"))
 		return
 	}
+	if ok, err := a.topics.GoTopic(r.Context(), id, true); err != nil {
+		slog.Error("checking Go exercises", "topic", id, "error", err)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
+		return
+	} else if !ok {
+		a.respond(w, r, http.StatusUnprocessableEntity, id, nil, a.t("msg.project.go_only"))
+		return
+	}
 	_, err = a.runner.Enqueue(r.Context(), jobs.Job{Kind: domain.JobKindProject, Scope: topics.Scope(id), TopicID: id, Params: []byte("{}")})
 	a.afterEnqueue(w, r, id, err)
 }
@@ -115,10 +123,14 @@ func (a *app) showProject(w http.ResponseWriter, r *http.Request) {
 func (a *app) fillProject(r *http.Request, d *pageData) error {
 	db := a.settings.DB.Reader()
 	ctx := r.Context()
+	var err error
+	if d.GoTopic, err = a.topics.GoTopic(ctx, d.Panel.ID, true); err != nil {
+		return err
+	}
 	var pid int64
 	var specRel string
 	p := &projectView{}
-	err := db.QueryRowContext(ctx, `SELECT p.id, p.version, f.rel_path FROM projects p JOIN files f ON f.id = p.spec_file
+	err = db.QueryRowContext(ctx, `SELECT p.id, p.version, f.rel_path FROM projects p JOIN files f ON f.id = p.spec_file
 		WHERE p.topic_id = ? ORDER BY p.version DESC LIMIT 1`, d.Panel.ID).Scan(&pid, &p.Version, &specRel)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil

@@ -607,6 +607,8 @@ var fa = map[string]string{
 	"msg.project.report_unreadable":   "فایل گزارش پروژه خوانا نیست: %s",
 	"msg.suggestion.decided":          "درباره این پیشنهاد قبلاً تصمیم گرفته شده است.",
 	"msg.file.too_large":              "فایل بزرگ‌تر از حد نمایش است: %s",
+	"msg.drills.go_only":              "تمرین پیش‌بینی برنامه Go است: اول یک مجموعه تمرین با پاسخ Go بسازید.",
+	"msg.project.go_only":             "پروژه فصل یک پروژه Go است: اول در این فصل یک مجموعه تمرین با پاسخ Go بسازید.",
 	"msg.drills.run_tests_off":        "تمرین پیش‌بینی خروجی برنامه را اجرا می‌کند و فقط با evaluation.run_tests روشن ساخته می‌شود.",
 	"msg.need_lesson.exercises":       "برای ساخت تمرین ابتدا درس این موضوع را تولید کنید.",
 	"msg.answer.invalid":              "پاسخ نامعتبر است",
