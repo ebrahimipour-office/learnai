@@ -493,7 +493,7 @@ func TestTopicListDensity(t *testing.T) {
 	if strings.Contains(tree, "badge status-") || strings.Count(tree, `<span class="mini-steps" title="ایجادشده"><i></i><i></i><i></i><i></i><span class="sr-only">ایجادشده</span></span>`) != 2 {
 		t.Errorf("tree must show an empty mini stepper with an sr-only label, no status badge:\n%s", tree)
 	}
-	if !strings.Contains(tree, `<details open data-group="`) || !strings.Contains(body, `data-toggle-groups>`) {
+	if !strings.Contains(tree, `<details open data-group="`) || !strings.Contains(body, `data-toggle-groups>`) || strings.Contains(body, "data-filtered") {
 		t.Errorf("groups need data-group and the page an open/close-all button:\n%s", body)
 	}
 	appJS := e.do(httptest.NewRequest(http.MethodGet, "/static/app.js", nil)).Body.String()
@@ -503,7 +503,7 @@ func TestTopicListDensity(t *testing.T) {
 	}
 	script := `
 const code = process.argv[1];
-function run(stored, blocked, openRoadmaps) {
+function run(stored, blocked, openRoadmaps, filtered) {
   const listeners = {}, store = stored ? { closedGroups: stored } : {};
   if (openRoadmaps) store.openRoadmaps = openRoadmaps;
   const mk = (id, kind = "group", open = true) => { const d = { dataset: { [kind]: id }, _open: open };
@@ -514,6 +514,7 @@ function run(stored, blocked, openRoadmaps) {
   const document = {
   getElementById: (id) => (id === "i18n" ? { textContent: process.argv[2] } : null),
     addEventListener(evt, fn) { listeners[evt] = fn; },
+    querySelector: (s) => (s === "#topic-results[data-filtered]" && filtered ? {} : null),
     querySelectorAll: (s) => ({ "details[data-group]": groups, "details[data-roadmap]": roadmaps,
       "#topic-results details": [...groups, ...roadmaps], "#topic-results > .roadmap > details": roadmaps })[s] ?? [],
     body: { addEventListener() {} },
@@ -537,6 +538,10 @@ function run(stored, blocked, openRoadmaps) {
   r.roadmaps[0].open = true;
   r.roadmaps[1].open = false;
   if (r.store.openRoadmaps !== '["7"]' || r.store.closedGroups !== undefined) process.exit(11);
+  r = run('["2"]', false, null, true); // CR-84: a search shows the match in a closed group, saves nothing
+  if (!r.groups.every((d) => d.open)) process.exit(12);
+  r.groups[0].open = false;
+  if (r.store.closedGroups !== '["2"]') process.exit(13);
   r = run("not json");
   if (!r.groups.every((d) => d.open)) process.exit(6);
   r = run(null, true); // storage blocked: toggling still works
@@ -571,7 +576,7 @@ func TestRoadmapCards(t *testing.T) {
 		}
 	}
 	frag := e.get("/topics?q=join").Body.String()
-	if strings.Contains(frag, "data-roadmap") || strings.Count(frag, `<details open><summary>فهرست موضوعات<span class="sr-only"> <bdi>SQL</bdi></span></summary>`) != 1 {
+	if strings.Contains(frag, "data-roadmap") || !strings.Contains(frag, `<div id="topic-results" data-filtered>`) || strings.Count(frag, `<details open><summary>فهرست موضوعات<span class="sr-only"> <bdi>SQL</bdi></span></summary>`) != 1 {
 		t.Errorf("search must show the matching roadmap open, unsaved:\n%s", frag)
 	}
 	css := e.do(httptest.NewRequest(http.MethodGet, "/static/app.css", nil)).Body.String()
@@ -733,7 +738,7 @@ func TestCR45_TopicsHistoryRestoreReturnsFullPage(t *testing.T) {
 	if strings.Contains(bodyHx, "<header") || strings.Contains(bodyHx, "<html") {
 		t.Fatalf("hx search: expected fragment without header, got:\n%s", bodyHx)
 	}
-	if !strings.Contains(bodyHx, `<div id="topic-results">`) {
+	if !strings.Contains(bodyHx, `<div id="topic-results" data-filtered>`) {
 		t.Fatalf("hx search: expected #topic-results fragment, got:\n%s", bodyHx)
 	}
 
@@ -750,7 +755,7 @@ func TestCR45_TopicsHistoryRestoreReturnsFullPage(t *testing.T) {
 	if !strings.Contains(bodyRestore, "<header") || !strings.Contains(bodyRestore, "<html") {
 		t.Fatalf("restore: expected full page with header, got:\n%s", bodyRestore)
 	}
-	if !strings.Contains(bodyRestore, `<div id="topic-results">`) {
+	if !strings.Contains(bodyRestore, `<div id="topic-results" data-filtered>`) {
 		t.Fatalf("restore: expected #topic-results in full page, got:\n%s", bodyRestore)
 	}
 }
@@ -944,6 +949,7 @@ let listeners = {};
 const document = {
   getElementById: (id) => (id === "i18n" ? { textContent: process.argv[2] } : null),
   addEventListener(evt, fn) { listeners[evt] = fn; },
+  querySelector() { return null; },
   querySelectorAll() { return []; },
   body: { addEventListener() {} }
 };
@@ -1022,6 +1028,7 @@ let copied = null;
 const document = {
   getElementById: (id) => (id === "i18n" ? { textContent: "{not json" } : null),
   addEventListener(evt, fn) { listeners[evt] = fn; },
+  querySelector() { return null; },
   querySelectorAll() { return []; },
   body: { addEventListener() {} },
 };
@@ -1077,6 +1084,7 @@ function makeButton() {
 const document = {
   getElementById: (id) => (id === "i18n" ? { textContent: process.argv[2] } : null),
   addEventListener(evt, fn) { listeners[evt] = fn; },
+  querySelector() { return null; },
   querySelectorAll(sel) { return sel === ".md pre" ? [pre] : []; },
   createElement(tag) { if (tag !== "button") process.exit(10); return makeButton(); },
   body: { addEventListener(evt, fn) { if (evt === "htmx:afterSwap") swap = fn; } },

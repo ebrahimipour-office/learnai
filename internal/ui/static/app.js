@@ -115,8 +115,11 @@ function storedSet(key) {
     return new Set();
   }
 }
+// CR-84: while a search or status filter is active every group stays open, so no match is hidden,
+// and group toggles are not saved, so clearing the search brings the stored choice back unchanged.
+const filtering = () => !!document.querySelector("#topic-results[data-filtered]");
 function restoreGroups(root) {
-  const closed = storedSet("closedGroups"), opened = storedSet("openRoadmaps");
+  const closed = filtering() ? new Set() : storedSet("closedGroups"), opened = storedSet("openRoadmaps");
   for (const d of root.querySelectorAll("details[data-group]")) if (closed.has(d.dataset.group)) d.open = false;
   for (const d of root.querySelectorAll("details[data-roadmap]")) if (opened.has(d.dataset.roadmap)) d.open = true;
 }
@@ -124,6 +127,7 @@ restoreGroups(document);
 // "toggle" does not bubble: listen in the capture phase.
 document.addEventListener("toggle", (ev) => {
   const { group, roadmap } = ev.target.dataset ?? {};
+  if (group && filtering()) return;
   const [key, id, add] = group ? ["closedGroups", group, !ev.target.open]
     : roadmap ? ["openRoadmaps", roadmap, ev.target.open] : [];
   if (!key) return;

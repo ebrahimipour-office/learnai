@@ -56,7 +56,7 @@
 {{end}}
 
 {{define "topic-results"}}
-<div id="topic-results">
+<div id="topic-results"{{if or .Query .Status}} data-filtered{{end}}>{{/* CR-84: groups stay open while filtering */}}
   {{if or .Query .Status}}<p class="count" aria-live="polite">{{th "topics.matched" (fa .Matched)}}</p>{{end}}
   {{if and (or .Query .Status) (eq .Matched 0)}}
   <p class="note empty">{{t "topics.nomatch"}}</p>

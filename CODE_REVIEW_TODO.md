@@ -955,11 +955,12 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
   - [x] Wrong count twice: the job fails with a message naming both numbers and no file is left behind.
   - [x] Mixed sets follow the same rule.
 
-### - [ ] CR-84 — P3 — Search hides matches inside a collapsed group
+### - [x] CR-84 — P3 — Search hides matches inside a collapsed group
 - **Problem:** search results open every group, then `restoreGroups` closes the ones the learner had collapsed (`internal/ui/static/app.js:118-122,137-139`). Reproduced: the match was in the page but not visible.
 - **Fix:** do not apply `closedGroups` while a search text or status filter is active.
 - **Acceptance criteria:**
-  - [ ] A match in a collapsed group is visible during a search; clearing the search collapses the group again, and the stored choice is unchanged.
+  - [x] A match in a collapsed group is visible during a search; clearing the search collapses the group again, and the stored choice is unchanged.
+- **Done (2026-12-19, T22.19):** `#topic-results` carries `data-filtered` while `q` or `status` is set; `restoreGroups` then closes nothing and the toggle listener does not save group toggles. Node test in `TestTopicListDensity`; `TestRoadmapCards` checks the marker. Not checked in a real browser.
 
 ### - [x] CR-85 — P3 — A card can be graded twice when its box does not change
 - **Problem:** `GradeCard` ignores a repeated grade only if the box changed (`internal/services/topics/flashcards.go:102`). With "Again" in box 1 or "Good" in box 5 it stays the same. Reproduced with the same card open in two tabs: two `card_reviews` rows 0.8 s apart, and the stability was updated twice. A double click sent only one request in Chrome.
