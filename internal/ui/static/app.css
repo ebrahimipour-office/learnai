@@ -201,7 +201,7 @@ form.batch label { margin: 0; }
 .job-card.job-succeeded { border-inline-start-color: var(--ok); }
 .job-card.job-failed { border-inline-start-color: var(--danger); }
 .job-card > p, .job-card > details { flex-basis: 100%; margin: 0; }
-.job-card form { margin: 0; }
+.job-card form { display: inline-block; margin: 0; } /* F-25: also inside a lesson section */
 /* T10.13: a sweeping bar while the job runs; 2s matches the poll, so each swap restarts it at a cycle edge */
 .job-card[aria-busy="true"]::after {
   content: ""; flex-basis: 100%; height: .2rem; background: linear-gradient(90deg, transparent, var(--accent), transparent) no-repeat;

@@ -160,11 +160,14 @@ document.body.addEventListener("htmx:afterRequest", (ev) => {
   if (ev.detail.successful) document.getElementById("flash")?.setAttribute("hidden", "");
 });
 
-// CR-76: a finished job reloads the page, which would lose unsent text. The poll says so (dirty=1) and
-// the server then sends a link instead of HX-Refresh.
+// CR-76: a finished job reloads the page, which would lose unsent text. The poll says where it is
+// (dirty = section ids, "page" outside one) and the server then sends a link instead of HX-Refresh;
+// F-25: a lesson section is re-rendered alone unless its own text is unsent.
 const textFields = (root) => [...root.querySelectorAll("textarea, input[type=text], input:not([type])")];
 document.body.addEventListener("htmx:configRequest", (ev) => {
-  if (ev.detail.path.includes("poll=1") && textFields(document).some((f) => f.value !== f.defaultValue)) ev.detail.parameters.dirty = "1";
+  if (!ev.detail.path.includes("poll=1")) return;
+  const dirty = textFields(document).filter((f) => f.value !== f.defaultValue).map((f) => f.closest("section[id]")?.id || "page");
+  if (dirty.length) ev.detail.parameters.dirty = dirty.join(" ");
 });
 // Text the server accepted is no longer unsent. Not ev.detail.successful: htmx-config makes it true for 409/413/422.
 document.body.addEventListener("htmx:afterRequest", (ev) => {

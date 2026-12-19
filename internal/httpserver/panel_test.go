@@ -66,7 +66,8 @@ func (e *env) lastJob() (id int64, status string) {
 	return id, status
 }
 
-// pollUntilDone polls the card as htmx does until the server asks for a page refresh.
+// pollUntilDone polls the card as htmx does until the server asks for a page refresh, or (F-25, a
+// lesson-section job) answers without polling.
 func (e *env) pollUntilDone(id int64) {
 	e.t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -79,6 +80,9 @@ func (e *env) pollUntilDone(id int64) {
 			if strings.Contains(rec.Body.String(), `hx-trigger="every 2s"`) {
 				e.t.Fatal("finished card must stop polling")
 			}
+			return
+		}
+		if !strings.Contains(rec.Body.String(), `hx-trigger="every 2s"`) {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)

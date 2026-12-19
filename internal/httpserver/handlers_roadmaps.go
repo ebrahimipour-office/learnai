@@ -116,6 +116,8 @@ type pageData struct {
 	Job       *jobs.Info            // latest job of the topic; nil = none
 	Notice    string                // job action feedback inside the job area
 	Dirty     bool                  // CR-76: the job ended while the page holds unsent text; link to the result, no reload
+	Section   string                // F-25: lesson-tab section (qa, recall, cards, drills) that shows the notice and job card
+	Swap      bool                  // F-25: the section's job just ended; the poll re-renders that section in place
 	Questions []qaRow               // T10.21: answered questions under the lesson, newest first
 	QAMore    bool                  // T13.12: older questions were left out; ?qa=all shows them
 	Note      topics.Note           // T21.5: the learner's current note; Note.SHA guards the save
@@ -893,7 +895,7 @@ func (a *app) draftAIStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if poll && (data.Job == nil || !data.Job.Active()) {
-		if data.Dirty = r.URL.Query().Get("dirty") == "1"; !data.Dirty {
+		if data.Dirty = r.URL.Query().Get("dirty") != ""; !data.Dirty {
 			w.Header().Set("HX-Refresh", "true")
 		}
 	}

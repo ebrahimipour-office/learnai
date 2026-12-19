@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -105,6 +106,7 @@ func (a *app) showTopic(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
+	d.Section = sectionOf(r, d.Job)
 	a.fillLesson(r, d)
 	a.fillNote(r, d)
 	a.render(w, http.StatusOK, "topic", "layout", d)
@@ -235,11 +237,30 @@ func (a *app) fillLesson(r *http.Request, d *pageData) {
 	d.Lesson, d.TOC = m.HTML, m.TOC
 }
 
+// jobSections maps the lesson-tab job forms (path …/jobs/{kind}) and job kinds to the section that shows their status (F-25).
+var jobSections = map[string]string{"qa": "qa", "recall": "recall", "flashcards": "cards", "drills": "drills"}
+
+// sectionOf is the lesson section of a form's path, else of the job's kind; "" outside the lesson tab.
+func sectionOf(r *http.Request, job *jobs.Info) string {
+	if tabOf(r) != "" {
+		return ""
+	}
+	_, kind, _ := strings.Cut(r.URL.Path, "/jobs/")
+	if s, ok := jobSections[kind]; ok || job == nil {
+		return s
+	}
+	return jobSections[string(job.Kind)]
+}
+
 // respond answers a job action: htmx gets the job-area fragment with status; a plain form
-// is redirected back to the panel on success or shown the panel with the notice.
+// is redirected back to the panel (at its section, F-25) on success or shown the panel with the notice.
 func (a *app) respond(w http.ResponseWriter, r *http.Request, status int, topicID int64, job *jobs.Info, notice string) {
 	if r.Header.Get("HX-Request") != "true" && status < 300 {
-		http.Redirect(w, r, "/topics/"+strconv.FormatInt(topicID, 10), http.StatusSeeOther)
+		to := "/topics/" + strconv.FormatInt(topicID, 10)
+		if s := sectionOf(r, job); s != "" {
+			to += "#" + s
+		}
+		http.Redirect(w, r, to, http.StatusSeeOther)
 		return
 	}
 	d, err := a.panelData(r, topicID, tabOf(r), job)
@@ -249,7 +270,23 @@ func (a *app) respond(w http.ResponseWriter, r *http.Request, status int, topicI
 		return
 	}
 	d.Notice = notice
-	d.Dirty = r.URL.Query().Get("dirty") == "1" && d.Job != nil && !d.Job.Active()
+	d.Section = sectionOf(r, d.Job)
+	q := r.URL.Query()
+	done := d.Job != nil && !d.Job.Active()
+	if d.Section == "" {
+		d.Dirty = done && q.Get("dirty") != ""
+	} else { // F-25: only unsent text in the job's own section holds back its re-render
+		d.Dirty = done && slices.Contains(strings.Fields(q.Get("dirty")), d.Section)
+		d.Swap = done && !d.Dirty && q.Get("poll") == "1" && d.Job.Status == string(domain.JobStatusSucceeded)
+	}
+	if d.Swap { // the poll loaded the trimmed panel; the section needs the full one
+		if d.Panel, err = a.topics.Panel(r.Context(), topicID); err != nil {
+			slog.Error("loading topic panel", "topic", topicID, "error", err)
+			http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
+			return
+		}
+		a.fillLesson(r, d)
+	}
 	if r.Header.Get("HX-Request") == "true" {
 		a.render(w, status, "topic", "job-response", d)
 		return
@@ -535,13 +572,14 @@ func (a *app) loadJob(w http.ResponseWriter, r *http.Request) *jobs.Info {
 }
 
 // jobCard is polled every 2s while the job is active; once it ends the page reloads to show the
-// result, or gets a link to it when it holds unsent text (dirty=1, CR-76).
+// result, or gets a link to it when it holds unsent text (dirty, CR-76). A lesson-section job
+// (F-25) never reloads: respond re-renders its section instead.
 func (a *app) jobCard(w http.ResponseWriter, r *http.Request) {
 	j := a.loadJob(w, r)
 	if j == nil {
 		return
 	}
-	if q := r.URL.Query(); !j.Active() && q.Get("poll") == "1" && q.Get("dirty") != "1" {
+	if q := r.URL.Query(); !j.Active() && q.Get("poll") == "1" && q.Get("dirty") == "" && sectionOf(r, j) == "" {
 		w.Header().Set("HX-Refresh", "true")
 	}
 	a.respond(w, r, http.StatusOK, j.TopicID, j, "")

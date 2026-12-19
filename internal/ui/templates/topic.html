@@ -59,72 +59,10 @@
 {{if .Panel.Lessons}}
   {{with .Viewing}}{{if not .Current}}<p class="note">{{t "topic.oldversion" (fa .Version)}} <a href="/topics/{{$.Panel.ID}}/lesson">{{t "topic.currentversion"}}</a></p>{{end}}{{end}}
   <article class="md" dir="{{contentDir}}">{{.Lesson}}</article>
-  <section id="qa" class="qa" aria-labelledby="qa-title">
-    <h2 id="qa-title">{{t "topic.qa"}}</h2>
-    <form method="post" action="/topics/{{.Panel.ID}}/jobs/qa" hx-post="/topics/{{.Panel.ID}}/jobs/qa" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
-      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-      <label for="qa-question">{{t "topic.qa.label"}}</label>
-      <textarea id="qa-question" name="question" rows="3" maxlength="{{.MaxQuestion}}" required dir="auto"{{if .Panel.Busy}} disabled{{end}}></textarea>
-      <button type="submit"{{if .Panel.Busy}} disabled{{end}}>{{t "topic.qa.ask"}}</button>
-      <span class="hint">{{t "topic.qa.hint"}}</span>
-    </form>
-    {{template "qa-items" .Questions}}
-    {{if .QAMore}}<p><a href="/topics/{{.Panel.ID}}/lesson?v={{.Viewing.Version}}&amp;qa=all#qa">{{t "topic.qa.all"}}</a></p>{{end}}
-  </section>
-  <section id="recall" class="qa" aria-labelledby="recall-title">
-    <h2 id="recall-title">{{t "recall.title"}}</h2>
-    <form method="post" action="/topics/{{.Panel.ID}}/jobs/recall" hx-post="/topics/{{.Panel.ID}}/jobs/recall" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
-      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-      <label for="recall-text">{{t "recall.label"}}</label>
-      <textarea id="recall-text" name="text" rows="6" required dir="auto"{{if .Panel.Busy}} disabled{{end}}></textarea>
-      <button type="submit"{{if .Panel.Busy}} disabled{{end}}>{{t "recall.check"}}</button>
-      <span class="hint">{{t "recall.hint"}}</span>
-    </form>
-    {{range $i, $r := .Recalls}}<details class="qa-item"{{if eq $i 0}} open{{end}}>
-      <summary>{{t "recall.coverage" (fa $r.Percent) (fa $r.Covered) (fa $r.Total)}} <span class="note">· <bdi>{{$r.File}}</bdi> · {{t "topic.version" (fa $r.Version)}} · <bdi>{{localTime $r.CreatedAt}}</bdi></span></summary>
-      <meter min="0" max="100" value="{{$r.Percent}}" aria-hidden="true"></meter>
-      {{with $r.Missed}}<p>{{t "recall.missed"}}</p><ul>{{range .}}<li><bdi>{{.}}</bdi></li>{{end}}</ul>{{end}}
-      {{with $r.Misconceptions}}<p>{{t "recall.misconceptions"}}</p><ul>{{range .}}<li><bdi>{{.}}</bdi></li>{{end}}</ul>{{end}}
-    </details>{{end}}
-  </section>
-  {{with .Deck}}<section id="cards" class="qa" aria-labelledby="cards-title">
-    <h2 id="cards-title">{{t "topic.cards"}}</h2>
-    {{if eq .Current 0}}
-    <form method="post" action="/topics/{{$.Panel.ID}}/jobs/flashcards" hx-post="/topics/{{$.Panel.ID}}/jobs/flashcards" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
-      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-      <button type="submit"{{if or $.Panel.Busy (eq .Keywords 0)}} disabled{{end}}>{{t "topic.cards.make"}}</button>
-      <span class="hint">{{if eq .Keywords 0}}{{t "topic.cards.nokeywords"}}{{else}}{{t "topic.cards.hint" (fa .Keywords)}}{{end}}</span>
-    </form>
-    {{end}}
-    {{if .Total}}
-    <p class="note">{{t "topic.cards.due" (fa (len .Due)) (fa .Total)}}{{if not .Due}} {{t "topic.cards.later"}}{{end}}</p>
-    {{range $.Cards}}{{template "card-item" (item $.Panel.ID $.CSRF "" .)}}{{end}}
-    {{if gt .Total .Current}}<form method="post" action="/topics/{{$.Panel.ID}}/cards/retire">
-      <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="confirm" value="1">
-      <button type="submit">{{t "cards.retire"}}</button>
-    </form>{{end}}
-    <p><a href="/topics/{{$.Panel.ID}}/cards.tsv" download>{{t "cards.export"}}</a></p>
-    {{end}}
-  </section>{{end}}
-  {{if .RunTests}}{{with .Drills}}<section id="drills" class="qa" aria-labelledby="drills-title">
-    <h2 id="drills-title">{{t "topic.drills"}}</h2>
-    {{with $.Reveal}}{{template "drill-reveal" .}}{{end}}
-    <form method="post" action="/topics/{{$.Panel.ID}}/jobs/drills" hx-post="/topics/{{$.Panel.ID}}/jobs/drills" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
-      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-      <button type="submit"{{if $.Panel.Busy}} disabled{{end}}>{{if .Total}}{{t "topic.drills.more"}}{{else}}{{t "topic.drills.make"}}{{end}}</button>
-      <span class="hint">{{t "topic.drills.hint"}}</span>
-    </form>
-    {{with .Calibration}}<section class="calibration" aria-labelledby="calibration-title">
-      <h3 id="calibration-title">{{t "topic.calibration"}}</h3>
-      <dl>{{range .}}
-        <dt>{{template "confidence" .Confidence}}</dt>
-        <dd><meter min="0" max="100" value="{{.Percent}}" aria-hidden="true"></meter> {{t "topic.calibration.pct" (fa .Percent)}} <span class="note">{{t "topic.calibration.of" (fa .Correct) (fa .N)}}</span></dd>
-      {{end}}</dl>
-      {{if $.Drills.Overconfident}}<p class="note">{{th "topic.overconfident"}}</p>{{end}}
-    </section>{{end}}
-    {{if .Total}}<p class="note">{{t "topic.drills.due" (fa (len .Due)) (fa .Total)}}{{if not .Due}} {{t "topic.drills.later"}}{{end}}</p>{{end}}
-    {{range .Due}}{{template "drill-item" (item $.Panel.ID $.CSRF "" .)}}{{end}}
-  </section>{{end}}{{else}}
+  {{template "sec-qa" .}}
+  {{template "sec-recall" .}}
+  {{template "sec-cards" .}}
+  {{if .RunTests}}{{template "sec-drills" .}}{{else}}
   <p class="note">{{th "topic.drills.off"}} <a href="/settings">{{t "layout.nav.settings"}}</a>.</p>{{end}}
 {{else}}
   <p class="note empty">{{t "topic.nolesson"}}</p>
@@ -353,11 +291,89 @@
 </details>{{end}}{{end}}
 
 {{/* T10.13: htmx takes a top-level <title> from a fragment, so the ⏳ prefix follows the job */}}
-{{define "job-response"}}<title>{{.Title}} · Learning Hub</title>{{template "job-area" .}}{{end}}
+{{/* F-25: on the lesson tab every section slot is refreshed, so a card never stays behind in the wrong one */}}
+{{define "job-response"}}<title>{{.Title}} · Learning Hub</title>{{template "job-area" .}}{{if not .Tab}}
+{{if and .Swap (eq .Section "qa")}}{{template "sec-qa" .}}{{else}}<div id="qa-status" hx-swap-oob="innerHTML">{{if eq .Section "qa"}}{{template "job-status" .}}{{end}}</div>{{end}}
+{{if and .Swap (eq .Section "recall")}}{{template "sec-recall" .}}{{else}}<div id="recall-status" hx-swap-oob="innerHTML">{{if eq .Section "recall"}}{{template "job-status" .}}{{end}}</div>{{end}}
+{{if and .Swap (eq .Section "cards")}}{{template "sec-cards" .}}{{else}}<div id="cards-status" hx-swap-oob="innerHTML">{{if eq .Section "cards"}}{{template "job-status" .}}{{end}}</div>{{end}}
+{{if and .Swap (eq .Section "drills")}}{{template "sec-drills" .}}{{else}}<div id="drills-status" hx-swap-oob="innerHTML">{{if eq .Section "drills"}}{{template "job-status" .}}{{end}}</div>{{end}}
+{{end}}{{end}}
+{{/* F-25: lesson sections, also re-rendered alone (hx-swap-oob) when their job ends */}}
+{{define "sec-qa"}}  <section id="qa" class="qa" aria-labelledby="qa-title"{{if $.Swap}} hx-swap-oob="true"{{end}}>
+    <h2 id="qa-title">{{t "topic.qa"}}</h2>
+    <form method="post" action="/topics/{{.Panel.ID}}/jobs/qa" hx-post="/topics/{{.Panel.ID}}/jobs/qa" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <label for="qa-question">{{t "topic.qa.label"}}</label>
+      <textarea id="qa-question" name="question" rows="3" maxlength="{{.MaxQuestion}}" required dir="auto"{{if .Panel.Busy}} disabled{{end}}></textarea>
+      <button type="submit"{{if .Panel.Busy}} disabled{{end}}>{{t "topic.qa.ask"}}</button>
+      <span class="hint">{{t "topic.qa.hint"}}</span>
+    </form>
+    <div id="qa-status" class="job-status" aria-live="polite">{{if eq $.Section "qa"}}{{template "job-status" $}}{{end}}</div>
+    {{template "qa-items" .Questions}}
+    {{if .QAMore}}<p><a href="/topics/{{.Panel.ID}}/lesson?v={{.Viewing.Version}}&amp;qa=all#qa">{{t "topic.qa.all"}}</a></p>{{end}}
+  </section>{{end}}
+{{define "sec-recall"}}  <section id="recall" class="qa" aria-labelledby="recall-title"{{if $.Swap}} hx-swap-oob="true"{{end}}>
+    <h2 id="recall-title">{{t "recall.title"}}</h2>
+    <form method="post" action="/topics/{{.Panel.ID}}/jobs/recall" hx-post="/topics/{{.Panel.ID}}/jobs/recall" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <label for="recall-text">{{t "recall.label"}}</label>
+      <textarea id="recall-text" name="text" rows="6" required dir="auto"{{if .Panel.Busy}} disabled{{end}}></textarea>
+      <button type="submit"{{if .Panel.Busy}} disabled{{end}}>{{t "recall.check"}}</button>
+      <span class="hint">{{t "recall.hint"}}</span>
+    </form>
+    <div id="recall-status" class="job-status" aria-live="polite">{{if eq $.Section "recall"}}{{template "job-status" $}}{{end}}</div>
+    {{range $i, $r := .Recalls}}<details class="qa-item"{{if eq $i 0}} open{{end}}>
+      <summary>{{t "recall.coverage" (fa $r.Percent) (fa $r.Covered) (fa $r.Total)}} <span class="note">· <bdi>{{$r.File}}</bdi> · {{t "topic.version" (fa $r.Version)}} · <bdi>{{localTime $r.CreatedAt}}</bdi></span></summary>
+      <meter min="0" max="100" value="{{$r.Percent}}" aria-hidden="true"></meter>
+      {{with $r.Missed}}<p>{{t "recall.missed"}}</p><ul>{{range .}}<li><bdi>{{.}}</bdi></li>{{end}}</ul>{{end}}
+      {{with $r.Misconceptions}}<p>{{t "recall.misconceptions"}}</p><ul>{{range .}}<li><bdi>{{.}}</bdi></li>{{end}}</ul>{{end}}
+    </details>{{end}}
+  </section>{{end}}
+{{define "sec-cards"}}  {{with .Deck}}<section id="cards" class="qa" aria-labelledby="cards-title"{{if $.Swap}} hx-swap-oob="true"{{end}}>
+    <h2 id="cards-title">{{t "topic.cards"}}</h2>
+    {{if eq .Current 0}}
+    <form method="post" action="/topics/{{$.Panel.ID}}/jobs/flashcards" hx-post="/topics/{{$.Panel.ID}}/jobs/flashcards" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <button type="submit"{{if or $.Panel.Busy (eq .Keywords 0)}} disabled{{end}}>{{t "topic.cards.make"}}</button>
+      <span class="hint">{{if eq .Keywords 0}}{{t "topic.cards.nokeywords"}}{{else}}{{t "topic.cards.hint" (fa .Keywords)}}{{end}}</span>
+    </form>
+    {{end}}
+    <div id="cards-status" class="job-status" aria-live="polite">{{if eq $.Section "cards"}}{{template "job-status" $}}{{end}}</div>
+    {{if .Total}}
+    <p class="note">{{t "topic.cards.due" (fa (len .Due)) (fa .Total)}}{{if not .Due}} {{t "topic.cards.later"}}{{end}}</p>
+    {{range $.Cards}}{{template "card-item" (item $.Panel.ID $.CSRF "" .)}}{{end}}
+    {{if gt .Total .Current}}<form method="post" action="/topics/{{$.Panel.ID}}/cards/retire">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="confirm" value="1">
+      <button type="submit">{{t "cards.retire"}}</button>
+    </form>{{end}}
+    <p><a href="/topics/{{$.Panel.ID}}/cards.tsv" download>{{t "cards.export"}}</a></p>
+    {{end}}
+  </section>{{end}}{{end}}
+{{define "sec-drills"}}{{with .Drills}}<section id="drills" class="qa" aria-labelledby="drills-title"{{if $.Swap}} hx-swap-oob="true"{{end}}>
+    <h2 id="drills-title">{{t "topic.drills"}}</h2>
+    {{with $.Reveal}}{{template "drill-reveal" .}}{{end}}
+    <form method="post" action="/topics/{{$.Panel.ID}}/jobs/drills" hx-post="/topics/{{$.Panel.ID}}/jobs/drills" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <button type="submit"{{if $.Panel.Busy}} disabled{{end}}>{{if .Total}}{{t "topic.drills.more"}}{{else}}{{t "topic.drills.make"}}{{end}}</button>
+      <span class="hint">{{t "topic.drills.hint"}}</span>
+    </form>
+    <div id="drills-status" class="job-status" aria-live="polite">{{if eq $.Section "drills"}}{{template "job-status" $}}{{end}}</div>
+    {{with .Calibration}}<section class="calibration" aria-labelledby="calibration-title">
+      <h3 id="calibration-title">{{t "topic.calibration"}}</h3>
+      <dl>{{range .}}
+        <dt>{{template "confidence" .Confidence}}</dt>
+        <dd><meter min="0" max="100" value="{{.Percent}}" aria-hidden="true"></meter> {{t "topic.calibration.pct" (fa .Percent)}} <span class="note">{{t "topic.calibration.of" (fa .Correct) (fa .N)}}</span></dd>
+      {{end}}</dl>
+      {{if $.Drills.Overconfident}}<p class="note">{{th "topic.overconfident"}}</p>{{end}}
+    </section>{{end}}
+    {{if .Total}}<p class="note">{{t "topic.drills.due" (fa (len .Due)) (fa .Total)}}{{if not .Due}} {{t "topic.drills.later"}}{{end}}</p>{{end}}
+    {{range .Due}}{{template "drill-item" (item $.Panel.ID $.CSRF "" .)}}{{end}}
+  </section>{{end}}{{end}}
+
 
 {{define "job-area"}}
 <div id="job-area" aria-live="polite"{{if and .Job .Job.Active}} hx-get="/jobs/{{.Job.ID}}/card?poll=1&amp;tab={{.Tab}}" hx-trigger="every 2s" hx-swap="outerHTML"{{end}}>
-  {{with .Notice}}<p class="error" role="alert">{{.}}</p>{{end}}
+  {{if not .Section}}{{with .Notice}}<p class="error" role="alert">{{.}}</p>{{end}}{{end}}
   {{$busy := or .Panel.Busy (and .Job .Job.Active)}}
   {{if and .Panel.Busy (not (and .Job .Job.Active))}}<p class="note">{{t "job.busy"}}</p>{{end}}
   {{if or (eq .Tab "suggestions") (eq .Tab "project")}}
@@ -414,7 +430,13 @@
   </form>
   {{if .Panel.Lessons}}</details>{{end}}
   {{end}}
-  {{if .Dirty}}{{template "job-ready"}}{{end}}
+  {{if not .Section}}{{template "job-card" .}}{{end}}
+</div>
+{{end}}
+{{define "use-results"}}{{if .HasHistory}}<label><input type="checkbox" name="use_results" value="1" checked{{if .Panel.Busy}} disabled{{end}}>
+      {{t "lesson.useresults"}}</label> <span class="hint">{{t "lesson.useresults.hint"}}</span>{{end}}{{end}}
+{{define "job-status"}}{{with .Notice}}<p class="error" role="alert">{{.}}</p>{{end}}{{template "job-card" .}}{{end}}
+{{define "job-card"}}  {{if .Dirty}}{{template "job-ready"}}{{end}}
   {{with .Job}}{{if .ShowCard}}
   <div class="job-card job-{{.Status}}"{{if .Active}} aria-busy="true"{{end}}>
     <strong>{{jobKind .Kind}}</strong> <span class="badge">{{jobStatus .Status}}</span>
@@ -436,8 +458,4 @@
       <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="tab" value="{{$.Tab}}"><button type="submit" class="danger"{{if .CancelRequested}} disabled{{end}}>{{if .CancelRequested}}{{t "job.canceling"}}{{else}}{{t "job.cancel"}}{{end}}</button>
     </form>{{end}}
   </div>
-  {{end}}{{end}}
-</div>
-{{end}}
-{{define "use-results"}}{{if .HasHistory}}<label><input type="checkbox" name="use_results" value="1" checked{{if .Panel.Busy}} disabled{{end}}>
-      {{t "lesson.useresults"}}</label> <span class="hint">{{t "lesson.useresults.hint"}}</span>{{end}}{{end}}
+  {{end}}{{end}}{{end}}

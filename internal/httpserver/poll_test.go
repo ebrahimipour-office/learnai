@@ -3,6 +3,7 @@ package httpserver_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -155,5 +156,83 @@ func TestPollKeepsUnsentText(t *testing.T) {
 	rec := e.get("/jobs/" + itoa(id) + "/card?poll=1&dirty=1")
 	if body := rec.Body.String(); strings.Contains(body, link) || !strings.Contains(body, "every 2s") {
 		t.Errorf("a running job must keep polling\n%s", body)
+	}
+}
+
+// F-25 (T22.16): a lesson-section job shows its status in that section and, once done, re-renders only that section.
+func TestSectionJobFeedback(t *testing.T) {
+	e := newEnv(t)
+	e.seedTopics()
+	e.ad.Output = lessonOutput("درس")
+	e.post("/topics/1/jobs/lesson", nil, true)
+	id, _ := e.lastJob()
+	e.pollUntilDone(id)
+
+	const slot, oobSection = `<div id="qa-status" hx-swap-oob="innerHTML">`, `<section id="qa" class="qa" aria-labelledby="qa-title" hx-swap-oob="true">`
+	jobArea := func(body string) string { a, _, _ := strings.Cut(body, slot); return a }
+	inSlot := func(body string) string {
+		_, s, _ := strings.Cut(body, slot)
+		s, _, _ = strings.Cut(s, "</div>\n<div id=\"recall-status\"")
+		return s
+	}
+
+	// 422: the notice is in the section, not at the top.
+	rec := e.post("/topics/1/jobs/qa", url.Values{"question": {" "}}, true)
+	if body := rec.Body.String(); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(inSlot(body), "پرسش باید بین") || strings.Contains(jobArea(body), "پرسش باید بین") {
+		t.Errorf("422: want the notice in #qa-status only\n%s", body)
+	}
+
+	// Running: the card is in the section and the page keeps polling through #job-area.
+	e.ad.Scenario, e.ad.Delay = fake.Slow, 300*time.Millisecond
+	ans, _ := json.Marshal(map[string]string{"answer_markdown": "پاسخ **تازه**"})
+	e.ad.Output = ans
+	rec = e.post("/topics/1/jobs/qa", url.Values{"question": {"چرا؟"}}, true)
+	body := rec.Body.String()
+	if rec.Code != http.StatusAccepted || !strings.Contains(inSlot(body), "job-card") || strings.Contains(jobArea(body), "job-card") || !strings.Contains(body, "every 2s") {
+		t.Fatalf("queued: want the card in #qa-status and polling\n%s", body)
+	}
+	for _, other := range []string{"recall", "cards", "drills"} { // every slot is refreshed, empty
+		if !strings.Contains(body, `<div id="`+other+`-status" hx-swap-oob="innerHTML"></div>`) {
+			t.Errorf("queued: want an empty oob #%s-status", other)
+		}
+	}
+	id, _ = e.lastJob()
+	var done string
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		rec = e.get("/jobs/" + itoa(id) + "/card?poll=1&dirty=notes") // text in another section does not hold it back
+		if rec.Header().Get("HX-Refresh") != "" {
+			t.Fatal("a section job must not reload the page")
+		}
+		if done = rec.Body.String(); !strings.Contains(done, "every 2s") {
+			break
+		}
+	}
+	if !strings.Contains(done, oobSection) || !strings.Contains(done, "<strong>تازه</strong>") || strings.Contains(done, `id="recall" class`) || strings.Contains(done, `id="notes"`) {
+		t.Errorf("done: want only the qa section re-rendered with the answer\n%s", done)
+	}
+	// Unsent text in the same section: a link, no re-render.
+	if body := e.get("/jobs/" + itoa(id) + "/card?poll=1&dirty=qa").Body.String(); strings.Contains(body, oobSection) || !strings.Contains(body, `<a href="">کار تمام شد`) {
+		t.Errorf("dirty qa: want the link and no swap\n%s", body)
+	}
+
+	// Failure: message and retry in the section, no reload, no swap.
+	e.ad.Scenario = fake.InvalidJSON
+	e.post("/topics/1/jobs/qa", url.Values{"question": {"باز هم؟"}}, true)
+	id, _ = e.lastJob()
+	e.pollUntilDone(id)
+	rec = e.get("/jobs/" + itoa(id) + "/card?poll=1")
+	if body := rec.Body.String(); rec.Header().Get("HX-Refresh") != "" || strings.Contains(body, oobSection) ||
+		!strings.Contains(inSlot(body), `action="/jobs/`+itoa(id)+`/retry"`) || !strings.Contains(inSlot(body), `class="error"`) {
+		t.Errorf("failed: want error and retry in #qa-status\n%s", body)
+	}
+	page := e.get("/topics/1").Body.String()
+	if s, r, rc := strings.Index(page, `id="qa-status"`), strings.Index(page, `action="/jobs/`+itoa(id)+`/retry"`), strings.Index(page, `id="recall-status"`); s < 0 || r < s || r > rc {
+		t.Error("page load: want the failed card inside #qa-status")
+	}
+
+	// Without JavaScript the form returns to its section.
+	e.ad.Scenario = fake.OK
+	if rec := e.post("/topics/1/jobs/qa", url.Values{"question": {"بدون JS"}}, false); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/topics/1#qa" {
+		t.Errorf("no JS: %d Location=%q, want 303 to /topics/1#qa", rec.Code, rec.Header().Get("Location"))
 	}
 }
