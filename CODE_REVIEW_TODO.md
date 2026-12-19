@@ -1002,11 +1002,12 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
   - [x] Content with `</file>` cannot end its block; the system block stays identical between jobs of one kind, so prompt caching still works.
 - **Done (2026-12-16, T22.5):** as planned, for `inputs/` only. The system block keeps its fixed tag: it holds `SKILL.md`, `AGENTS.md` and `profile.md`, no imported text, and must stay identical to be cached.
 
-### - [ ] CR-91 — P3 — Pages scroll sideways on phones because of the header menu
+### - [x] CR-91 — P3 — Pages scroll sideways on phones because of the header menu
 - **Problem:** the six menu links do not wrap (`internal/ui/static/app.css:55,292`). Reproduced: every page is 394–396 px wide at a 390 px viewport and "Settings" is cut off; at 360 px it is worse. The browser report of 2026-11-09 found no overflow; the menu has grown since. Long paths also overflow on `/jobs/{id}` (681 px, `jobs.html`).
 - **Fix:** let `header nav` wrap, and let long `code`/`bdi` paths break on those pages.
 - **Acceptance criteria:**
-  - [ ] No page scrolls sideways at 360 and 390 px in both UI languages; the menu links keep their 44 px height.
+  - [x] No page scrolls sideways at 360 and 390 px in both UI languages; the menu links keep their 44 px height.
+- **Done (2026-12-19, T22.19):** `header nav` wraps (`gap: 0 1.25rem`); `main code, main bdi` get `overflow-wrap: anywhere`. Playwright on a fresh scratch install: `/settings`, `/topics`, `/roadmaps/new`, `/jobs`, `/sync`, `/insights`, `/review` at 360 and 390 px in fa and en: no page wider than the viewport, every menu link 44 px. `/jobs/{id}` with a long path was not checked (no job in the scratch data).
 
 ### - [ ] CR-92 — P3 — Wrong or untranslated messages
 - **Problem:** an invalid target date answers "Invalid answer" (`internal/httpserver/handlers_batch.go:158`). Several stored errors are fixed Persian text and appear unchanged in the English UI through `jobs.html:15`: `internal/jobs/runner.go:29,31`, `internal/services/drills/drills.go:35,182`, `internal/services/projects/evaluate.go:34`.

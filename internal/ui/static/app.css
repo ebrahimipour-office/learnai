@@ -52,7 +52,9 @@ main:focus { outline: none; } /* focused only as the skip target; it is not a co
 header { position: sticky; top: 0; z-index: 10; background: var(--bg); border-bottom: 2px solid var(--fg); }
 header .bar { width: var(--page); margin: 0 auto; padding: .5rem 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.25rem; }
 header .brand { color: var(--fg); font-weight: 900; font-size: 1.15rem; margin-inline-end: auto; text-decoration: none; }
-header nav { display: flex; gap: 1.25rem; }
+header nav { display: flex; flex-wrap: wrap; gap: 0 1.25rem; } /* CR-91: six links do not fit a phone */
+/* CR-91: a long path or error (e.g. on /jobs/{id}) breaks instead of widening the page */
+main code, main bdi { overflow-wrap: anywhere; }
 header nav a { color: var(--muted); padding: .2rem 0; text-decoration: none; border-bottom: 3px solid transparent; }
 header nav a:hover { color: var(--fg); }
 header nav a[aria-current] { color: var(--fg); border-bottom-color: var(--mark); }
@@ -290,7 +292,7 @@ dd code { white-space: nowrap; }
 @media (max-width: 40rem) {
   h1 { font-size: 1.6rem; }
   main { padding-inline-start: .75rem; }
-  header nav { gap: 1rem; }
+  header nav { gap: 0 1rem; }
   /* T10.10: the two-row header no longer sticks on phones; it took ~94px of every screen */
   header { position: static; }
   html { scroll-padding-top: 0; }
