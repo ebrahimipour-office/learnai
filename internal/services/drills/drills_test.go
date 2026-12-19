@@ -243,3 +243,33 @@ func TestValidate(t *testing.T) {
 		}
 	}
 }
+
+// T22.18: a drill whose real run disagrees with expected_output is dropped, the rest are kept.
+func TestExpectedOutputMismatchDropped(t *testing.T) {
+	e := setup(t)
+	d := func(p, exp string) map[string]string {
+		return map[string]string{"concept": "c", "program": p, "explanation_markdown": "چرا", "expected_output": exp}
+	}
+	b, _ := json.Marshal(map[string]any{"drills": []map[string]string{
+		d(constant, "2\r\nAI says 1  \n"), // CRLF and trailing spaces do not count
+		d(constant, "AI says 1\n2\n"),     // wrong order: the explanation is wrong
+		d(broken, "1\n"),                  // expected output but it does not compile
+		d(broken, ""),                     // no expected_output: kept as before
+	}})
+	e.ad.Output = b
+	id := e.enqueue()
+	if st, msg := e.finish(id); st != "succeeded" {
+		t.Fatalf("job %s: %s", st, msg)
+	}
+	var kinds string
+	if err := e.db.Writer().QueryRow(`SELECT group_concat(kind, ',') FROM (SELECT kind FROM drills ORDER BY id)`).Scan(&kinds); err != nil {
+		t.Fatal(err)
+	}
+	var ref string
+	if err := e.db.Writer().QueryRow(`SELECT result_ref FROM jobs WHERE id = ?`, id).Scan(&ref); err != nil {
+		t.Fatal(err)
+	}
+	if kinds != "output,compile_error" || strings.Count(ref, "expected_output") != 2 {
+		t.Errorf("kinds = %s, result_ref = %s; want output,compile_error and two drops", kinds, ref)
+	}
+}

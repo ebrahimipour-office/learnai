@@ -221,7 +221,7 @@ func TestValidateResult_ReportFilePattern(t *testing.T) {
 	}
 }
 
-// T16.3: drills are 1..5 {concept, program, explanation_markdown}; no extra field (the AI never sends the answer).
+// T16.3: drills are 1..5 {concept, program, explanation_markdown}; no extra field. T22.18: optional expected_output.
 func TestValidateAIDrillsOutput(t *testing.T) {
 	item := `{"concept":"defer","program":"package main\n\nfunc main() {}\n","explanation_markdown":"چرا"}`
 	for _, c := range []struct {
@@ -236,6 +236,7 @@ func TestValidateAIDrillsOutput(t *testing.T) {
 		{"empty program", `{"drills":[{"concept":"c","program":"","explanation_markdown":"e"}]}`, false},
 		{"extra field", `{"drills":[{"concept":"c","program":"p","explanation_markdown":"e","expected":"42"}]}`, false},
 		{"extra top", `{"drills":[` + item + `],"x":1}`, false},
+		{"expected_output", `{"drills":[{"concept":"c","program":"p","explanation_markdown":"e","expected_output":"42\n"}]}`, true},
 	} {
 		if err := schema.ValidateAIDrillsOutput([]byte(c.doc)); (err == nil) != c.ok {
 			t.Errorf("%s: err = %v, want ok=%v", c.name, err, c.ok)

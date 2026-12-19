@@ -17,7 +17,8 @@
         "properties": {
           "concept": { "type": "string", "minLength": 1, "maxLength": 200 },
           "program": { "type": "string", "minLength": 1, "maxLength": 4000 },
-          "explanation_markdown": { "type": "string", "minLength": 1, "maxLength": 4000 }
+          "explanation_markdown": { "type": "string", "minLength": 1, "maxLength": 4000 },
+          "expected_output": { "type": "string", "maxLength": 2000 }
         }
       }
     }

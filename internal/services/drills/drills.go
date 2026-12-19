@@ -39,6 +39,9 @@ type Drill struct {
 	Concept     string `json:"concept"`
 	Program     string `json:"program"`
 	Explanation string `json:"explanation_markdown"`
+	// Expected is the output the explanation assumes (T22.18). Optional; never stored or shown: a drill
+	// whose real run disagrees is dropped, since its explanation would be wrong.
+	Expected string `json:"expected_output,omitempty"`
 }
 
 type Service struct {
@@ -170,6 +173,8 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 			drop = append(drop, dropped{d.Concept, r.Kind, clip(r.Output, 300)})
 		case strings.TrimSpace(r.Output) == "":
 			drop = append(drop, dropped{d.Concept, r.Kind, "empty output"})
+		case d.Expected != "" && (r.Kind != evaluation.RunOutput || lines(d.Expected) != lines(r.Output)):
+			drop = append(drop, dropped{d.Concept, r.Kind, "real output differs from expected_output: " + clip(r.Output, 300)})
 		default:
 			keep = append(keep, kept{d, r.Kind, r.Output})
 		}
@@ -220,6 +225,15 @@ func Validate(raw json.RawMessage) ([]Drill, error) {
 		return nil, fmt.Errorf("%w: no drill with a concept, a program and an explanation", ai.ErrInvalidOutput)
 	}
 	return drills, nil
+}
+
+// lines folds CRLF and trailing spaces, so only a real difference in what was printed counts.
+func lines(s string) string {
+	ls := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
+	for i, l := range ls {
+		ls[i] = strings.TrimRight(l, " \t")
+	}
+	return strings.TrimSpace(strings.Join(ls, "\n"))
 }
 
 func clip(s string, n int) string {

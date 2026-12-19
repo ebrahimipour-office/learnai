@@ -93,7 +93,7 @@ func Coverage(lesson []string, r Result, text string) (covered int, missed []str
 	}
 	missed = []string{}
 	for _, kw := range lesson {
-		if ev, ok := claimed[fold(kw)]; ok && evaluation.QuoteInAnswer([]byte(text), ev) {
+		if ev, ok := claimed[fold(kw)]; ok && evaluation.QuoteInAnswer([]byte(text), ev, kw) {
 			covered++
 		} else {
 			missed = append(missed, kw)

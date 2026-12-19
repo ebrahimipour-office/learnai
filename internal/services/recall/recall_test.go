@@ -15,13 +15,15 @@ func TestCoverage(t *testing.T) {
 		{"term":"slice","covered":true,"evidence":"a  slice\nhas capacity"},
 		{"term":"MAP","covered":true,"evidence":"never said this"},
 		{"term":"invented","covered":true,"evidence":"a slice"},
-		{"term":"chan","covered":false,"evidence":""}],"misconceptions":[]}`))
+		{"term":"chan","covered":false,"evidence":""},
+		{"term":"برش‌ها","covered":true,"evidence":"برشها"},
+		{"term":"goroutine leak","covered":true,"evidence":"a"}],"misconceptions":[]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	n, missed := Coverage([]string{"slice", "map", "chan", "defer"}, r, "I know a slice has capacity")
-	if n != 1 || !slices.Equal(missed, []string{"map", "chan", "defer"}) {
-		t.Errorf("covered %d missed %v; want 1 and [map chan defer]", n, missed)
+	n, missed := Coverage([]string{"slice", "map", "chan", "defer", "برش‌ها", "goroutine leak"}, r, "I know a slice has capacity; برش‌ها grow")
+	if n != 2 || !slices.Equal(missed, []string{"map", "chan", "defer", "goroutine leak"}) {
+		t.Errorf("covered %d missed %v; want 2 and [map chan defer goroutine leak]", n, missed)
 	}
 }
 

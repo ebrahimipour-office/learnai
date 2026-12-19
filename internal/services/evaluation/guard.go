@@ -3,8 +3,10 @@ package evaluation
 import (
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"learninghub/internal/fsx"
+	"learninghub/internal/services/lessons"
 )
 
 // «نیازمند بازبینی» reasons (T5.6, RK5). They never change the score: the official score is
@@ -49,9 +51,17 @@ func Flags(answer []byte, templateNormSHA string, score int) []string {
 	return f
 }
 
-// QuoteInAnswer reports whether quote appears in the answer text, ignoring whitespace differences.
-// An empty quote never matches.
-func QuoteInAnswer(answer []byte, quote string) bool {
-	q := strings.Join(strings.Fields(quote), " ")
-	return q != "" && strings.Contains(strings.Join(strings.Fields(fsx.ExtractAnswerContent(answer)), " "), q)
+// minQuote is the shortest folded quote that counts as evidence (T22.18): one letter is in every answer.
+const minQuote = 8
+
+// QuoteInAnswer reports whether quote appears in the answer text under lessons.SearchFold, so
+// whitespace, ZWNJ, Arabic ي/ك and harakat do not matter. An empty quote never matches; one shorter
+// than minQuote matches only when keyword (the term it proves; "" for none) is that short too.
+func QuoteInAnswer(answer []byte, quote, keyword string) bool {
+	q := lessons.SearchFold(quote)
+	short := func(s string) bool { return utf8.RuneCountInString(s) < minQuote }
+	if q == "" || short(q) && (keyword == "" || !short(lessons.SearchFold(keyword))) {
+		return false
+	}
+	return strings.Contains(lessons.SearchFold(fsx.ExtractAnswerContent(answer)), q)
 }

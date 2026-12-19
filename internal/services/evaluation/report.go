@@ -79,7 +79,7 @@ func Report(in ReportInput) ([]byte, schema.ResultItem, []string) {
 		awarded[c.CriterionID], comments[c.CriterionID] = c.Awarded, c.Comment
 		if c.Evidence != "" {
 			evidence[c.CriterionID] = c.Evidence
-			unmatched = unmatched || c.Awarded > 0 && !QuoteInAnswer(in.Answer, c.Evidence)
+			unmatched = unmatched || c.Awarded > 0 && !QuoteInAnswer(in.Answer, c.Evidence, "")
 		}
 	}
 	for _, c := range in.Rubric.Criteria { // rubric order, so reports and result.json are stable
