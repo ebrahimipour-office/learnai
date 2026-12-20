@@ -65,3 +65,34 @@ func TestAnswerEditor(t *testing.T) {
 		t.Errorf("history entries after 5 concurrent saves: %d, want 7", len(es))
 	}
 }
+
+// A chapter project file is editable too; its history goes outside the Go module so go test never sees it.
+func TestProjectEditor(t *testing.T) {
+	e := newEnv(t)
+	e.seedTopics()
+	rel := "topics/x/answers/v1/project/calc/calc.go"
+	abs := filepath.Join(e.base, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(abs, []byte("package calc\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Writer().Exec(`INSERT INTO files (id, topic_id, kind, owner_type, rel_path, sha256, size_bytes) VALUES (901, 1, 'answer', 'project', ?, 'h', 1)`, rel); err != nil {
+		t.Fatal(err)
+	}
+	rec := e.post("/files/901/edit", url.Values{"content": {"package calc\n\nfunc Add(a, b int) int { return a + b }\n"}}, false)
+	if rec.Code != 303 || rec.Header().Get("Location") != "/topics/1/project" {
+		t.Fatalf("save: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if cur, _ := os.ReadFile(abs); !strings.Contains(string(cur), "func Add") {
+		t.Errorf("current: %q", cur)
+	}
+	h, err := os.ReadFile(filepath.Join(e.base, "topics/x/answers/v1/history/project/calc/calc.0001.go"))
+	if err != nil || string(h) != "package calc\n" {
+		t.Errorf("history: %q %v", h, err)
+	}
+	if body := e.get("/files/901/edit").Body.String(); !strings.Contains(body, `href="/topics/1/project"`) {
+		t.Error("editor lacks the link back to the project tab")
+	}
+}

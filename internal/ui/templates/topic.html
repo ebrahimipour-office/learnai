@@ -172,7 +172,7 @@
   <p class="note">{{t "topic.version" (fa .Version)}}{{with .Dir}} · {{t "project.dir"}} <code dir="ltr">{{.}}</code>{{end}}</p>
   {{with .Brief}}<article class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.}}</article>{{end}}
   <h3>{{t "project.files"}}</h3>
-  <ul>{{range .Files}}<li><a href="/files/{{.ID}}"><bdi dir="ltr">{{.Name}}</bdi></a></li>{{end}}</ul>
+  <ul>{{range .Files}}<li><a href="/files/{{.ID}}"><bdi dir="ltr">{{.Name}}</bdi></a> <a class="button small" href="/files/{{.ID}}/edit">{{t "editor.edit"}}</a></li>{{end}}</ul>
   <p class="hint">{{th "project.hint"}}</p>
   <form method="post" action="/topics/{{$.Panel.ID}}/jobs/project-evaluate" hx-post="/topics/{{$.Panel.ID}}/jobs/project-evaluate" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="tab" value="project">

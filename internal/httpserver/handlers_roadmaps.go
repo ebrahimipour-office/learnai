@@ -60,18 +60,18 @@ type app struct {
 
 // pageData is shared by all pages; each template uses the fields it needs.
 type pageData struct {
-	Title, CSRF, Error         string
-	BaseDir, DBPath            string // /settings shows where the data and app.db live (T13.2)
-	Page                       string // template set name; marks the current nav link
-	Account                    bool   // a signed-in server user: the nav shows sign-out
-	KeyBanner                  bool   // server mode: no valid API key, so AI actions are off (FR-11)
-	KeyInfo                    *accounts.APIKey
-	Anon                       bool   // login and invite pages: no nav
-	Token                      string // invite token
-	Server                     bool   // mode = "server": hides sync and skill upgrades
-	CanOpen                    bool   // editor.command is set: show «باز کردن» (T6.6)
-	EditFile, EditID, EditText string // answer editor (T23.5)
-	TopicID                    int64
+	Title, CSRF, Error                   string
+	BaseDir, DBPath                      string // /settings shows where the data and app.db live (T13.2)
+	Page                                 string // template set name; marks the current nav link
+	Account                              bool   // a signed-in server user: the nav shows sign-out
+	KeyBanner                            bool   // server mode: no valid API key, so AI actions are off (FR-11)
+	KeyInfo                              *accounts.APIKey
+	Anon                                 bool   // login and invite pages: no nav
+	Token                                string // invite token
+	Server                               bool   // mode = "server": hides sync and skill upgrades
+	CanOpen                              bool   // editor.command is set: show «باز کردن» (T6.6)
+	EditFile, EditID, EditText, EditBack string // answer editor (T23.5)
+	TopicID                              int64
 
 	Draft           *roadmaps.Draft
 	Expires         string

@@ -6,6 +6,6 @@
   <label>{{t "editor.content"}}<textarea name="content" dir="ltr" rows="24" spellcheck="false" style="width:100%;font-family:monospace;tab-size:4;white-space:pre">{{.EditText}}</textarea></label>
   <p class="hint">{{t "editor.hint"}}</p>
   <button type="submit" class="primary">{{t "editor.save"}}</button>
-  <a href="/topics/{{.TopicID}}/answers">{{t "editor.back"}}</a>
+  <a href="{{.EditBack}}">{{t "editor.back"}}</a>
 </form>
 {{end}}

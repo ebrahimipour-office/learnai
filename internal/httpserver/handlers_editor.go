@@ -15,10 +15,33 @@ import (
 	"learninghub/internal/fsx"
 )
 
-// editFile is an exercise answer file the learner may edit in the browser (T23.5, FR-15).
+// editFile is an exercise answer or chapter project file the learner may edit in the browser (T23.5, FR-15).
 type editFile struct {
 	Rel     string
 	TopicID int64
+	Owner   string // exercise | project
+}
+
+// histDir is where earlier versions go. A project file's history sits outside the Go module
+// (answers/vN/history/project/...) so `go test ./...` in the project never compiles it.
+func (f *editFile) histDir() string {
+	if f.Owner == "project" {
+		if i := strings.Index(f.Rel, "/answers/"); i >= 0 {
+			if j := strings.Index(f.Rel[i:], "/project/"); j >= 0 {
+				j += i
+				return path.Join(f.Rel[:j], "history", "project", path.Dir(f.Rel[j+len("/project/"):]))
+			}
+		}
+	}
+	return path.Join(path.Dir(f.Rel), "history")
+}
+
+func (f *editFile) back() string {
+	tab := "/answers"
+	if f.Owner == "project" {
+		tab = "/project"
+	}
+	return "/topics/" + strconv.FormatInt(f.TopicID, 10) + tab
 }
 
 func (a *app) editTarget(r *http.Request) (*editFile, bool, error) {
@@ -28,8 +51,8 @@ func (a *app) editTarget(r *http.Request) (*editFile, bool, error) {
 	}
 	f := &editFile{}
 	err := a.settings.DB.Reader().QueryRowContext(r.Context(),
-		`SELECT rel_path, topic_id FROM files WHERE id = ? AND kind = 'answer' AND owner_type = 'exercise'`, id).
-		Scan(&f.Rel, &f.TopicID)
+		`SELECT rel_path, topic_id, owner_type FROM files WHERE id = ? AND kind = 'answer' AND owner_type IN ('exercise', 'project')`, id).
+		Scan(&f.Rel, &f.TopicID, &f.Owner)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -69,7 +92,7 @@ func (a *app) editorFail(w http.ResponseWriter, r *http.Request, err error) {
 
 // editorPage renders the editor; text, when set, is what the learner typed (shown again after an error).
 func (a *app) editorPage(w http.ResponseWriter, r *http.Request, f *editFile, status int, msg string, text *string) {
-	d := &pageData{Title: a.t("editor.title"), Error: msg, EditFile: path.Base(f.Rel), EditID: r.PathValue("id"), TopicID: f.TopicID}
+	d := &pageData{Title: a.t("editor.title"), Error: msg, EditFile: path.Base(f.Rel), EditID: r.PathValue("id"), EditBack: f.back()}
 	if text != nil {
 		d.EditText = *text
 	} else if raw, err := a.root.ReadFile(f.Rel); err != nil {
@@ -108,22 +131,22 @@ func (a *app) saveEditor(w http.ResponseWriter, r *http.Request) {
 	}
 	head, prev := editable(old)
 	if prev != text {
-		if err := a.replaceAnswer(f.Rel, head+text); err != nil {
+		if err := a.replaceAnswer(f.Rel, f.histDir(), head+text); err != nil {
 			slog.Error("saving answer file", "path", f.Rel, "error", err)
 			http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 			return
 		}
 	}
-	http.Redirect(w, r, "/topics/"+strconv.FormatInt(f.TopicID, 10)+"/answers", http.StatusSeeOther)
+	http.Redirect(w, r, f.back(), http.StatusSeeOther)
 }
 
-// replaceAnswer moves rel to the next free <dir>/history/<name>.NNNN.<ext> and writes data in its place.
-func (a *app) replaceAnswer(rel, data string) error {
-	dir, name := path.Split(rel)
+// replaceAnswer moves rel to the next free <hist>/<name>.NNNN.<ext> and writes data in its place.
+func (a *app) replaceAnswer(rel, hist, data string) error {
+	name := path.Base(rel)
 	ext := path.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
 	n := 1
-	if es, err := fs.ReadDir(a.root.FS(), strings.TrimSuffix(dir, "/")+"/history"); err == nil {
+	if es, err := fs.ReadDir(a.root.FS(), hist); err == nil {
 		for _, e := range es {
 			if strings.HasPrefix(e.Name(), stem+".") {
 				n++
@@ -131,14 +154,14 @@ func (a *app) replaceAnswer(rel, data string) error {
 		}
 	}
 	for ; ; n++ {
-		hist := fmt.Sprintf("%shistory/%s.%04d%s", dir, stem, n, ext)
-		if a.root.Exists(hist) {
+		to := fmt.Sprintf("%s/%s.%04d%s", hist, stem, n, ext)
+		if a.root.Exists(to) {
 			continue
 		}
-		if err := a.root.MkdirAll(path.Dir(hist), 0o755); err != nil {
+		if err := a.root.MkdirAll(hist, 0o755); err != nil {
 			return err
 		}
-		if err := a.root.Rename(rel, hist); err != nil {
+		if err := a.root.Rename(rel, to); err != nil {
 			return err
 		}
 		return a.root.WriteNew(rel, []byte(data), 0o644)
