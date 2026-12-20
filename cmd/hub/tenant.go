@@ -1,0 +1,384 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"learninghub/internal/accounts"
+	"learninghub/internal/ai"
+	"learninghub/internal/ai/procgroup"
+	"learninghub/internal/config"
+	"learninghub/internal/domain"
+	"learninghub/internal/fsx"
+	"learninghub/internal/httpserver"
+	"learninghub/internal/jobs"
+	"learninghub/internal/services/drills"
+	"learninghub/internal/services/evaluation"
+	"learninghub/internal/services/exercises"
+	"learninghub/internal/services/flashcards"
+	"learninghub/internal/services/lessons"
+	"learninghub/internal/services/maintenance"
+	"learninghub/internal/services/projects"
+	"learninghub/internal/services/qa"
+	"learninghub/internal/services/recall"
+	"learninghub/internal/services/roadmaps"
+	"learninghub/internal/services/topics"
+	"learninghub/internal/store"
+	"learninghub/skills"
+)
+
+// tenant is one complete app instance over one data folder: its own files, database, job runner and
+// handler (T23.3). Local mode has exactly one, over base_dir; server mode one per user.
+type tenant struct {
+	db       *store.DB
+	root     *fsx.Root
+	runner   *jobs.Runner
+	h        http.Handler
+	last     atomic.Int64 // unix nanos of the last request
+	cancel   context.CancelFunc
+	bg       sync.WaitGroup
+	closeOne sync.Once
+}
+
+// openTenant wires everything under cfg.BaseDir. run=false builds the handler only (the signed-out guest
+// instance, which renders the login pages and never runs a job).
+func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityManager, run bool) (*tenant, error) {
+	root, err := fsx.OpenRoot(cfg.BaseDir)
+	if err != nil {
+		return nil, err
+	}
+	t := &tenant{root: root}
+	fail := func(err error) (*tenant, error) { t.close(); return nil, err }
+	if err := root.MkdirAll(".app", 0o755); err != nil {
+		return fail(err)
+	}
+	if n := procgroup.Sweep(filepath.Join(cfg.BaseDir, ".app", "work")); n > 0 {
+		slog.Warn("Killed processes left by a previous run", "count", n, "dir", cfg.BaseDir)
+	}
+	dbPath := dbFile(cfg)
+	if _, err := os.Stat(dbPath); errors.Is(err, os.ErrNotExist) {
+		slog.Info("creating NEW database (no app.db found here)", "path", dbPath)
+	}
+	if t.db, err = store.Open(dbPath); err != nil {
+		slog.Error("Failed to initialize database", "path", dbPath, "error", err)
+		return fail(err)
+	}
+	db := t.db
+	slog.Info("Database initialized successfully", "path", dbPath)
+
+	drafts := roadmaps.NewService(db, root)
+	drafts.DraftTTL, drafts.TreeCap, drafts.MaxBytes = cfg.DraftTTL, cfg.Limits.MaxTreeTopics, int(cfg.Limits.MaxRoadmapBytes)
+	if n, err := skills.Install(root); err != nil {
+		slog.Error("Failed to install default skills", "error", err)
+		return fail(err)
+	} else if n > 0 {
+		slog.Info("Installed default AGENTS.md, profile and skills", "files", n)
+	}
+	adapter := newAdapter(cfg, root, httpserver.SavedAdapter(ctx, db, cfg.Adapter.Kind))
+	httpserver.ApplyModels(adapter, httpserver.SavedModels(ctx, db))
+	server := cfg.Mode == "server"
+	var sw *ai.Switch = adapter
+	if server {
+		sw = nil // no tool selector
+	}
+	runner := jobs.New(db, cfg.Jobs.MaxConcurrent)
+	t.runner = runner
+	runner.Files = root
+	runner.AutoRetry, runner.RetryDelay = cfg.Jobs.AutoRetry, cfg.Jobs.RetryDelay
+	runner.OverBudget = jobs.DailyBudget(db.Reader(), cfg.Jobs.DailyTokenBudget)
+	runner.Register(domain.JobKindLesson, (&lessons.Service{
+		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
+		Timeout: cfg.Jobs.TimeoutLesson, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
+		MaxBytes: cfg.Limits.MaxLessonBytes,
+	}).Handle)
+	runner.Register(domain.JobKindExercises, (&exercises.Service{
+		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
+		Timeout: cfg.Jobs.TimeoutExercises, Stall: cfg.Jobs.StallTimeout, Config: cfg.Exercises,
+		MaxSource: cfg.Limits.MaxSourceBytes, ScoreBelow: cfg.Review.ScoreBelow, CheckGoTest: goTestChecker(root, cfg.Evaluation),
+	}).Handle)
+	runner.Register(domain.JobKindEvaluate, (&evaluation.Service{
+		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
+		Timeout: cfg.Jobs.TimeoutEvaluateItem, JobTimeout: cfg.Jobs.TimeoutEvaluate, Stall: cfg.Jobs.StallTimeout, Parallel: cfg.Jobs.EvaluateParallelism,
+		MaxAnswerBytes: cfg.Limits.MaxAnswerBytes, MaxSource: cfg.Limits.MaxSourceBytes,
+		CompileCheck: cfg.Evaluation.CompileCheck, CompileTimeout: cfg.Evaluation.CompileTimeout,
+		RunTests: cfg.Evaluation.RunTests, TestTimeout: cfg.Evaluation.TestTimeout,
+	}).Handle)
+	runner.Register(domain.JobKindQA, (&qa.Service{
+		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
+		Timeout: cfg.Jobs.TimeoutLesson, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
+	}).Handle)
+	runner.Register(domain.JobKindRecall, (&recall.Service{
+		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
+		Timeout: cfg.Jobs.TimeoutLesson, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
+	}).Handle)
+	runner.Register(domain.JobKindFlashcards, (&flashcards.Service{
+		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
+		Timeout: cfg.Jobs.TimeoutLesson, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes, ScoreBelow: cfg.Review.ScoreBelow,
+	}).Handle)
+	runner.Register(domain.JobKindDrills, (&drills.Service{
+		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
+		Timeout: cfg.Jobs.TimeoutLesson, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
+		RunTests: cfg.Evaluation.RunTests, RunTimeout: cfg.Evaluation.TestTimeout,
+	}).Handle)
+	projectSvc := &projects.Service{
+		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
+		Timeout: cfg.Jobs.TimeoutExercises, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
+		RunTests: cfg.Evaluation.RunTests, TestTimeout: cfg.Evaluation.TestTimeout,
+	}
+	runner.Register(domain.JobKindProject, projectSvc.Handle)
+	runner.Register(domain.JobKindProjectEvaluate, projectSvc.Evaluate)
+	analyzer := &roadmaps.Analyzer{
+		Drafts: drafts, Adapter: adapter, Model: cfg.Adapter.Model, Timeout: cfg.Jobs.TimeoutAnalyze, Stall: cfg.Jobs.StallTimeout,
+	}
+	runner.Register(domain.JobKindRoadmapAnalyze, analyzer.Handle)
+	runner.Register(domain.JobKindChapterDetect, analyzer.DetectChapters)
+	// Maintenance at startup and hourly: expired job dirs/logs, daily DB backup, expired import drafts.
+	maint := &maintenance.Service{DB: db, Root: root, LogRetention: time.Duration(cfg.LogRetentionDays) * 24 * time.Hour, KeepBackups: cfg.BackupKeep}
+	topicsSvc := topics.NewService(db, root)
+	topicsSvc.Retention = cfg.Review.Retention
+	t.h = httpserver.NewHandler(sm, drafts, topicsSvc, runner, root,
+		httpserver.Settings{DB: db, Server: server, Adapter: adapter, Switch: sw, Model: cfg.Adapter.Model, SkipPermissions: cfg.Adapter.SkipPermissions, Exercises: cfg.Exercises, MaxAnswerBytes: cfg.Limits.MaxAnswerBytes, MaxViewBytes: cfg.Limits.MaxRoadmapBytes, Editor: cfg.Editor.Command, Review: cfg.Review, Maintenance: maint, CompileCheck: cfg.Evaluation.CompileCheck || cfg.Evaluation.RunTests, RunTests: cfg.Evaluation.RunTests, TokenBudget: cfg.Jobs.DailyTokenBudget, BatchMax: cfg.Jobs.BatchMax, UILanguage: cfg.UILanguage, ContentLanguage: cfg.Language})
+	t.touch()
+	if !run {
+		return t, nil
+	}
+
+	ctx, t.cancel = context.WithCancel(ctx)
+	t.bg.Add(2)
+	go func() {
+		defer t.bg.Done()
+		// T9.15: lessons committed before the search index existed become searchable. Runs here, not
+		// before ListenAndServe, so a large backfill does not delay startup (T10.5); close waits on it.
+		if n, err := lessons.IndexMissing(ctx, db, root); err != nil {
+			slog.Error("Failed to index lesson text for search", "error", err)
+		} else if n > 0 {
+			slog.Info("Indexed lesson text for search", "count", n)
+		}
+		// T21.5: notes of a rebuilt database become searchable again.
+		if n, err := topics.IndexNotes(ctx, db, root); err != nil {
+			slog.Error("Failed to index topic notes for search", "error", err)
+		} else if n > 0 {
+			slog.Info("Indexed topic notes for search", "count", n)
+		}
+		// T21.3: attempts evaluated before attempt_criteria existed (and rebuilt ones) get their rows.
+		if n, err := evaluation.BackfillCriteria(ctx, db, root); err != nil {
+			slog.Error("Failed to backfill attempt criteria", "error", err)
+		} else if n > 0 {
+			slog.Info("Backfilled attempt criteria", "items", n)
+		}
+		for tk := time.NewTicker(time.Hour); ; {
+			if res, err := maint.Run(ctx, time.Now(), false); err != nil {
+				slog.Error("Maintenance failed", "error", err)
+			} else if len(res.Removed) > 0 || res.Backup != "" {
+				slog.Info("Maintenance done", "removed", len(res.Removed), "backup", res.Backup)
+			}
+			if n, err := drafts.PurgeExpired(ctx); err != nil {
+				slog.Error("Failed to purge expired import drafts", "error", err)
+			} else if n > 0 {
+				slog.Info("Purged expired import drafts", "count", n)
+			}
+			select {
+			case <-ctx.Done():
+				tk.Stop()
+				return
+			case <-tk.C:
+			}
+		}
+	}()
+	go func() {
+		defer t.bg.Done()
+		if err := runner.Run(ctx); err != nil {
+			slog.Error("Job runner stopped", "error", err)
+		}
+	}()
+	return t, nil
+}
+
+func (t *tenant) touch() { t.last.Store(time.Now().UnixNano()) }
+
+// close cancels running jobs (process trees killed, recorded as interrupted), waits for the runner and
+// maintenance loop, then closes the database and the folder (CR-I8). Safe to call twice.
+func (t *tenant) close() {
+	t.closeOne.Do(func() {
+		if t.cancel != nil {
+			t.cancel()
+		}
+		t.bg.Wait()
+		if t.db != nil {
+			t.db.Close()
+		}
+		t.root.Close()
+	})
+}
+
+// manager (server mode) hands each signed-in user the tenant over <base>/users/<id>; ids come only from the session (T23.3).
+type manager struct {
+	cfg   config.Config
+	sm    *httpserver.SecurityManager
+	ctx   context.Context
+	guest *tenant // serves /login, /invite and the other signed-out pages; never runs jobs
+	idle  time.Duration
+
+	mu sync.Mutex
+	ts map[int64]*tenant
+}
+
+func newManager(ctx context.Context, cfg config.Config, sm *httpserver.SecurityManager) (*manager, error) {
+	gc := cfg
+	gc.BaseDir = filepath.Join(cfg.BaseDir, ".app", "guest")
+	if err := os.MkdirAll(gc.BaseDir, 0o755); err != nil {
+		return nil, err
+	}
+	g, err := openTenant(ctx, gc, sm, false)
+	if err != nil {
+		return nil, err
+	}
+	return &manager{cfg: cfg, sm: sm, ctx: ctx, guest: g, idle: 30 * time.Minute, ts: map[int64]*tenant{}}, nil
+}
+
+func (m *manager) dir(id int64) string {
+	return filepath.Join(m.cfg.BaseDir, "users", strconv.FormatInt(id, 10))
+}
+
+// get opens the user's tenant on first use; its runner then picks up whatever is queued in that folder.
+func (m *manager) get(id int64) (*tenant, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if t := m.ts[id]; t != nil {
+		return t, nil
+	}
+	if err := os.MkdirAll(m.dir(id), 0o700); err != nil {
+		return nil, err
+	}
+	uc := m.cfg
+	uc.BaseDir = m.dir(id)
+	t, err := openTenant(m.ctx, uc, m.sm, true)
+	if err != nil {
+		return nil, fmt.Errorf("opening data of user %d: %w", id, err)
+	}
+	m.ts[id] = t
+	return t, nil
+}
+
+func (m *manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	id := httpserver.UserID(r)
+	if id == 0 { // the gate lets only public pages through without a session
+		m.guest.h.ServeHTTP(w, r)
+		return
+	}
+	t, err := m.get(id)
+	if err != nil {
+		slog.Error("Opening user data failed", "error", err)
+		http.Error(w, "Service unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	t.touch()
+	t.h.ServeHTTP(w, r)
+}
+
+// sweep closes tenants idle for m.idle (only when they have no running or due job, so nothing can be
+// enqueued between the check and the close) and, given the accounts, removes the folder of a deleted user.
+func (m *manager) sweep(acc *accounts.Store) {
+	if us, err := acc.List(); err == nil {
+		live := map[int64]bool{}
+		for _, u := range us {
+			live[u.ID] = true
+		}
+		m.dropDeleted(live)
+	} else {
+		slog.Error("Listing accounts failed", "error", err)
+	}
+	m.mu.Lock()
+	var old []int64
+	for id, t := range m.ts {
+		if time.Since(time.Unix(0, t.last.Load())) > m.idle {
+			old = append(old, id)
+		}
+	}
+	m.mu.Unlock()
+	for _, id := range old {
+		m.mu.Lock()
+		t := m.ts[id]
+		m.mu.Unlock()
+		if t == nil {
+			continue
+		}
+		err := t.runner.WithIdle(m.ctx, func() error {
+			m.mu.Lock()
+			delete(m.ts, id)
+			m.mu.Unlock()
+			return nil
+		})
+		if err == nil {
+			t.close()
+		}
+	}
+}
+
+// dropDeleted closes and deletes the folder of every user missing from live: runner and database first.
+func (m *manager) dropDeleted(live map[int64]bool) {
+	ents, _ := os.ReadDir(filepath.Join(m.cfg.BaseDir, "users"))
+	for _, e := range ents {
+		id, err := strconv.ParseInt(e.Name(), 10, 64)
+		if err != nil || live[id] {
+			continue
+		}
+		m.mu.Lock()
+		t := m.ts[id]
+		delete(m.ts, id)
+		m.mu.Unlock()
+		if t != nil {
+			t.close()
+		}
+		if err := os.RemoveAll(m.dir(id)); err != nil { // path is built from an integer under base_dir/users
+			slog.Error("Removing data of a deleted user failed", "user", id, "error", err)
+		} else {
+			slog.Info("Removed data of a deleted user", "user", id)
+		}
+	}
+}
+
+// start reopens users whose folder exists (so queued jobs resume after a restart) and keeps sweeping.
+func (m *manager) start(acc *accounts.Store) {
+	m.sweep(acc)
+	if us, err := acc.List(); err == nil {
+		for _, u := range us {
+			if _, err := os.Stat(m.dir(u.ID)); err == nil && !u.Disabled {
+				if _, err := m.get(u.ID); err != nil {
+					slog.Error("Reopening user data failed", "user", u.ID, "error", err)
+				}
+			}
+		}
+	}
+	go func() {
+		for tk := time.NewTicker(time.Minute); ; {
+			select {
+			case <-m.ctx.Done():
+				tk.Stop()
+				return
+			case <-tk.C:
+				m.sweep(acc)
+			}
+		}
+	}()
+}
+
+func (m *manager) close() {
+	m.mu.Lock()
+	ts := m.ts
+	m.ts = map[int64]*tenant{}
+	m.mu.Unlock()
+	for _, t := range ts {
+		t.close()
+	}
+	m.guest.close()
+}

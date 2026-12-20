@@ -11,6 +11,7 @@ import (
 	"learninghub/internal/schema"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -26,26 +27,13 @@ import (
 	"learninghub/internal/ai/antigravity"
 	"learninghub/internal/ai/procgroup"
 	"learninghub/internal/config"
-	"learninghub/internal/domain"
 	"learninghub/internal/fsx"
 	"learninghub/internal/httpserver"
-	"learninghub/internal/jobs"
 	"learninghub/internal/services/archive"
-	"learninghub/internal/services/drills"
 	"learninghub/internal/services/evaluation"
-	"learninghub/internal/services/exercises"
-	"learninghub/internal/services/flashcards"
-	"learninghub/internal/services/lessons"
-	"learninghub/internal/services/maintenance"
-	"learninghub/internal/services/projects"
-	"learninghub/internal/services/qa"
 	"learninghub/internal/services/rebuild"
-	"learninghub/internal/services/recall"
-	"learninghub/internal/services/roadmaps"
-	"learninghub/internal/services/topics"
 	"learninghub/internal/signals"
 	"learninghub/internal/store"
-	"learninghub/skills"
 
 	"github.com/gofrs/flock"
 )
@@ -473,157 +461,37 @@ func runServe(args []string) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), shutdownSignals...)
 	defer cancel()
 
-	// Initialize database
-	dbPath := dbFile(cfg)
-	if _, err := os.Stat(dbPath); errors.Is(err, os.ErrNotExist) {
-		slog.Info("creating NEW database (no app.db found here)", "path", dbPath)
-	}
-	db, err := store.Open(dbPath)
-	if err != nil {
-		slog.Error("Failed to initialize database", "path", dbPath, "error", err)
-		return err
-	}
-	defer db.Close()
-
-	slog.Info("Database initialized successfully", "path", dbPath)
-
 	sm, err := httpserver.NewSecurityManager(cfg.Listen)
 	if err != nil {
 		slog.Error("Failed to initialize security manager", "error", err)
 		return err
 	}
-	drafts := roadmaps.NewService(db, root)
-	drafts.DraftTTL, drafts.TreeCap, drafts.MaxBytes = cfg.DraftTTL, cfg.Limits.MaxTreeTopics, int(cfg.Limits.MaxRoadmapBytes)
 	sm.MaxUpload = cfg.Limits.MaxRoadmapBytes
-
-	if n, err := skills.Install(root); err != nil {
-		slog.Error("Failed to install default skills", "error", err)
-		return err
-	} else if n > 0 {
-		slog.Info("Installed default AGENTS.md, profile and skills", "files", n)
-	}
-	adapter := newAdapter(cfg, root, httpserver.SavedAdapter(ctx, db, cfg.Adapter.Kind))
-	httpserver.ApplyModels(adapter, httpserver.SavedModels(ctx, db))
-	server := cfg.Mode == "server"
 	sm.PublicOrigin = cfg.Server.PublicOrigin
-	if server {
+	var handler http.Handler
+	if cfg.Mode == "server" {
 		if sm.Accounts, err = accounts.Open(accountsFile(cfg)); err != nil {
 			slog.Error("Failed to open accounts.db", "error", err)
 			return err
 		}
 		defer sm.Accounts.Close()
+		m, err := newManager(ctx, cfg, sm)
+		if err != nil {
+			slog.Error("Failed to open the server's data", "error", err)
+			return err
+		}
+		defer m.close()
+		m.start(sm.Accounts)
+		handler = m
+	} else {
+		t, err := openTenant(ctx, cfg, sm, true)
+		if err != nil {
+			return err
+		}
+		defer t.close() // cancels running jobs, waits for the runner, then closes the database
+		handler = t.h
 	}
-	var sw *ai.Switch = adapter
-	if server {
-		sw = nil // no tool selector
-	}
-	runner := jobs.New(db, cfg.Jobs.MaxConcurrent)
-	runner.Files = root
-	runner.AutoRetry, runner.RetryDelay = cfg.Jobs.AutoRetry, cfg.Jobs.RetryDelay
-	runner.OverBudget = jobs.DailyBudget(db.Reader(), cfg.Jobs.DailyTokenBudget)
-	runner.Register(domain.JobKindLesson, (&lessons.Service{
-		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
-		Timeout: cfg.Jobs.TimeoutLesson, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
-		MaxBytes: cfg.Limits.MaxLessonBytes,
-	}).Handle)
-	runner.Register(domain.JobKindExercises, (&exercises.Service{
-		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
-		Timeout: cfg.Jobs.TimeoutExercises, Stall: cfg.Jobs.StallTimeout, Config: cfg.Exercises,
-		MaxSource: cfg.Limits.MaxSourceBytes, ScoreBelow: cfg.Review.ScoreBelow, CheckGoTest: goTestChecker(root, cfg.Evaluation),
-	}).Handle)
-	runner.Register(domain.JobKindEvaluate, (&evaluation.Service{
-		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
-		Timeout: cfg.Jobs.TimeoutEvaluateItem, JobTimeout: cfg.Jobs.TimeoutEvaluate, Stall: cfg.Jobs.StallTimeout, Parallel: cfg.Jobs.EvaluateParallelism,
-		MaxAnswerBytes: cfg.Limits.MaxAnswerBytes, MaxSource: cfg.Limits.MaxSourceBytes,
-		CompileCheck: cfg.Evaluation.CompileCheck, CompileTimeout: cfg.Evaluation.CompileTimeout,
-		RunTests: cfg.Evaluation.RunTests, TestTimeout: cfg.Evaluation.TestTimeout,
-	}).Handle)
-	runner.Register(domain.JobKindQA, (&qa.Service{
-		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
-		Timeout: cfg.Jobs.TimeoutLesson, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
-	}).Handle)
-	runner.Register(domain.JobKindRecall, (&recall.Service{
-		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
-		Timeout: cfg.Jobs.TimeoutLesson, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
-	}).Handle)
-	runner.Register(domain.JobKindFlashcards, (&flashcards.Service{
-		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
-		Timeout: cfg.Jobs.TimeoutLesson, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes, ScoreBelow: cfg.Review.ScoreBelow,
-	}).Handle)
-	runner.Register(domain.JobKindDrills, (&drills.Service{
-		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
-		Timeout: cfg.Jobs.TimeoutLesson, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
-		RunTests: cfg.Evaluation.RunTests, RunTimeout: cfg.Evaluation.TestTimeout,
-	}).Handle)
-	projectSvc := &projects.Service{
-		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
-		Timeout: cfg.Jobs.TimeoutExercises, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
-		RunTests: cfg.Evaluation.RunTests, TestTimeout: cfg.Evaluation.TestTimeout,
-	}
-	runner.Register(domain.JobKindProject, projectSvc.Handle)
-	runner.Register(domain.JobKindProjectEvaluate, projectSvc.Evaluate)
-	analyzer := &roadmaps.Analyzer{
-		Drafts: drafts, Adapter: adapter, Model: cfg.Adapter.Model, Timeout: cfg.Jobs.TimeoutAnalyze, Stall: cfg.Jobs.StallTimeout,
-	}
-	runner.Register(domain.JobKindRoadmapAnalyze, analyzer.Handle)
-	runner.Register(domain.JobKindChapterDetect, analyzer.DetectChapters)
-	// Maintenance at startup and hourly: expired job dirs/logs, daily DB backup, expired import drafts.
-	maint := &maintenance.Service{DB: db, Root: root, LogRetention: time.Duration(cfg.LogRetentionDays) * 24 * time.Hour, KeepBackups: cfg.BackupKeep}
-	topicsSvc := topics.NewService(db, root)
-	topicsSvc.Retention = cfg.Review.Retention
-	srv := httpserver.NewServer(cfg.Listen, sm, drafts, topicsSvc, runner, root,
-		httpserver.Settings{DB: db, Server: server, Adapter: adapter, Switch: sw, Model: cfg.Adapter.Model, SkipPermissions: cfg.Adapter.SkipPermissions, Exercises: cfg.Exercises, MaxAnswerBytes: cfg.Limits.MaxAnswerBytes, MaxViewBytes: cfg.Limits.MaxRoadmapBytes, Editor: cfg.Editor.Command, Review: cfg.Review, Maintenance: maint, CompileCheck: cfg.Evaluation.CompileCheck || cfg.Evaluation.RunTests, RunTests: cfg.Evaluation.RunTests, TokenBudget: cfg.Jobs.DailyTokenBudget, BatchMax: cfg.Jobs.BatchMax, UILanguage: cfg.UILanguage, ContentLanguage: cfg.Language})
-	maintDone := make(chan struct{})
-	go func() {
-		defer close(maintDone)
-		// T9.15: lessons committed before the search index existed become searchable. Runs here, not
-		// before ListenAndServe, so a large backfill does not delay startup (T10.5); shutdown waits on maintDone.
-		if n, err := lessons.IndexMissing(ctx, db, root); err != nil {
-			slog.Error("Failed to index lesson text for search", "error", err)
-		} else if n > 0 {
-			slog.Info("Indexed lesson text for search", "count", n)
-		}
-		// T21.5: notes of a rebuilt database become searchable again.
-		if n, err := topics.IndexNotes(ctx, db, root); err != nil {
-			slog.Error("Failed to index topic notes for search", "error", err)
-		} else if n > 0 {
-			slog.Info("Indexed topic notes for search", "count", n)
-		}
-		// T21.3: attempts evaluated before attempt_criteria existed (and rebuilt ones) get their rows.
-		if n, err := evaluation.BackfillCriteria(ctx, db, root); err != nil {
-			slog.Error("Failed to backfill attempt criteria", "error", err)
-		} else if n > 0 {
-			slog.Info("Backfilled attempt criteria", "items", n)
-		}
-		for t := time.NewTicker(time.Hour); ; {
-			if res, err := maint.Run(ctx, time.Now(), false); err != nil {
-				slog.Error("Maintenance failed", "error", err)
-			} else if len(res.Removed) > 0 || res.Backup != "" {
-				slog.Info("Maintenance done", "removed", len(res.Removed), "backup", res.Backup)
-			}
-			if n, err := drafts.PurgeExpired(ctx); err != nil {
-				slog.Error("Failed to purge expired import drafts", "error", err)
-			} else if n > 0 {
-				slog.Info("Purged expired import drafts", "count", n)
-			}
-			select {
-			case <-ctx.Done():
-				t.Stop()
-				return
-			case <-t.C:
-			}
-		}
-	}()
-	runnerDone := make(chan struct{})
-	go func() {
-		defer close(runnerDone)
-		if err := runner.Run(ctx); err != nil {
-			slog.Error("Job runner stopped", "error", err)
-		}
-	}()
-	// Runs before the deferred db.Close: running jobs are cancelled (process trees killed) and recorded,
-	// and the maintenance loop completes before the database connection closes (CR-I8).
-	defer func() { cancel(); <-runnerDone; <-maintDone }()
+	srv := httpserver.Wrap(cfg.Listen, sm, handler)
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()

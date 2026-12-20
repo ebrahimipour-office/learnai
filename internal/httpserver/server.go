@@ -20,6 +20,12 @@ import (
 
 // NewServer builds the HTTP server with every route behind SecurityMiddleware (Section 8).
 func NewServer(addr string, sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Service, runner *jobs.Runner, root *fsx.Root, settings Settings) *http.Server {
+	return Wrap(addr, sm, NewHandler(sm, drafts, topicList, runner, root, settings))
+}
+
+// NewHandler is the route table of one app instance, without the security middleware: server mode
+// builds one per user and puts a single SecurityMiddleware in front of them all (T23.3).
+func NewHandler(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Service, runner *jobs.Runner, root *fsx.Root, settings Settings) http.Handler {
 	a := newApp(sm, drafts, topicList, runner, root, settings)
 	static, err := fs.Sub(ui.FS, "static")
 	if err != nil {
@@ -123,9 +129,14 @@ func NewServer(addr string, sm *SecurityManager, drafts *roadmaps.Service, topic
 	// ReadTimeout and WriteTimeout are intentionally unset on this loopback server:
 	// WriteTimeout would prematurely cut off synchronous operations like adapter probing (~90s),
 	// while ReadHeaderTimeout (10s) and IdleTimeout (120s) protect against slowloris attacks on headers.
+	return mux
+}
+
+// Wrap puts h behind SecurityMiddleware in an http.Server.
+func Wrap(addr string, sm *SecurityManager, h http.Handler) *http.Server {
 	return &http.Server{
 		Addr:              addr,
-		Handler:           sm.SecurityMiddleware(mux),
+		Handler:           sm.SecurityMiddleware(h),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}

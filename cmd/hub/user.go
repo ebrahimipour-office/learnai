@@ -79,6 +79,7 @@ func runUser(args []string) {
 		if _, err := st.Delete(email); err != nil {
 			die(err)
 		}
+		fmt.Println("Account deleted. The running server (or the next start) closes the user's jobs and database, then removes their folder.")
 	case "list":
 		us, err := st.List()
 		if err != nil {
