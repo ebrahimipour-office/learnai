@@ -508,3 +508,41 @@ func TestRecoveredJobIsRetried(t *testing.T) {
 	}
 	waitStatus(t, db, next, domain.JobStatusSucceeded)
 }
+
+// AC-8 (T23.6): runners of several users share one cap, and every user's work still finishes.
+func TestGlobalCapAcrossRunners(t *testing.T) {
+	global := make(chan struct{}, 2)
+	var inFlight, peak atomic.Int32
+	h := func(context.Context, jobs.Job) error {
+		n := inFlight.Add(1)
+		defer inFlight.Add(-1)
+		for p := peak.Load(); n > p && !peak.CompareAndSwap(p, n); p = peak.Load() {
+		}
+		time.Sleep(150 * time.Millisecond)
+		return nil
+	}
+	type u struct {
+		db  *store.DB
+		ids []int64
+	}
+	var us []u
+	for range 3 {
+		r, db := newRunner(t)
+		r.Global = global
+		r.Register(domain.JobKindLesson, h)
+		x := u{db: db}
+		for _, s := range []string{"topic:1", "topic:2"} {
+			x.ids = append(x.ids, enqueue(t, r, s))
+		}
+		start(t, r)
+		us = append(us, x)
+	}
+	for _, x := range us {
+		for _, id := range x.ids {
+			waitStatus(t, x.db, id, domain.JobStatusSucceeded)
+		}
+	}
+	if p := peak.Load(); p > 2 || p < 2 {
+		t.Errorf("global cap 2 but peak %d", p)
+	}
+}

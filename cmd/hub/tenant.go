@@ -95,6 +95,13 @@ func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 	runner := jobs.New(db, cfg.Jobs.MaxConcurrent)
 	t.runner = runner
 	runner.Files = root
+	if uid > 0 {
+		runner.Global = globalSlots(cfg.Server.MaxConcurrentJobs)
+		if q := cfg.Server.DiskQuotaMB << 20; q > 0 {
+			admit := quota(cfg.BaseDir, q)
+			runner.Admit, drafts.Admit = admit, admit
+		}
+	}
 	runner.AutoRetry, runner.RetryDelay = cfg.Jobs.AutoRetry, cfg.Jobs.RetryDelay
 	runner.OverBudget = jobs.DailyBudget(db.Reader(), cfg.Jobs.DailyTokenBudget)
 	var keys httpserver.KeyStore
@@ -231,6 +238,17 @@ func (t *tenant) close() {
 }
 
 // manager (server mode) hands each signed-in user the tenant over <base>/users/<id>; ids come only from the session (T23.3).
+var (
+	slotsOnce sync.Once
+	slots     chan struct{}
+)
+
+// globalSlots is the one job semaphore shared by all users' runners (server.max_concurrent_jobs, T23.6).
+func globalSlots(n int) chan struct{} {
+	slotsOnce.Do(func() { slots = make(chan struct{}, max(n, 1)) })
+	return slots
+}
+
 type manager struct {
 	cfg   config.Config
 	sm    *httpserver.SecurityManager

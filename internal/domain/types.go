@@ -1,6 +1,9 @@
 package domain
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // Common domain errors
 var (
@@ -10,6 +13,7 @@ var (
 	ErrImmutableFile     = errors.New("file is immutable and cannot be overwritten")
 	ErrNothingToEvaluate = errors.New("nothing to evaluate: no new or modified answers found")
 	ErrInvalidInput      = errors.New("invalid input")
+	ErrQuota             = fmt.Errorf("%w: disk quota exceeded; delete something first", ErrInvalidInput)
 	ErrInvalidState      = errors.New("invalid entity state transition")
 )
 

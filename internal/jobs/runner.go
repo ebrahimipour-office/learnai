@@ -104,6 +104,10 @@ type Runner struct {
 	RetryDelay time.Duration
 	// OverBudget, when set, is asked before each claim; true leaves jobs queued (T17.2).
 	OverBudget func(ctx context.Context) bool
+	// Global, when set, is a semaphore shared by every user's runner: one slot is held per running job (T23.6).
+	Global chan struct{}
+	// Admit, when set, can refuse a new job (disk quota, T23.6).
+	Admit func() error
 }
 
 // autoRetryCodes are the failures that usually pass by waiting (T10.8); others need the user.
@@ -198,6 +202,11 @@ func (r *Runner) WithIdle(ctx context.Context, fn func() error) error {
 func (r *Runner) enqueue(ctx context.Context, j Job, retryOf int64, autoAttempt int) (id int64, err error) {
 	if j.Scope == "" {
 		return 0, fmt.Errorf("%w: empty job scope", domain.ErrInvalidInput)
+	}
+	if r.Admit != nil && retryOf == 0 {
+		if err := r.Admit(); err != nil {
+			return 0, err
+		}
 	}
 	if len(j.Params) == 0 {
 		j.Params = json.RawMessage(`{}`)
@@ -368,6 +377,13 @@ func (r *Runner) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		}
+		if r.Global != nil {
+			select {
+			case r.Global <- struct{}{}:
+			case <-ctx.Done():
+				return nil
+			}
+		}
 		var j *Job
 		var err error
 		// Asked fresh before every claim: a cached answer let a job enqueued right after the budget ran out start.
@@ -375,6 +391,7 @@ func (r *Runner) Run(ctx context.Context) error {
 			j, err = r.claim(ctx)
 		}
 		if j == nil {
+			r.releaseGlobal()
 			<-sem
 			if err != nil && ctx.Err() == nil {
 				slog.Error("Claiming next job failed", "error", err)
@@ -390,9 +407,15 @@ func (r *Runner) Run(ctx context.Context) error {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			defer func() { <-sem }()
+			defer func() { r.releaseGlobal(); <-sem }()
 			r.execute(ctx, *j)
 		}()
+	}
+}
+
+func (r *Runner) releaseGlobal() {
+	if r.Global != nil {
+		<-r.Global
 	}
 }
 

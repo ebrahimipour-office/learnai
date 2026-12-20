@@ -79,6 +79,7 @@ type Service struct {
 	root *fsx.Root
 	Now  func() time.Time // replaceable in tests
 	// DraftTTL, TreeCap and MaxBytes come from config draft_ttl, limits.max_tree_topics and limits.max_roadmap_bytes.
+	Admit    func() error // disk quota gate (T23.6)
 	DraftTTL time.Duration
 	TreeCap  int
 	MaxBytes int
@@ -101,6 +102,11 @@ func (s *Service) CreateReimport(ctx context.Context, roadmapID int64, name stri
 }
 
 func (s *Service) createDraft(ctx context.Context, roadmapID int64, name string, content []byte) (string, error) {
+	if s.Admit != nil {
+		if err := s.Admit(); err != nil {
+			return "", err
+		}
+	}
 	name = filepath.Base(strings.ReplaceAll(name, `\`, "/"))
 	ext := strings.ToLower(filepath.Ext(name))
 	switch {

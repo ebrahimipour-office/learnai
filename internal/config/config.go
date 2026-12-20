@@ -49,6 +49,7 @@ type Config struct {
 type ServerConfig struct {
 	PublicOrigin      string `toml:"public_origin"`       // https://host[:port], what browsers see; Host and Origin are checked against it
 	MaxConcurrentJobs int    `toml:"max_concurrent_jobs"` // across all users (T23.6)
+	DiskQuotaMB       int64  `toml:"disk_quota_mb"`       // soft per-user quota; new roadmaps and jobs are refused above it (T23.6)
 	MasterKeyFile     string `toml:"master_key_file"`     // base64 32-byte key encrypting users' API keys; LEARNINGHUB_MASTER_KEY wins; must be outside base_dir
 }
 
@@ -143,7 +144,7 @@ func DefaultConfig(defaultBaseDir string) Config {
 	return Config{
 		BaseDir:          defaultBaseDir,
 		Listen:           "127.0.0.1:8787",
-		Server:           ServerConfig{MaxConcurrentJobs: 4},
+		Server:           ServerConfig{MaxConcurrentJobs: 4, DiskQuotaMB: 500},
 		Language:         "fa",
 		UILanguage:       "fa",
 		LogRetentionDays: 30,
