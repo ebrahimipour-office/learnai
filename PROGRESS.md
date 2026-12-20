@@ -1276,12 +1276,13 @@
   - **آزمون:** `cmd/hub/main_test.go`، ساخت darwin در CI.
   - **پرسش از کاربر:** نسخه macOS لازم است؟ — پاسخ (۲۰ دسامبر ۲۰۲۶): بله، ساخته شود.
   - **انجام شد (۲۰ دسامبر ۲۰۲۶):** `runServe` پس از قفل با `net.Listen` پورت را می‌گیرد و `srv.Serve(ln)` اجرا می‌کند؛ پورت اشغال ⇐ پیام ساده با نشانی و کلید `listen` روی stderr و کد ۱، پیش از باز کردن دیتابیس. لاگ JSON از stdout به stderr رفت؛ stdout فقط یک خط `LearningHub is running at http://…` دارد. `--open` با `exec.Command` و آرگومان ثابت (`xdg-open`، `open`، `rundll32`) و `Start` بدون انتظار؛ شکست فقط یادداشت روی stderr. `make release` حالا `dist/hub-macos-arm64` و `dist/hub-macos-amd64` را هم می‌سازد و بررسی VCS را برای هر چهار باینری در یک حلقه انجام می‌دهد؛ CI هر دو ساخت darwin را اجرا می‌کند (فقط ساخت). INSTALL.md: نام باینری‌های مک با «آزموده نشده»، خط نشانی، `--open` و پیام پورت اشغال. آزمون: `TestServeExitsNonZeroWhenPortTaken` (متن پیام)، `TestServePrintsURLAndSurvivesOpenFailure` (یک‌بار نشانی پس از bind، بدون JSON در stdout، `--open` با PATH خالی سرور را نمی‌خواباند)، `TestCR56_DistArtifactsVerification` شامل باینری‌های مک. **اجرا روی مک آزموده نشده است.**
-- [ ] **T22.23** (F-30، P3، کوچک، پس از T22.12): مرور با صفحه‌کلید و صفحه‌خوان
+- [x] **T22.23** (F-30، P3، کوچک، پس از T22.12): مرور با صفحه‌کلید و صفحه‌خوان
   - **مشکل:** مرور هر کارت چند حرکت ماوس می‌خواهد؛ تقویم فعالیت فقط با رنگ خوانده می‌شود و زبان محتوا اعلام نمی‌شود.
   - **فایل‌ها:** `app.js`، `items.html`، `review.html`، `insights.html`، تابع `contentLang` کنار `contentDir`.
   - **معیار پذیرش:** Space پاسخ را نشان دهد و ۱ تا ۴ یک بار نمره دهد، حتی با نگه داشتن کلید؛ درون کادر متن کلیدها فقط تایپ کنند؛ درس فارسی در رابط انگلیسی `lang="fa"` داشته باشد؛ خلاصه متنی تقویم و نام `<meter>` باشد.
   - **آزمون:** آزمون node در `server_test.go`، `insights_test.go`، `review_test.go`؛ Playwright فقط با صفحه‌کلید.
   - **پرسش از کاربر:** ندارد.
+  - **انجام شد (۲۰ دسامبر ۲۰۲۶):** `app.js`: Space اولین پاسخ پنهان کارت را باز می‌کند و ۱ تا ۴ (ردیف بالا یا Numpad) کارت باز را یک بار نمره می‌دهد (`ev.repeat` و فشار دوم پس از ارسال بی‌اثر؛ درون کادر متن، روی دکمه/پیوند/summary و با Ctrl/Alt/Shift/Meta هیچ). راهنمای `?` دو سطر تازه دارد. تابع قالب `contentLang` (زبان محتوا از تنظیمات) کنار `contentDir`: همه عناصر `dir="{{contentDir}}"` اکنون `lang` هم دارند. تقویم فعالیت یک خط خلاصه «در n روز تمرین کرده‌اید» دارد (`activeDays`)؛ `<meter>` دسته‌ها در insights نام (`aria-label`) گرفت. آزمون: بخش T22.23 در `TestSearchHighlightAndShortcuts` (node)، `TestContentDir` به‌روز. **Playwright فقط با صفحه‌کلید اجرا نشد.**
 - [ ] **T22.24** (F-31، P3، متوسط، آخرین تسک فاز): مستندات هماهنگ با محصول
   - **مشکل:** README چند ادعای نادرست دارد و بسیاری از قابلیت‌ها را نام نمی‌برد؛ بخش‌هایی از سند فنی کهنه است.
   - **فایل‌ها:** `README.md`، `INSTALL.md`، `technical-design-document.md`، `PROJECT_REVIEW.md`، یک آزمون برای کلیدهای config.

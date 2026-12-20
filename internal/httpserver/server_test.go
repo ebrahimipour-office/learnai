@@ -801,11 +801,12 @@ function texts(n, out = []) { for (const k of n.kids) k instanceof Text ? out.pu
 function run(search, article) {
   const listeners = {};
   let scrolled = null, focused = false, clicked = null, modal = false, href = null;
+  const grades = []; const card = { open: false }; const form = { dataset: {}, querySelector: (q) => ({ click() { grades.push(q); } }) };
   const links = { 'a[rel="prev"]': { click() { clicked = "prev"; } }, 'a[rel="next"]': { click() { clicked = "next"; } } };
   const document = {
-    addEventListener(evt, fn) { listeners[evt] = fn; },
+    addEventListener(evt, fn) { (listeners[evt] ||= []).push(fn); },
     querySelectorAll: (s) => (s === "article.md" && article ? [article] : []),
-    querySelector: (s) => (s === "input[type=search]" ? (search.input ? { focus() { focused = true; } } : null) : links[s]),
+    querySelector: (s) => s.includes("details:not([open])") ? (card.open ? null : card) : s.includes("details[open]") ? (card.open ? form : null) : (s === "input[type=search]" ? (search.input ? { focus() { focused = true; } } : null) : links[s]),
     getElementById: (id) => (id === "shortcuts" ? { showModal() { modal = true; } } : null),
     createElement: (tag) => { const m = new El(tag); m.scrollIntoView = () => { scrolled = m; }; return m; },
     createTreeWalker: (root) => { const all = texts(root); let i = 0; return { nextNode: () => all[i++] || null }; },
@@ -814,9 +815,9 @@ function run(search, article) {
   const location = { search: search.q, set href(v) { href = v; } };
   new Function("document", "location", "NodeFilter", code)(document, location, { SHOW_TEXT: 4 });
   const key = (code, extra = {}) => { let prevented = false;
-    listeners.keydown({ code, shiftKey: false, target: { closest: () => extra.inField || null }, preventDefault() { prevented = true; }, ...extra });
+    for (const fn of listeners.keydown) fn({ code, shiftKey: false, target: { closest: () => extra.inField || null }, preventDefault() { prevented = true; }, ...extra });
     return prevented; };
-  return { key, get: () => ({ scrolled, focused, clicked, modal, href }) };
+  return { key, card, grades, get: () => ({ scrolled, focused, clicked, modal, href }) };
 }
 const mk = () => new El("article", [new El("p", ["Use a WaitGroup; waitgroup.Wait() blocks."]), new El("pre", [new El("code", ["var wg sync.WaitGroup"], { class: "WaitGroup" })])]);
 let a = mk(), r = run({ q: "?q=WaitGroup" }, a);
@@ -838,6 +839,17 @@ r = run({ q: "", input: true });
 if (r.key("Slash", { inField: {} }) || r.get().focused) process.exit(10); // typing in a field: no shortcut
 if (r.key("BracketLeft", { ctrlKey: true }) || r.get().clicked) process.exit(11);
 if (r.key("KeyA")) process.exit(12);
+// T22.23: Space reveals the first hidden answer; 1-4 grade once; typing, repeats and modifiers are ignored.
+r = run({ q: "" });
+if (r.key("Digit3") || r.grades.length) process.exit(14); // nothing open: digit is not ours
+if (r.key("Space", { inField: {} }) || r.card.open) process.exit(15);
+if (!r.key("Space") || !r.card.open) process.exit(16);
+if (r.key("Digit2", { inField: {} }) || r.grades.length) process.exit(17);
+if (r.key("Digit3", { repeat: true }) !== true || r.grades.length) process.exit(18);
+r.key("Digit3"); r.key("Numpad4"); r.key("Digit1");
+if (r.grades.join() !== 'button[value="3"]') process.exit(19); // one grade per form, however many presses
+r = run({ q: "" }); r.card.open = true;
+if (r.key("Digit1", { shiftKey: true }) || r.key("Digit1", { ctrlKey: true }) || r.grades.length) process.exit(20);
 `
 	if out, err := exec.Command(nodePath, "-e", script, appJS, faCatalogJSON(t)).CombinedOutput(); err != nil {
 		t.Fatalf("node highlight/shortcut test failed (%v): %s", err, out)

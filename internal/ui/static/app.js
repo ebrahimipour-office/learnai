@@ -106,6 +106,25 @@ document.addEventListener("keydown", (ev) => {
   ev.preventDefault(); // keep "/" out of the field it focuses
   act();
 });
+// T22.23: Space shows the first hidden card answer, 1-4 grade the open one. Held keys (ev.repeat) and a second press
+// after the form was submitted do nothing; typing in a field and focused buttons/links/summaries keep their own keys.
+document.addEventListener("keydown", (ev) => {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey || ev.target.closest?.("input, textarea, select, button, a, summary, [contenteditable], dialog")) return;
+  const digit = /^(?:Digit|Numpad)([1-4])$/.exec(ev.code);
+  if (ev.code === "Space") {
+    const d = document.querySelector(".card-item details:not([open]):has(form.grade)");
+    if (!d) return;
+    ev.preventDefault();
+    d.open = true;
+  } else if (digit) {
+    const f = document.querySelector(".card-item details[open] form.grade");
+    if (!f) return;
+    ev.preventDefault();
+    if (ev.repeat || f.dataset.sent) return;
+    f.dataset.sent = "1";
+    f.querySelector(`button[value="${digit[1]}"]`)?.click();
+  }
+});
 // T10.14: topic groups the user closed stay closed; T15.1: roadmap cards the user opened stay open
 // (per browser; storage may be blocked).
 function storedSet(key) {

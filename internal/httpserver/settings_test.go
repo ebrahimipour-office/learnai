@@ -563,8 +563,8 @@ func TestSettingsUILanguage(t *testing.T) {
 // CR-71: .md containers take their dir from the content language (config language), not the UI's.
 func TestContentDir(t *testing.T) {
 	for _, c := range []struct{ content, ui, html, md string }{
-		{"fa", "en", `<html lang="en" dir="ltr">`, `<article class="md" dir="rtl">`},
-		{"en", "fa", `<html lang="fa" dir="rtl">`, `<article class="md" dir="ltr">`},
+		{"fa", "en", `<html lang="en" dir="ltr">`, `<article class="md" dir="rtl" lang="fa">`},
+		{"en", "fa", `<html lang="fa" dir="rtl">`, `<article class="md" dir="ltr" lang="en">`},
 	} {
 		e := newEnv(t, func(s *httpserver.Settings) { s.ContentLanguage, s.UILanguage = c.content, c.ui })
 		e.seedTopics()

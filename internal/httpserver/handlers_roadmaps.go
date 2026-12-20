@@ -242,7 +242,17 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 		"lang":          a.uiLang,
 		"dir":           func() string { return i18n.Dir(a.uiLang()) },
 		"contentDir":    func() string { return i18n.ContentDir(cmp.Or(settings.ContentLanguage, "fa")) },
-		"jsCatalog":     func() map[string]string { return i18n.JS(a.uiLang()) },
+		"contentLang":   func() string { return cmp.Or(settings.ContentLanguage, "fa") },
+		"activeDays": func(g []actDay) int {
+			n := 0
+			for _, d := range g {
+				if d.Level > 0 {
+					n++
+				}
+			}
+			return n
+		},
+		"jsCatalog": func() map[string]string { return i18n.JS(a.uiLang()) },
 		"item": func(topicID int64, csrf, ret string, x any) itemData {
 			return itemData{TopicID: topicID, CSRF: csrf, Return: ret, X: x}
 		},
