@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"learninghub/internal/schema"
 	"log/slog"
+	"net"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -405,6 +407,7 @@ func runRebuild(args []string) {
 func runServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	configPath := fs.String("config", "", "Path to config.toml (default: %APPDATA%\\LearningHub\\config.toml or ~/.config/learninghub/config.toml)")
+	openBrowser := fs.Bool("open", false, "Open the app in the default browser once it is listening")
 	_ = fs.Parse(args)
 
 	cfg, err := loadConfig(*configPath)
@@ -413,8 +416,8 @@ func runServe(args []string) error {
 		return err
 	}
 
-	// Setup slog JSON logger
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	// JSON logs go to stderr; stdout carries only the plain address line (F-29).
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(logger)
 
 	// Ensure .app internal directory exists for lock file and runtime state
@@ -449,6 +452,13 @@ func runServe(args []string) error {
 	if n := procgroup.Sweep(filepath.Join(appDir, "work")); n > 0 {
 		slog.Warn("Killed processes left by a previous run", "count", n)
 	}
+	// Bind before anything else starts, so a busy port fails fast with a plain sentence (F-29).
+	ln, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "\nCannot start: could not listen on %s (%v).\nAnother program may be using this port. Stop it, or set another port with the `listen` key in config.toml.\n\n", cfg.Listen, err)
+		return err
+	}
+	defer ln.Close()
 
 	slog.Info("Starting LearningHub server",
 		"version", Version,
@@ -600,8 +610,13 @@ func runServe(args []string) error {
 	defer func() { cancel(); <-runnerDone; <-maintDone }()
 
 	errCh := make(chan error, 1)
-	go func() { errCh <- srv.ListenAndServe() }()
-	slog.Info("Listening", "url", "http://"+cfg.Listen)
+	go func() { errCh <- srv.Serve(ln) }()
+	url := "http://" + cfg.Listen
+	slog.Info("Listening", "url", url)
+	fmt.Printf("LearningHub is running at %s (Ctrl+C to stop)\n", url)
+	if *openBrowser {
+		openURL(url)
+	}
 
 	select {
 	case err := <-errCh:
@@ -617,6 +632,31 @@ func runServe(args []string) error {
 		slog.Error("Graceful shutdown failed", "error", err)
 	}
 	return nil
+}
+
+// openURL starts the OS browser opener with fixed arguments, never a shell; a failure is only a note.
+func openURL(url string) {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	case "darwin":
+		cmd = exec.Command("open", url)
+	default:
+		cmd = exec.Command("xdg-open", url)
+	}
+	note := func(err error) {
+		fmt.Fprintf(os.Stderr, "Could not open a browser (%v); open %s yourself.\n", err, url)
+	}
+	if err := cmd.Start(); err != nil {
+		note(err)
+		return
+	}
+	go func() {
+		if err := cmd.Wait(); err != nil {
+			note(err)
+		}
+	}()
 }
 
 func serve(args []string) {

@@ -30,24 +30,19 @@ release: test
 	mkdir -p dist
 	GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/hub.exe ./cmd/hub
 	GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/hub ./cmd/hub
+	# macOS builds are not tested on a Mac (T22.22).
+	GOOS=darwin  GOARCH=arm64 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/hub-macos-arm64 ./cmd/hub
+	GOOS=darwin  GOARCH=amd64 go build -trimpath -ldflags "$(LDFLAGS)" -o dist/hub-macos-amd64 ./cmd/hub
 	cp INSTALL.md dist/
-	@if go version -m dist/hub | grep -q "vcs.modified=true"; then \
-		echo "ERROR: dist/hub built with dirty VCS state" >&2; \
-		exit 1; \
-	fi
-	@if go version -m dist/hub.exe | grep -q "vcs.modified=true"; then \
-		echo "ERROR: dist/hub.exe built with dirty VCS state" >&2; \
-		exit 1; \
-	fi
 	@REV=$$(git rev-parse HEAD); \
-	if ! go version -m dist/hub | grep -q "vcs.revision=$$REV"; then \
-		echo "ERROR: dist/hub revision does not match HEAD ($$REV)" >&2; \
-		exit 1; \
-	fi
-	@if ! go version -m dist/hub.exe | grep -q "vcs.revision=$$REV"; then \
-		echo "ERROR: dist/hub.exe revision does not match HEAD ($$REV)" >&2; \
-		exit 1; \
-	fi
+	for b in dist/hub dist/hub.exe dist/hub-macos-arm64 dist/hub-macos-amd64; do \
+		if go version -m $$b | grep -q "vcs.modified=true"; then \
+			echo "ERROR: $$b built with dirty VCS state" >&2; exit 1; \
+		fi; \
+		if ! go version -m $$b | grep -q "vcs.revision=$$REV"; then \
+			echo "ERROR: $$b revision does not match HEAD ($$REV)" >&2; exit 1; \
+		fi; \
+	done
 	@diff -u INSTALL.md dist/INSTALL.md
 
 clean:

@@ -17,6 +17,9 @@ jobs:
       - run: CGO_ENABLED=1 go test -race ./cmd/... ./internal/... ./skills/...
       - run: make lint
       - run: make vuln
+      # macOS binaries are built, not run (T22.22)
+      - run: GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/hub
+      - run: GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null ./cmd/hub
 
   test-windows:
     runs-on: windows-latest

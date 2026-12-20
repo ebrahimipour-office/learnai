@@ -43,7 +43,7 @@ func TestMain(m *testing.M) {
 // CR-44: a fatal serve error (port already taken) must exit 1, not 0.
 func TestServeExitsNonZeroWhenPortTaken(t *testing.T) {
 	if os.Getenv("HUB_TEST_SERVE") == "1" {
-		os.Args = []string{"hub", "serve", "--config", os.Getenv("HUB_TEST_CONFIG")}
+		os.Args = append([]string{"hub", "serve", "--config", os.Getenv("HUB_TEST_CONFIG")}, strings.Fields(os.Getenv("HUB_TEST_ARGS"))...)
 		main()
 		os.Exit(0)
 	}
@@ -64,6 +64,10 @@ func TestServeExitsNonZeroWhenPortTaken(t *testing.T) {
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
 		t.Fatalf("want exit status 1, got %v\n%s", err, out)
+	}
+	// F-29: a plain sentence naming the port and the config key.
+	if !strings.Contains(string(out), "could not listen on "+ln.Addr().String()) || !strings.Contains(string(out), "`listen`") {
+		t.Fatalf("busy-port message must name the port and `listen`:\n%s", out)
 	}
 }
 
@@ -405,10 +409,12 @@ func TestCR56_DistArtifactsVerification(t *testing.T) {
 	distDir := filepath.Join("..", "..", "dist")
 	distHub := filepath.Join(distDir, "hub")
 	distExe := filepath.Join(distDir, "hub.exe")
+	distMacARM := filepath.Join(distDir, "hub-macos-arm64")
+	distMacAMD := filepath.Join(distDir, "hub-macos-amd64")
 	distInstall := filepath.Join(distDir, "INSTALL.md")
 	origInstall := filepath.Join("..", "..", "INSTALL.md")
 
-	for _, p := range []string{distHub, distExe, distInstall} {
+	for _, p := range []string{distHub, distExe, distMacARM, distMacAMD, distInstall} {
 		if _, err := os.Stat(p); err != nil {
 			t.Fatalf("missing dist artifact %s: %v", p, err)
 		}
@@ -420,7 +426,7 @@ func TestCR56_DistArtifactsVerification(t *testing.T) {
 	}
 	head := strings.TrimSpace(string(headBytes))
 
-	for _, bin := range []string{distHub, distExe} {
+	for _, bin := range []string{distHub, distExe, distMacARM, distMacAMD} {
 		out, err := exec.Command("go", "version", "-m", bin).CombinedOutput()
 		if err != nil {
 			t.Fatalf("go version -m %s failed: %v\n%s", bin, err, out)
