@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16). CR-84 … CR-89, CR-91 and CR-92 are pending (audit of 2026-12-15, Phase 22), and CR-93 (found in T22.3, not scheduled yet).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20). CR-84 … CR-87, CR-91 and CR-92 are pending (audit of 2026-12-15, Phase 22), and CR-93 (found in T22.3, not scheduled yet).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -983,17 +983,18 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
   - [x] The filter offers recall, and the test fails if a future kind is forgotten.
 - **Done (2026-12-19, T22.19):** `recall` in `jobKinds` with fa/en labels; `TestJobKindsCoverDomain` parses `internal/domain` for every `JobKind` constant and compares.
 
-### - [ ] CR-88 — P3 — A correct program can be graded as "does not compile"
+### - [x] CR-88 — P3 — A correct program can be graded as "does not compile"
 - **Problem:** with `evaluation.compile_check` on (default off), any non-zero exit of `go vet` counts as a failed compile (`internal/services/evaluation/compile.go:176,185`). Reproduced: `fmt.Printf("%d\n", "x")` and passing a `sync.Mutex` by value both build, and both came back as `failed`. The evaluator is then told to halve correctness (`skills/answer-evaluator/SKILL.md:23`), the hidden tests are skipped (`evaluation.go:381`) and the topic cannot count as mastered.
 - **Fix:** decide the status with `go build` (output inside the sandbox folder, nothing is run); pass `go vet` findings as a note only.
+- **Done (T22.20, 2026-12-20):** compiled with `go list -export` (no link step, so a `package main` of helpers without `func main` still passes), then `go vet` as a note on `ok`.
 - **Acceptance criteria:**
-  - [ ] Both programs above give `ok` with the vet text as a note; a type error still gives `failed`; hidden tests run in the first case.
+  - [x] Both programs above give `ok` with the vet text as a note; a type error still gives `failed`; hidden tests run in the first case.
 
-### - [ ] CR-89 — P3 — Sandboxed Go programs may read local files through `text/template`
+### - [x] CR-89 — P3 — Sandboxed Go programs may read local files through `text/template`
 - **Problem:** `gosrc.AnswerImport` promises no file system access but allows every `text/` package (`internal/gosrc/gosrc.go:15-25`). Reproduced: a program using `template.ParseFiles("/etc/hostname")` passed the import check and read the file. The output is shown to the learner only, the sandbox has no network packages, and `evaluation.run_tests` is off by default, so the impact is low.
 - **Fix:** replace the `text/` prefix with `text/tabwriter` and `text/scanner`.
 - **Acceptance criteria:**
-  - [ ] A program importing `text/template` is refused for answers, drills and projects; `text/tabwriter` still works.
+  - [x] A program importing `text/template` is refused for answers, drills and projects; `text/tabwriter` still works.
 
 ### - [x] CR-90 — P3 — Anthropic API: file content can close its own delimiter
 - **Problem:** inputs are wrapped in `<file name=…>…</file>` without escaping (`internal/ai/anthropicapi/adapter.go:208,219`). Reproduced: a lesson containing `</file>` and a new `<file name="inputs/rubric.json">` reaches the message as if it were a second file. An imported book could forge a rubric. Whether a real model would be fooled was not tested. The CLI adapters read real files and are not affected.

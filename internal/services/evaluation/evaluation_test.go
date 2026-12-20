@@ -1010,7 +1010,7 @@ func TestEvaluateCompileCheck(t *testing.T) {
 		t.Errorf("q02 (.md) was compile-checked: %s", t2)
 	}
 	dir := evaluation.AttemptRel("02-http", 1, 1)
-	if md := string(e.read(dir + "/q01-report.md")); !strings.Contains(md, "بررسی کامپایل (go vet): ناموفق") || strings.Contains(md, e.dir) {
+	if md := string(e.read(dir + "/q01-report.md")); !strings.Contains(md, "بررسی کامپایل (go build): ناموفق") || strings.Contains(md, e.dir) {
 		t.Errorf("q01 report compile section missing or leaks the path:\n%s", md)
 	}
 	b := e.read(dir + "/result.json")

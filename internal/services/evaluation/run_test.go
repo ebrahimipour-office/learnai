@@ -33,6 +33,9 @@ func TestRunProgram(t *testing.T) {
 		{"type error", "package main\n\nfunc main() {\n\tvar x int = \"s\"\n\t_ = x\n}\n", evaluation.RunCompileError, "main.go:4", 0},
 		{"syntax error", "package main\n\nfunc main() {\n", evaluation.RunCompileError, "main.go", 0},
 		{"imports os", "package main\n\nimport \"os\"\n\nfunc main() {\n\tos.Exit(3)\n}\n", evaluation.RunRejected, `"os"`, 0},
+		// CR-89: text/template can read files (ParseFiles); text/tabwriter is still allowed.
+		{"imports template", "package main\n\nimport \"text/template\"\n\nfunc main() { _, _ = template.ParseFiles(\"/etc/hostname\") }\n", evaluation.RunRejected, `"text/template"`, 0},
+		{"tabwriter", "package main\n\nimport (\n\t\"fmt\"\n\t\"strings\"\n\t\"text/tabwriter\"\n)\n\nfunc main() {\n\tvar b strings.Builder\n\tw := tabwriter.NewWriter(&b, 0, 4, 1, ' ', 0)\n\tfmt.Fprintln(w, \"a\\tb\")\n\tw.Flush()\n\tfmt.Print(b.String())\n}\n", evaluation.RunOutput, "a b\n", 0},
 		{"directive", "package main\n\n//go:noinline\nfunc f() {}\n\nfunc main() { f() }\n", evaluation.RunRejected, "directive", 0},
 		{"build constraint", "//go:build ignore\n\npackage main\n\nfunc main() {}\n", evaluation.RunRejected, "directive", 0},
 		{"not main", "package lib\n\nfunc F() {}\n", evaluation.RunRejected, "package main", 0},

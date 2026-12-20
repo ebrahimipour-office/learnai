@@ -40,6 +40,7 @@ var (
 type goResult struct {
 	text     string // output of the last command, temp dir stripped, capped at maxVetOutput
 	err      error
+	at       int // index in cmds of the last command run; -1 = go mod init
 	timedOut bool
 	skip     string
 }
@@ -119,8 +120,8 @@ func (s sandbox) strip(text string, limit int) string {
 	return text
 }
 
-// runGo runs `go mod init answer` then cmd in a sandbox, all within timeout.
-func runGo(ctx context.Context, root *fsx.Root, name string, files map[string][]byte, timeout time.Duration, cmd ...string) goResult {
+// runGo runs `go mod init answer` then each of cmds in a sandbox until one fails, all within timeout.
+func runGo(ctx context.Context, root *fsx.Root, name string, files map[string][]byte, timeout time.Duration, cmds ...[]string) goResult {
 	s, done, skip := openSandbox(root, name, files)
 	defer done()
 	if skip != "" {
@@ -130,10 +131,15 @@ func runGo(ctx context.Context, root *fsx.Root, name string, files map[string][]
 	defer cancel()
 	// go mod init writes the local toolchain's go version, so generics and newer syntax type-check.
 	text, err := s.run(ctx, s.goBin, "mod", "init", "answer")
-	if err == nil {
+	at := -1
+	for i, cmd := range cmds {
+		if err != nil {
+			break
+		}
+		at = i
 		text, err = s.run(ctx, s.goBin, cmd...)
 	}
-	return goResult{text: strings.TrimSpace(text), err: err, timedOut: ctx.Err() != nil}
+	return goResult{text: strings.TrimSpace(text), err: err, at: at, timedOut: ctx.Err() != nil}
 }
 
 // capWriter keeps the first 2*maxVetOutput bytes and drops the rest, so an answer that prints
@@ -176,13 +182,23 @@ func (r goResult) judge(what string, timeout time.Duration) schema.Compile {
 	return schema.Compile{Status: compileFailed, Output: r.text}
 }
 
-// CompileCheck type-checks a Go answer with `go vet` in a throwaway module under .app/work/compile
-// (T11.4, A13). The code is never run: no go test, no go run.
+// CompileCheck compiles a Go answer in a throwaway module under .app/work/compile (T11.4, A13), then
+// runs `go vet`: the compile decides ok / failed, vet findings on code that compiles are only a note in
+// Output (CR-88). `go list -export` compiles without linking, so a package main of helper funcs without
+// func main still passes, and nothing is written outside the module or run: no go test, no go run.
 func CompileCheck(ctx context.Context, root *fsx.Root, name string, answer []byte, timeout time.Duration) schema.Compile {
 	if packageName(answer) == "" {
 		return schema.Compile{Status: compileSkipped, Output: "no package clause (snippet)"}
 	}
-	return runGo(ctx, root, name, map[string][]byte{"answer.go": answer}, timeout, "vet", "./...").judge("go vet", timeout)
+	r := runGo(ctx, root, name, map[string][]byte{"answer.go": answer}, timeout, []string{"list", "-export", "./..."}, []string{"vet", "./..."})
+	if r.at == 1 { // it compiled; a vet finding (or a vet timeout) does not fail it
+		c := schema.Compile{Status: compileOK}
+		if !r.timedOut {
+			c.Output = r.text
+		}
+		return c
+	}
+	return r.judge("go build", timeout) // the user-facing name of the step
 }
 
 // TestCheck runs the rubric's hidden Go test against the answer with `go test` (T12.4). This is the
@@ -230,7 +246,7 @@ func TestCheck(ctx context.Context, root *fsx.Root, name string, answer, goTest 
 	goTest = slices.Concat(goTest[:from], []byte("package "+pkg), goTest[to:])
 	// The tool gets extra time to build; the test binary itself stops at -timeout (an endless loop is the answer's fault).
 	files := map[string][]byte{"answer.go": answer, "answer_test.go": goTest}
-	r := runGo(ctx, root, name, files, timeout+time.Minute, "test", "-count=1", "-vet=off", "-timeout="+timeout.String(), "./...")
+	r := runGo(ctx, root, name, files, timeout+time.Minute, []string{"test", "-count=1", "-vet=off", "-timeout=" + timeout.String(), "./..."})
 	// In package-list mode a passing package prints only its ok line, so the answer cannot forge this marker.
 	if r.err == nil && r.skip == "" && !r.timedOut && strings.Contains(r.text, "[no tests to run]") {
 		return skip("go test ran no tests")

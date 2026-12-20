@@ -29,6 +29,9 @@ func TestCompileCheck(t *testing.T) {
 	}{
 		{"ok", hdr + "package main\n\nfunc Max[T int | float64](a, b T) T {\n\tif a > b {\n\t\treturn a\n\t}\n\treturn b\n}\n", "ok", "", 0},
 		{"syntax", hdr + "package main\n\nfunc f() int { return \"x\" }\n", "failed", "answer.go", 0},
+		// CR-88: programs that build but trip go vet are ok, with the vet text as a note.
+		{"vet printf", hdr + "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Printf(\"%d\\n\", \"x\") }\n", "ok", "Printf", 0},
+		{"vet copylocks", hdr + "package main\n\nimport \"sync\"\n\nfunc f(m sync.Mutex) {}\n\nfunc main() { f(sync.Mutex{}) }\n", "ok", "lock", 0},
 		{"snippet", hdr + "func f() {}\n", "skipped", "snippet", 0},
 		{"external", hdr + "package main\n\nimport _ \"github.com/example/nope\"\n", "skipped", "outside the standard library", 0},
 		// vet never runs code: an init that never returns is just type-checked.

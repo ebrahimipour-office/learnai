@@ -53,7 +53,7 @@ type Service struct {
 	Parallel       int           // config jobs.evaluate_parallelism
 	MaxAnswerBytes int64         // config limits.max_answer_bytes
 	MaxSource      int64         // config limits.max_source_bytes
-	CompileCheck   bool          // config evaluation.compile_check: go vet each Go answer first (T11.4)
+	CompileCheck   bool          // config evaluation.compile_check: go build (and vet) each Go answer first (T11.4)
 	CompileTimeout time.Duration // config evaluation.compile_timeout; 0 = 30s
 	RunTests       bool          // config evaluation.run_tests: run the rubric's go_test against each Go answer (T12.4)
 	TestTimeout    time.Duration // config evaluation.test_timeout; 0 = 60s
@@ -378,7 +378,7 @@ func (s *Service) step(ctx context.Context, j jobs.Job, sh shared, pk topics.Pic
 	}
 	var tests *schema.Compile
 	if s.RunTests && path.Ext(pk.AnswerRel) == ".go" && rub.GoTest != "" {
-		c := schema.Compile{Status: compileSkipped, Output: "go vet failed; the tests were not run"}
+		c := schema.Compile{Status: compileSkipped, Output: "go build failed; the tests were not run"}
 		if comp == nil || comp.Status != compileFailed {
 			c = TestCheck(ctx, s.Root, fmt.Sprintf("%d-%s-test", j.ID, pk.ExID), pk.Body, []byte(rub.GoTest), cmp.Or(s.TestTimeout, time.Minute))
 		}

@@ -124,15 +124,15 @@ type ResultItem struct {
 	CriteriaScores     []CriteriaScore `json:"criteria_scores,omitempty"`
 	ErrorTypes         []string        `json:"error_types,omitempty"`
 	Excluded           bool            `json:"excluded,omitempty"` // T21.2: the user flagged the exercise broken; it is left out of the aggregate
-	Compile            *Compile        `json:"compile,omitempty"`  // T11.4: go vet result; nil = check off or not Go
+	Compile            *Compile        `json:"compile,omitempty"`  // T11.4: go build result; nil = check off or not Go
 	Tests              *Compile        `json:"tests,omitempty"`    // T12.4: go test result; nil = off, not Go or no go_test
 }
 
-// Compile is the result of an optional check of a Go answer: go vet (T11.4, never runs the code)
+// Compile is the result of an optional check of a Go answer: go build + vet (T11.4, never runs the code)
 // or go test against the rubric's go_test (T12.4).
 type Compile struct {
 	Status string `json:"status"`           // ok | failed | skipped
-	Output string `json:"output,omitempty"` // vet output (failed) or why it was skipped
+	Output string `json:"output,omitempty"` // build output (failed), go vet findings (ok) or why it was skipped
 }
 
 type CriteriaScore struct {

@@ -50,7 +50,7 @@ type ReportInput struct {
 	RubricVersion   int
 	SkillVersion    string
 	Date            string          // RFC 3339
-	Compile         *schema.Compile // T11.4 go vet result; nil = not checked
+	Compile         *schema.Compile // T11.4 go build result (vet text as a note); nil = not checked
 	Tests           *schema.Compile // T12.4 go test result; nil = not run
 }
 
@@ -137,7 +137,7 @@ func Report(in ReportInput) ([]byte, schema.ResultItem, []string) {
 	for _, c := range []struct {
 		title string
 		r     *schema.Compile
-	}{{"بررسی کامپایل (go vet)", in.Compile}, {"آزمون‌ها (go test)", in.Tests}} {
+	}{{"بررسی کامپایل (go build)", in.Compile}, {"آزمون‌ها (go test)", in.Tests}} {
 		if c.r == nil {
 			continue
 		}

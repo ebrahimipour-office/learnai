@@ -18,15 +18,16 @@ var TestImports = []string{"testing", "fmt", "strings", "strconv", "bytes", "err
 
 // AnswerImport reports an import the answer may use when it is run: the user wrote the answer,
 // but its starter came from the AI, so only computational std packages are allowed — no os, file system,
-// network, process, syscall or unsafe access, and nothing outside the standard library.
+// network, process, syscall or unsafe access, and nothing outside the standard library
+// (not text/template: its ParseFiles reads files, CR-89).
 func AnswerImport(p string) bool {
-	for _, fam := range []string{"math/", "unicode/", "encoding/", "sync/", "container/", "hash/", "text/"} {
+	for _, fam := range []string{"math/", "unicode/", "encoding/", "sync/", "container/", "hash/"} {
 		if strings.HasPrefix(p, fam) {
 			return true
 		}
 	}
 	return slices.Contains(TestImports, p) ||
-		slices.Contains([]string{"path", "log", "html", "crypto/sha256", "crypto/sha1", "crypto/sha512", "crypto/md5"}, p)
+		slices.Contains([]string{"path", "log", "html", "text/tabwriter", "text/scanner", "crypto/sha256", "crypto/sha1", "crypto/sha512", "crypto/md5"}, p)
 }
 
 // BuildConstraint reports a //go:build or // +build line, which could exclude a file from the build.

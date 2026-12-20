@@ -42,7 +42,7 @@ type Config struct {
 	Evaluation       EvalConfig      `toml:"evaluation"`
 }
 
-// EvalConfig: the optional go vet check (T11.4) and go test run (T12.4) of Go answers before evaluation.
+// EvalConfig: the optional go build check (T11.4) and go test run (T12.4) of Go answers before evaluation.
 // Both are off by default; run_tests is the only setting under which the app runs code.
 type EvalConfig struct {
 	CompileCheck   bool          `toml:"compile_check"`
