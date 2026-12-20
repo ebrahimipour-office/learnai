@@ -50,8 +50,6 @@ func NewServer(addr string, sm *SecurityManager, drafts *roadmaps.Service, topic
 	mux.HandleFunc("POST /topics/{id}/cards/{card}", a.gradeCard)
 	mux.HandleFunc("GET /review", a.requireAck(a.showReview))
 	mux.HandleFunc("GET /insights", a.requireAck(a.showInsights))
-	mux.HandleFunc("POST /topics/{id}/jobs/drills", a.requireAck(a.buildDrills))
-	mux.HandleFunc("POST /topics/{id}/drills/{drill}", a.answerDrill)
 	mux.HandleFunc("GET /topics/{id}/project", a.showProject)
 	mux.HandleFunc("POST /topics/{id}/jobs/project", a.requireAck(a.buildProject))
 	mux.HandleFunc("POST /topics/{id}/jobs/recall", a.requireAck(a.buildRecall))
@@ -72,7 +70,6 @@ func NewServer(addr string, sm *SecurityManager, drafts *roadmaps.Service, topic
 	mux.HandleFunc("POST /suggestions/{id}/accept", a.acceptSuggestion)
 	mux.HandleFunc("POST /suggestions/{id}/reject", a.rejectSuggestion)
 	mux.HandleFunc("GET /files/{id}", a.serveFile)
-	mux.HandleFunc("POST /files/{id}/open", a.openFile)
 	mux.HandleFunc("GET /jobs", a.requireAck(a.showJobs))
 	mux.HandleFunc("GET /jobs/{id}", a.requireAck(a.showJob))
 	mux.HandleFunc("GET /jobs/{id}/card", a.jobCard)
@@ -81,22 +78,17 @@ func NewServer(addr string, sm *SecurityManager, drafts *roadmaps.Service, topic
 	mux.HandleFunc("GET /settings", a.showSettings)
 	mux.HandleFunc("POST /settings/doctor", a.rerunDoctor)
 	mux.HandleFunc("POST /settings/privacy", a.ackPrivacy)
-	mux.HandleFunc("POST /settings/adapter", a.selectAdapter)
 	mux.HandleFunc("POST /settings/model", a.selectModel)
 	mux.HandleFunc("POST /settings/doctor/live", a.requireAck(a.runLive))
 	mux.HandleFunc("POST /settings/calendar", a.selectCalendar)
 	mux.HandleFunc("POST /settings/ui-language", a.selectUILanguage)
 	mux.HandleFunc("POST /settings/profile", a.saveProfile)
-	mux.HandleFunc("POST /settings/skills/{name}/upgrade", a.upgradeSkill)
 	mux.HandleFunc("POST /settings/backup", a.backupNow)
 	mux.HandleFunc("GET /settings/backups/{name}", a.downloadBackup)
 	mux.HandleFunc("POST /settings/archive", a.downloadArchive)
 	mux.HandleFunc("GET /topics/{id}/export", a.exportTopic)
 	mux.HandleFunc("GET /topics/{id}/cards.tsv", a.exportCards("topic"))
 	mux.HandleFunc("GET /roadmaps/{id}/export/cards.tsv" /* /roadmaps/{id}/cards.tsv would clash with GET /roadmaps/drafts/{id} */, a.exportCards("roadmap"))
-	mux.HandleFunc("GET /sync", a.showSync)
-	mux.HandleFunc("POST /sync/scan", a.scanSync)
-	mux.HandleFunc("POST /sync/{id}/apply", a.applySync)
 	mux.HandleFunc("GET /roadmaps/new", a.newRoadmap)
 	mux.HandleFunc("POST /roadmaps/drafts", a.createDraft)
 	mux.HandleFunc("POST /roadmaps/drafts/sample", a.sampleDraft)
@@ -111,6 +103,18 @@ func NewServer(addr string, sm *SecurityManager, drafts *roadmaps.Service, topic
 	mux.HandleFunc("POST /roadmaps/drafts/{id}/ai-assist", a.requireAck(a.draftJob(domain.JobKindRoadmapAnalyze)))
 	mux.HandleFunc("POST /roadmaps/drafts/{id}/chapters", a.requireAck(a.draftJob(domain.JobKindChapterDetect)))
 	mux.HandleFunc("GET /roadmaps/drafts/{id}/ai", a.draftAIStatus)
+
+	// Server edition (PRD 5.4): these stay unregistered, so the mux answers 404.
+	if !settings.Server {
+		mux.HandleFunc("POST /files/{id}/open", a.openFile)
+		mux.HandleFunc("POST /settings/adapter", a.selectAdapter)
+		mux.HandleFunc("POST /settings/skills/{name}/upgrade", a.upgradeSkill)
+		mux.HandleFunc("GET /sync", a.showSync)
+		mux.HandleFunc("POST /sync/scan", a.scanSync)
+		mux.HandleFunc("POST /sync/{id}/apply", a.applySync)
+		mux.HandleFunc("POST /topics/{id}/jobs/drills", a.requireAck(a.buildDrills))
+		mux.HandleFunc("POST /topics/{id}/drills/{drill}", a.answerDrill)
+	}
 
 	// ReadTimeout and WriteTimeout are intentionally unset on this loopback server:
 	// WriteTimeout would prematurely cut off synchronous operations like adapter probing (~90s),

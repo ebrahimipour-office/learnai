@@ -61,6 +61,7 @@ type pageData struct {
 	Title, CSRF, Error string
 	BaseDir, DBPath    string // /settings shows where the data and app.db live (T13.2)
 	Page               string // template set name; marks the current nav link
+	Server             bool   // mode = "server": hides sync and skill upgrades
 	CanOpen            bool   // editor.command is set: show «باز کردن» (T6.6)
 
 	Draft           *roadmaps.Draft
@@ -297,7 +298,7 @@ func (a *app) digits(s string) string { return digits(a.uiLang(), s) }
 
 // render executes into a buffer first so a template error never sends a half page.
 func (a *app) render(w http.ResponseWriter, status int, page, name string, d *pageData) {
-	d.CSRF, d.Page = a.sm.CSRFToken(), page
+	d.CSRF, d.Page, d.Server = a.sm.CSRFToken(), page, a.settings.Server
 	var buf bytes.Buffer
 	if err := a.pages[page].ExecuteTemplate(&buf, name, d); err != nil {
 		slog.Error("rendering template", "page", page, "error", err)

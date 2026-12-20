@@ -501,6 +501,12 @@ func runServe(args []string) error {
 	}
 	adapter := newAdapter(cfg, root, httpserver.SavedAdapter(ctx, db, cfg.Adapter.Kind))
 	httpserver.ApplyModels(adapter, httpserver.SavedModels(ctx, db))
+	server := cfg.Mode == "server"
+	sm.PublicOrigin = cfg.Server.PublicOrigin
+	var sw *ai.Switch = adapter
+	if server {
+		sw = nil // no tool selector
+	}
 	runner := jobs.New(db, cfg.Jobs.MaxConcurrent)
 	runner.Files = root
 	runner.AutoRetry, runner.RetryDelay = cfg.Jobs.AutoRetry, cfg.Jobs.RetryDelay
@@ -556,7 +562,7 @@ func runServe(args []string) error {
 	topicsSvc := topics.NewService(db, root)
 	topicsSvc.Retention = cfg.Review.Retention
 	srv := httpserver.NewServer(cfg.Listen, sm, drafts, topicsSvc, runner, root,
-		httpserver.Settings{DB: db, Adapter: adapter, Switch: adapter, Model: cfg.Adapter.Model, SkipPermissions: cfg.Adapter.SkipPermissions, Exercises: cfg.Exercises, MaxAnswerBytes: cfg.Limits.MaxAnswerBytes, MaxViewBytes: cfg.Limits.MaxRoadmapBytes, Editor: cfg.Editor.Command, Review: cfg.Review, Maintenance: maint, CompileCheck: cfg.Evaluation.CompileCheck || cfg.Evaluation.RunTests, RunTests: cfg.Evaluation.RunTests, TokenBudget: cfg.Jobs.DailyTokenBudget, BatchMax: cfg.Jobs.BatchMax, UILanguage: cfg.UILanguage, ContentLanguage: cfg.Language})
+		httpserver.Settings{DB: db, Server: server, Adapter: adapter, Switch: sw, Model: cfg.Adapter.Model, SkipPermissions: cfg.Adapter.SkipPermissions, Exercises: cfg.Exercises, MaxAnswerBytes: cfg.Limits.MaxAnswerBytes, MaxViewBytes: cfg.Limits.MaxRoadmapBytes, Editor: cfg.Editor.Command, Review: cfg.Review, Maintenance: maint, CompileCheck: cfg.Evaluation.CompileCheck || cfg.Evaluation.RunTests, RunTests: cfg.Evaluation.RunTests, TokenBudget: cfg.Jobs.DailyTokenBudget, BatchMax: cfg.Jobs.BatchMax, UILanguage: cfg.UILanguage, ContentLanguage: cfg.Language})
 	maintDone := make(chan struct{})
 	go func() {
 		defer close(maintDone)
@@ -717,12 +723,16 @@ func newAdapter(cfg config.Config, logs *fsx.Root, kind string) *ai.Switch {
 	tool := func(k string, t config.ToolConfig) ai.Adapter {
 		return antigravity.New(antigravity.Config{Kind: k, Binary: t.Binary, Model: t.Model, Effort: t.Effort, ExtraArgs: t.ExtraArgs, Logs: logs})
 	}
+	api := anthropicapi.New(anthropicapi.Config{Model: ad.Anthropic.Model, Effort: ad.Anthropic.Effort, MaxTokens: ad.Anthropic.MaxTokens,
+		APIKeyEnv: ad.Anthropic.APIKeyEnv, Logs: logs})
+	if cfg.Mode == "server" { // the host's CLIs and logins are not for users (PRD 5.4)
+		return ai.NewSwitch(api.Name(), api)
+	}
 	return ai.NewSwitch(kind,
 		antigravity.New(antigravity.Config{Binary: ad.Binary, Model: ad.Model, Effort: ad.Effort, Sandbox: ad.Sandbox, SkipPermissions: ad.SkipPermissions, ExtraArgs: ad.ExtraArgs, Logs: logs}),
 		tool(antigravity.KindClaude, ad.Claude),
 		tool(antigravity.KindCodex, ad.Codex),
-		anthropicapi.New(anthropicapi.Config{Model: ad.Anthropic.Model, Effort: ad.Anthropic.Effort, MaxTokens: ad.Anthropic.MaxTokens,
-			APIKeyEnv: ad.Anthropic.APIKeyEnv, Logs: logs}))
+		api)
 }
 
 // goTestChecker is exercises.Service.CheckGoTest: nil unless evaluation.run_tests is on (T22.10).

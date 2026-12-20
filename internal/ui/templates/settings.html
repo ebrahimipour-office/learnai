@@ -60,7 +60,7 @@
 </form>
 </section>
 
-{{if .SkillUpdates}}<section>
+{{if and .SkillUpdates (not .Server)}}<section>
 <h2>{{t "settings.skills"}}</h2>
 <p class="note">{{t "settings.skills.note"}}</p>
 <ul class="skills-list">{{range .SkillUpdates}}

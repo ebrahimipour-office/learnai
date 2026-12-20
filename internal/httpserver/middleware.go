@@ -16,7 +16,10 @@ import (
 type SecurityManager struct {
 	port      string
 	csrfToken string
-	MaxUpload int64 // roadmap file size limit: config limits.max_roadmap_bytes
+	// PublicOrigin (https://host[:port]) switches to server mode: Host and Origin are checked against it
+	// and HSTS is sent. Empty = local mode (loopback names only).
+	PublicOrigin string
+	MaxUpload    int64 // roadmap file size limit: config limits.max_roadmap_bytes
 	// TooLarge answers a body over the limit; nil = a plain 413. NewServer sets the localized one (CR-77).
 	TooLarge http.HandlerFunc
 }
@@ -50,7 +53,17 @@ func (sm *SecurityManager) SecurityMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// 1. Host header validation (Anti-DNS Rebinding)
 		host := r.Host
-		if h, p, err := net.SplitHostPort(host); err == nil {
+		if sm.PublicOrigin != "" {
+			// X-Forwarded-Host counts only from a loopback peer, i.e. the reverse proxy (never a direct client).
+			if fh := r.Header.Get("X-Forwarded-Host"); fh != "" && isLoopback(r.RemoteAddr) {
+				host = fh
+			}
+			if !strings.EqualFold("https://"+host, sm.PublicOrigin) {
+				http.Error(w, "Forbidden: Invalid Host header", http.StatusForbidden)
+				return
+			}
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		} else if h, p, err := net.SplitHostPort(host); err == nil {
 			host = h
 			// Require the configured port if specified in the Host header (CR-I1).
 			if sm.port != "" && p != sm.port {
@@ -58,7 +71,7 @@ func (sm *SecurityManager) SecurityMiddleware(next http.Handler) http.Handler {
 				return
 			}
 		}
-		if host != "127.0.0.1" && host != "localhost" && host != "::1" {
+		if sm.PublicOrigin == "" && host != "127.0.0.1" && host != "localhost" && host != "::1" {
 			http.Error(w, "Forbidden: Invalid Host header", http.StatusForbidden)
 			return
 		}
@@ -121,7 +134,9 @@ func (sm *SecurityManager) SecurityMiddleware(next http.Handler) http.Handler {
 					"http://localhost:" + sm.port,
 					"http://[::1]:" + sm.port,
 				}
-				if sm.port == "80" {
+				if sm.PublicOrigin != "" {
+					validOrigins = []string{sm.PublicOrigin}
+				} else if sm.port == "80" {
 					validOrigins = append(validOrigins, "http://127.0.0.1", "http://localhost", "http://[::1]")
 				}
 
@@ -195,4 +210,10 @@ func (sm *SecurityManager) validateCSRF(token string) bool {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(token), []byte(sm.csrfToken)) == 1
+}
+
+func isLoopback(remoteAddr string) bool {
+	h, _, err := net.SplitHostPort(remoteAddr)
+	ip := net.ParseIP(h)
+	return err == nil && ip != nil && ip.IsLoopback()
 }

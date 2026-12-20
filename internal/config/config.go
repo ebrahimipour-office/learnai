@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -28,6 +29,8 @@ type Config struct {
 	BaseDir          string          `toml:"base_dir"`
 	BaseDirSet       bool            `toml:"-"` // base_dir came from a config file, not the fallback
 	Listen           string          `toml:"listen"`
+	Mode             string          `toml:"mode"` // "" or local | server (Phase 23)
+	Server           ServerConfig    `toml:"server"`
 	Language         string          `toml:"language"`    // language of AI output (task.json)
 	UILanguage       string          `toml:"ui_language"` // fa | en; the settings page choice (meta.ui_language) wins (T19.5)
 	LogRetentionDays int             `toml:"log_retention_days"`
@@ -40,6 +43,12 @@ type Config struct {
 	Editor           EditorConfig    `toml:"editor"`
 	Review           ReviewConfig    `toml:"review"`
 	Evaluation       EvalConfig      `toml:"evaluation"`
+}
+
+// ServerConfig applies only when mode = "server": the hub stays on loopback behind a TLS reverse proxy.
+type ServerConfig struct {
+	PublicOrigin      string `toml:"public_origin"`       // https://host[:port], what browsers see; Host and Origin are checked against it
+	MaxConcurrentJobs int    `toml:"max_concurrent_jobs"` // across all users (T23.6)
 }
 
 // EvalConfig: the optional go build check (T11.4) and go test run (T12.4) of Go answers before evaluation.
@@ -133,6 +142,7 @@ func DefaultConfig(defaultBaseDir string) Config {
 	return Config{
 		BaseDir:          defaultBaseDir,
 		Listen:           "127.0.0.1:8787",
+		Server:           ServerConfig{MaxConcurrentJobs: 4},
 		Language:         "fa",
 		UILanguage:       "fa",
 		LogRetentionDays: 30,
@@ -295,6 +305,20 @@ func (c *Config) Validate() error {
 
 	if host != "127.0.0.1" && host != "::1" && host != "localhost" {
 		return fmt.Errorf("%w: listen is configured as %q", ErrForbiddenListenAddr, c.Listen)
+	}
+
+	// 1b. Mode: server needs the public origin; features unsafe on a shared host are forced off (PRD 5.4).
+	switch c.Mode {
+	case "", "local":
+	case "server":
+		u, err := url.Parse(c.Server.PublicOrigin)
+		if err != nil || u.Scheme != "https" || u.Host == "" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" {
+			return fmt.Errorf("server.public_origin must be https://host[:port], got %q", c.Server.PublicOrigin)
+		}
+		c.Server.PublicOrigin = "https://" + u.Host
+		c.Editor.Command, c.Evaluation.CompileCheck, c.Evaluation.RunTests = "", false, false
+	default:
+		return fmt.Errorf("mode must be local or server, got %q", c.Mode)
 	}
 
 	// 2. Reject prohibited dangerous flags and unknown tools

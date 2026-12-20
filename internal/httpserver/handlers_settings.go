@@ -34,6 +34,7 @@ import (
 // Settings is what the settings page shows and checks (TDD §7.2 /settings, R7.3, R9).
 type Settings struct {
 	DB              *store.DB
+	Server          bool // mode = "server": the PRD 5.4 routes are not registered and the UI hides them
 	Adapter         ai.Adapter
 	Switch          *ai.Switch // the same adapter when the tool is selectable on this page; nil hides the selector
 	Model           string     // configured adapter.model; "" = the tool's default

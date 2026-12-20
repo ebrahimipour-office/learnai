@@ -600,3 +600,25 @@ func TestAgyDefaultsToToolModel(t *testing.T) {
 		t.Fatalf("adapter model/effort = %q/%q, want empty", a.Model, a.Effort)
 	}
 }
+
+func TestServerMode(t *testing.T) {
+	c := config.DefaultConfig("/tmp/x")
+	c.Mode, c.Server.PublicOrigin = "server", "https://hub.example.org/"
+	c.Editor.Command, c.Evaluation.RunTests, c.Evaluation.CompileCheck = "vim", true, true
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if c.Server.PublicOrigin != "https://hub.example.org" || c.Editor.Command != "" || c.Evaluation.RunTests || c.Evaluation.CompileCheck {
+		t.Errorf("server mode not normalised: %+v", c)
+	}
+	for _, bad := range []string{"", "http://hub.example.org", "https://hub.example.org/app", "hub.example.org"} {
+		c.Server.PublicOrigin = bad
+		if c.Validate() == nil {
+			t.Errorf("public_origin %q accepted", bad)
+		}
+	}
+	c.Mode = "cloud"
+	if c.Validate() == nil {
+		t.Error("unknown mode accepted")
+	}
+}
