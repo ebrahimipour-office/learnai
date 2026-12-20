@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log/slog"
 	"strings"
 
 	"learninghub/internal/fsx"
@@ -50,7 +49,7 @@ func (r *Runner) replayJournals(ctx context.Context) error {
 	for _, p := range todo {
 		// One bad journal must not keep the app from starting; it stays set and is retried next start.
 		if err := r.replayJournal(ctx, p.id, p.journal); err != nil {
-			slog.Error("Replaying commit journal failed", "job", p.id, "error", err)
+			r.Log.Error("Replaying commit journal failed", "job", p.id, "error", err)
 		}
 	}
 	return nil
@@ -69,7 +68,7 @@ func (r *Runner) replayJournal(ctx context.Context, id int64, journal string) er
 		}
 		if !ok {
 			kept = append(kept, e.RelPath)
-			slog.Warn("Journal file differs from the commit; kept", "job", id, "path", e.RelPath)
+			r.Log.Warn("Journal file differs from the commit; kept", "job", id, "path", e.RelPath)
 		}
 	}
 	note := ""

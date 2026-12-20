@@ -108,6 +108,8 @@ type Runner struct {
 	Global chan struct{}
 	// Admit, when set, can refuse a new job (disk quota, T23.6).
 	Admit func() error
+	// Log carries the user ID in server mode (FR-24); never nil.
+	Log *slog.Logger
 }
 
 // autoRetryCodes are the failures that usually pass by waiting (T10.8); others need the user.
@@ -120,7 +122,7 @@ func New(db *store.DB, maxConcurrent int) *Runner {
 		running: map[int64]context.CancelFunc{}, finals: map[int64]Info{},
 		finalWriteFault: func() error { return nil },
 		replayFault:     func() error { return nil },
-		Poll:            2 * time.Second, Heartbeat: 5 * time.Second,
+		Poll:            2 * time.Second, Heartbeat: 5 * time.Second, Log: slog.Default(),
 	}
 }
 
@@ -171,9 +173,9 @@ func (r *Runner) autoRetry(ctx context.Context, id int64, code string) {
 		return
 	}
 	if next, err := r.retry(ctx, id, true); err != nil {
-		slog.Error("Queueing automatic retry failed", "job", id, "error", err)
+		r.Log.Error("Queueing automatic retry failed", "job", id, "error", err)
 	} else if next != 0 {
-		slog.Info("Automatic retry queued", "job", id, "retry", next, "delay", r.RetryDelay)
+		r.Log.Info("Automatic retry queued", "job", id, "retry", next, "delay", r.RetryDelay)
 	}
 }
 
@@ -352,14 +354,14 @@ func (r *Runner) Run(ctx context.Context) error {
 		n, err := r.Recover(ctx)
 		if err == nil {
 			if n > 0 {
-				slog.Warn("Marked jobs interrupted by the previous run as failed", "count", n)
+				r.Log.Warn("Marked jobs interrupted by the previous run as failed", "count", n)
 			}
 			break
 		}
 		if ctx.Err() != nil {
 			return nil
 		}
-		slog.Error("Recovering jobs failed; retrying", "error", err, "retry_in", backoff)
+		r.Log.Error("Recovering jobs failed; retrying", "error", err, "retry_in", backoff)
 		select {
 		case <-ctx.Done():
 			return nil
@@ -394,7 +396,7 @@ func (r *Runner) Run(ctx context.Context) error {
 			r.releaseGlobal()
 			<-sem
 			if err != nil && ctx.Err() == nil {
-				slog.Error("Claiming next job failed", "error", err)
+				r.Log.Error("Claiming next job failed", "error", err)
 			}
 			select {
 			case <-ctx.Done():
@@ -450,7 +452,7 @@ func (r *Runner) claim(ctx context.Context) (*Job, error) {
 }
 
 func (r *Runner) execute(ctx context.Context, j Job) {
-	slog.Info("Job started", "job", j.ID, "kind", j.Kind, "scope", j.Scope)
+	r.Log.Info("Job started", "job", j.ID, "kind", j.Kind, "scope", j.Scope)
 	jobCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	r.mu.Lock()
@@ -494,17 +496,17 @@ func (r *Runner) execute(ctx context.Context, j Job) {
 				errs = append(errs, err)
 			}
 		} else {
-			slog.Error("Refusing to remove job work with symlinks", "job", j.ID, "error", err)
+			r.Log.Error("Refusing to remove job work with symlinks", "job", j.ID, "error", err)
 		}
 		if err := r.Files.EnsureRealDir(staging); err == nil {
 			if err := r.Files.RemoveAll(staging); err != nil {
 				errs = append(errs, err)
 			}
 		} else {
-			slog.Error("Refusing to remove job staging with symlinks", "job", j.ID, "error", err)
+			r.Log.Error("Refusing to remove job staging with symlinks", "job", j.ID, "error", err)
 		}
 		if len(errs) > 0 {
-			slog.Error("Removing job work/staging failed", "job", j.ID, "error", errors.Join(errs...))
+			r.Log.Error("Removing job work/staging failed", "job", j.ID, "error", errors.Join(errs...))
 		}
 	}
 	// The final write must land even when ctx is already cancelled by shutdown.
@@ -526,7 +528,7 @@ func (r *Runner) execute(ctx context.Context, j Job) {
 		if werr == nil {
 			break
 		}
-		slog.Error("Recording job result failed", "job", j.ID, "attempt", attempt+1, "error", werr)
+		r.Log.Error("Recording job result failed", "job", j.ID, "attempt", attempt+1, "error", werr)
 	}
 	if werr != nil {
 		// shortcut: the row stays 'running' (scope busy) until restart, where Recover marks it interrupted;
@@ -538,13 +540,13 @@ func (r *Runner) execute(ctx context.Context, j Job) {
 	} else if status == domain.JobStatusFailed {
 		r.autoRetry(wctx, j.ID, code)
 	}
-	slog.Info("Job finished", "job", j.ID, "status", status, "error_code", code)
+	r.Log.Info("Job finished", "job", j.ID, "status", status, "error_code", code)
 }
 
 func (r *Runner) cancelRequested(ctx context.Context, id int64) bool {
 	var c bool
 	if err := r.db.Writer().QueryRowContext(ctx, `SELECT cancel_requested FROM jobs WHERE id = ?`, id).Scan(&c); err != nil {
-		slog.Error("Reading cancel_requested failed", "job", id, "error", err)
+		r.Log.Error("Reading cancel_requested failed", "job", id, "error", err)
 	}
 	return c
 }
@@ -572,7 +574,7 @@ func (r *Runner) heartbeat(ctx context.Context, id int64) {
 			return
 		case <-t.C:
 			if _, err := r.db.Writer().ExecContext(ctx, `UPDATE jobs SET heartbeat_at = `+nowSQL+` WHERE id = ? AND status = 'running'`, id); err != nil && ctx.Err() == nil {
-				slog.Error("Job heartbeat failed", "job", id, "error", err)
+				r.Log.Error("Job heartbeat failed", "job", id, "error", err)
 			}
 		}
 	}

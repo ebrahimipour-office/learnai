@@ -200,7 +200,7 @@ func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int,
 	a.render(w, status, "settings", "layout", &pageData{Title: a.t("msg.title.settings"), Error: msg, Doctor: doc, ModelChoices: choices, ModelPicked: picked, Live: live, BaseDir: a.root.BaseDir(), DBPath: filepath.Join(a.root.BaseDir(), "app.db"),
 		Backups: backups, BackupsOn: a.settings.Maintenance != nil, BackupNote: a.label("label.backup", r.URL.Query().Get("backup")),
 		Model: ai.ModelFor(a.settings.Adapter, a.settings.Model), Adapter: a.settings.Adapter.Name(), SkipPermissions: a.settings.SkipPermissions,
-		Adapters: a.adapterNames(), PrivacyAck: ack, Jalali: a.jalali.Load(), Privacy: a.t("msg.privacy.notice"), SkillUpdates: ups, Usage: usage,
+		Adapters: a.adapterNames(), PrivacyAck: ack, Jalali: a.jalali.Load(), Privacy: a.t(privacyKey(a.settings.Server)), SkillUpdates: ups, Usage: usage,
 		TokensToday: today, TokenBudget: a.settings.TokenBudget,
 		Profile: string(profile), ProfileSHA: profileSHA, ProfileSaved: r.URL.Query().Get("profile") == "saved",
 		NeedAck: r.URL.Query().Has("need_ack")})
@@ -638,4 +638,12 @@ func (a *app) profileBackup(cur []byte) error {
 			return err
 		}
 	}
+}
+
+// privacyKey picks the notice text: the shared server stores data on the operator's machine (FR-18).
+func privacyKey(server bool) string {
+	if server {
+		return "msg.privacy.notice.server"
+	}
+	return "msg.privacy.notice"
 }

@@ -1,0 +1,116 @@
+# Server edition: deployment guide
+
+For the operator of a shared LearningHub (`mode = "server"`). Linux, one binary, Caddy in front for TLS.
+
+## 1. Config
+
+`/etc/learninghub/config.toml` (other keys: see `config.example.toml`):
+
+```toml
+mode     = "server"
+base_dir = "/var/lib/learninghub"
+listen   = "127.0.0.1:8787"          # always loopback; Caddy faces the internet
+
+[server]
+public_origin       = "https://learn.example.com"  # what browsers see; Host/Origin are checked against it
+max_concurrent_jobs = 4                             # AI jobs at once across all users
+disk_quota_mb       = 500                           # soft per-user limit; new roadmaps and jobs are refused above it
+master_key_file     = "/etc/learninghub/master.key" # must be OUTSIDE base_dir
+```
+
+Master key (encrypts every user's stored API key, AES-256-GCM): 32 random bytes, base64.
+
+```sh
+install -m 600 -o learninghub /dev/null /etc/learninghub/master.key
+openssl rand -base64 32 > /etc/learninghub/master.key
+```
+
+`LEARNINGHUB_MASTER_KEY` overrides the file. Never put the key in the repo, `config.toml` or `base_dir`;
+the server refuses to start if the file is inside `base_dir`.
+
+## 2. systemd
+
+```ini
+[Unit]
+Description=LearningHub
+After=network.target
+
+[Service]
+User=learninghub
+ExecStart=/usr/local/bin/hub serve --config /etc/learninghub/config.toml
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/learninghub
+
+[Install]
+WantedBy=multi-user.target
+```
+
+## 3. Caddy
+
+```
+learn.example.com {
+	reverse_proxy 127.0.0.1:8787
+}
+```
+
+Caddy adds `X-Forwarded-*`; the app trusts them only from the loopback peer and sends HSTS.
+
+## 4. Users
+
+```sh
+hub user add alice@example.com --config /etc/learninghub/config.toml   # prints a one-time invite link (7 days)
+hub user list | disable | enable | reset-password | delete <email>
+```
+
+Sign-up is by invite only. `delete` removes the account; the running server closes that user's jobs and
+database and then deletes `users/<id>/` within a minute.
+
+## 5. Health
+
+`GET /healthz` is public and returns only `{"db":"ok","disk":"ok"}` (HTTP 503 and `"fail"` when accounts.db does
+not answer or less than 100 MB is free in `base_dir`). Point your uptime monitor at it.
+
+## 6. Logs
+
+JSON on stderr (`journalctl -u learninghub`). Job and runner lines carry `user` (numeric ID) and `job`; email
+addresses and API keys are never logged.
+
+## 7. Backups
+
+The server writes these by itself, keeping `backup_keep` (default 7) of each:
+
+| What | Where |
+| --- | --- |
+| accounts (users, sessions, encrypted keys) | `<base_dir>/.app/backup/accounts-YYYY-MM-DD.db` |
+| each user's database | `<base_dir>/users/<id>/.app/backup/app-YYYY-MM-DD.db` |
+
+A user's database is backed up while their data is open (they were active within the last 30 minutes) or at
+server start; copy the whole `base_dir` with your normal host backup for user files. A user can also download a
+full ZIP of their own folder (Settings → full backup); it holds no logs, no config and no key.
+
+The master key is **not** in any of these. Back it up separately; without it stored API keys cannot be read
+(users would enter them again).
+
+### Restore one user
+
+```sh
+systemctl stop learninghub
+cd /var/lib/learninghub/users/<id>
+rm -f app.db app.db-wal app.db-shm
+cp .app/backup/app-YYYY-MM-DD.db app.db
+chown learninghub: app.db
+systemctl start learninghub
+```
+
+Restore accounts the same way with `accounts-YYYY-MM-DD.db` → `<base_dir>/accounts.db` (remove its `-wal`/`-shm`).
+
+### Rotate the master key
+
+```sh
+openssl rand -base64 32 > /root/new.key
+hub user rotate-master-key /root/new.key --config /etc/learninghub/config.toml   # old key still configured
+install -m 600 -o learninghub /root/new.key /etc/learninghub/master.key
+systemctl restart learninghub
+```

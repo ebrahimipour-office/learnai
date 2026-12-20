@@ -688,6 +688,7 @@ var en = map[string]string{
 	"msg.topic.merge":                 "Merging works only for an empty topic and an archived topic of the same roadmap.",
 	"msg.topic.busy_retry":            "A job is running on this topic; try again after it finishes.",
 	"msg.privacy.notice":              "Answers and learning content are sent to the AI service for processing. When you tick \"Use my results\" for a lesson, keywords of earlier lessons and your frequent error types and weakest exercise titles are sent too.",
+	"msg.privacy.notice.server":       "Your answers and learning content are sent to the AI provider using your own API key. This server stores your account, your files, your history and your encrypted API key; the operator of this server can technically read stored data (but not your plain-text key). Logs hold your user ID and job IDs, never your email or key. Tick \"Use my results\" for a lesson and keywords of earlier lessons, frequent error types and weakest exercise titles are sent too.",
 	"msg.doctor.no_go":                "go not found; answers are not compile-checked (skipped)",
 	"msg.doctor.model_warn":           "Model “%s” is not in the `%s` list; pick another model on this page or fix `%s` in config.toml.",
 	"msg.title.settings":              "Settings",

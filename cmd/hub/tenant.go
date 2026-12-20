@@ -94,6 +94,9 @@ func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 	}
 	runner := jobs.New(db, cfg.Jobs.MaxConcurrent)
 	t.runner = runner
+	if uid > 0 {
+		runner.Log = slog.With("user", uid)
+	}
 	runner.Files = root
 	if uid > 0 {
 		runner.Global = globalSlots(cfg.Server.MaxConcurrentJobs)
@@ -395,6 +398,9 @@ func (m *manager) start(acc *accounts.Store) {
 				return
 			case <-tk.C:
 				m.sweep(acc)
+				if err := acc.Backup(filepath.Join(m.cfg.BaseDir, ".app", "backup"), m.cfg.BackupKeep, time.Now()); err != nil {
+					slog.Error("Backing up accounts.db failed", "error", err)
+				}
 			}
 		}
 	}()
