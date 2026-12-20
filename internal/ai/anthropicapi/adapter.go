@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
@@ -33,28 +34,48 @@ type Config struct {
 	// APIKeyEnv names the variable holding the key; "" uses the SDK's own lookup (ANTHROPIC_API_KEY,
 	// ANTHROPIC_AUTH_TOKEN, an `ant auth login` profile). The key itself is never stored or logged.
 	APIKeyEnv string
-	BaseURL   string    // tests only
-	Logs      *fsx.Root // base-dir root for .app/logs/jobs; nil disables logging
+	// APIKey is a per-user key (server mode); it wins over APIKeyEnv. Change it later with SetKey.
+	APIKey string
+	// OnAuthRejected runs when the API answers 401/403 to a job, so the owner can mark the key invalid.
+	OnAuthRejected func()
+	BaseURL        string    // tests only
+	Logs           *fsx.Root // base-dir root for .app/logs/jobs; nil disables logging
 }
 
 const DefaultModel = "claude-opus-5-5"
 
-type Adapter struct{ cfg Config }
+type Adapter struct {
+	cfg    Config
+	key    atomic.Pointer[string] // nil = APIKeyEnv / SDK lookup; set (even "") = only this key, never the host's
+	onAuth func()
+}
 
 var _ ai.Adapter = (*Adapter)(nil)
 
 func New(cfg Config) *Adapter {
 	cfg.Model = cmp.Or(cfg.Model, DefaultModel)
 	cfg.MaxTokens = cmp.Or(cfg.MaxTokens, 64000)
-	return &Adapter{cfg: cfg}
+	a := &Adapter{cfg: cfg}
+	if cfg.APIKey != "" {
+		a.SetKey(cfg.APIKey)
+	}
+	return a
 }
+
+// OnAuthRejected sets fn, run when a job gets 401/403 (the key owner marks the key invalid). Call it before Run.
+func (a *Adapter) OnAuthRejected(fn func()) { a.onAuth = fn }
+
+// SetKey replaces the key used from the next request on. After the first call the host's environment is never used.
+func (a *Adapter) SetKey(k string) { a.key.Store(&k) }
 
 func (a *Adapter) Name() string  { return Name }
 func (a *Adapter) Model() string { return a.cfg.Model }
 
 func (a *Adapter) client() *anthropic.Client {
 	var opts []option.RequestOption
-	if a.cfg.APIKeyEnv != "" {
+	if k := a.key.Load(); k != nil {
+		opts = append(opts, option.WithAPIKey(*k))
+	} else if a.cfg.APIKeyEnv != "" {
 		opts = append(opts, option.WithAPIKey(os.Getenv(a.cfg.APIKeyEnv)))
 	}
 	if a.cfg.BaseURL != "" {
@@ -160,6 +181,9 @@ func (a *Adapter) Run(ctx context.Context, req ai.Request, events chan<- ai.Even
 		}
 	} else {
 		err = mapErr(ctx, runCtx, err)
+		if errors.Is(err, ai.ErrAuthRequired) && a.onAuth != nil {
+			a.onAuth()
+		}
 	}
 	resp.RawLogDir = a.log(req, model, &msg, resp.Duration, err)
 	return resp, err

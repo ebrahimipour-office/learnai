@@ -287,6 +287,16 @@ func (r *Runner) CancelQueued(ctx context.Context, id int64) (canceled bool, err
 	return n == 1, err
 }
 
+// CancelAllQueued cancels every job still queued, recording reason, and returns how many (T23.4, FR-10).
+func (r *Runner) CancelAllQueued(ctx context.Context, code, reason string) (int64, error) {
+	res, err := r.db.Writer().ExecContext(ctx, `UPDATE jobs SET status = 'canceled', cancel_requested = 1, error_code = ?, error_message = ?,
+		finished_at = `+nowSQL+` WHERE status = 'queued'`, code, reason)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // Recover marks jobs left running by a previous process as failed/interrupted; queued jobs stay queued.
 // Then, when Files is set, it replays the commit journal of every job that did not succeed (CR-03).
 func (r *Runner) Recover(ctx context.Context) (int64, error) {

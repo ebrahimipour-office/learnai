@@ -40,10 +40,10 @@ func runUser(args []string) {
 	if cfg.Mode != "server" {
 		die(fmt.Errorf("accounts exist only in server mode (mode = \"server\" in config.toml)"))
 	}
-	if sub != "list" && email == "" {
+	if sub != "list" && sub != "rotate-master-key" && email == "" {
 		die(fmt.Errorf("usage: hub user add|disable|enable|reset-password|delete <email> | hub user list"))
 	}
-	st, err := accounts.Open(accountsFile(cfg))
+	st, err := openAccounts(cfg, sub == "rotate-master-key")
 	if err != nil {
 		die(err)
 	}
@@ -64,6 +64,24 @@ func runUser(args []string) {
 			die(err)
 		}
 		link(t)
+	case "rotate-master-key":
+		// The new key comes from the file named in `email` position: hub user rotate-master-key <new-key-file>
+		if email == "" {
+			die(fmt.Errorf("usage: hub user rotate-master-key <new-key-file> (current key from %s or server.master_key_file); afterwards point both at the new key", masterKeyEnv))
+		}
+		raw, err := os.ReadFile(email)
+		if err != nil {
+			die(err)
+		}
+		next, err := accounts.ParseMasterKey(string(raw))
+		if err != nil {
+			die(err)
+		}
+		n, err := st.RotateMasterKey(next)
+		if err != nil {
+			die(err)
+		}
+		fmt.Printf("Re-encrypted %d key(s). Switch %s or server.master_key_file to the new key before starting hub.\n", n, masterKeyEnv)
 	case "disable", "enable":
 		if err := st.SetDisabled(email, sub == "disable"); err != nil {
 			die(err)

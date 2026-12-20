@@ -49,6 +49,7 @@ type Config struct {
 type ServerConfig struct {
 	PublicOrigin      string `toml:"public_origin"`       // https://host[:port], what browsers see; Host and Origin are checked against it
 	MaxConcurrentJobs int    `toml:"max_concurrent_jobs"` // across all users (T23.6)
+	MasterKeyFile     string `toml:"master_key_file"`     // base64 32-byte key encrypting users' API keys; LEARNINGHUB_MASTER_KEY wins; must be outside base_dir
 }
 
 // EvalConfig: the optional go build check (T11.4) and go test run (T12.4) of Go answers before evaluation.

@@ -15,6 +15,7 @@ import (
 
 	"learninghub/internal/accounts"
 	"learninghub/internal/ai"
+	"learninghub/internal/ai/anthropicapi"
 	"learninghub/internal/ai/procgroup"
 	"learninghub/internal/config"
 	"learninghub/internal/domain"
@@ -50,8 +51,9 @@ type tenant struct {
 }
 
 // openTenant wires everything under cfg.BaseDir. run=false builds the handler only (the signed-out guest
-// instance, which renders the login pages and never runs a job).
-func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityManager, run bool) (*tenant, error) {
+// instance, which renders the login pages and never runs a job). uid > 0 (server mode) gives the tenant
+// the user's own AI key.
+func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityManager, run bool, uid int64) (*tenant, error) {
 	root, err := fsx.OpenRoot(cfg.BaseDir)
 	if err != nil {
 		return nil, err
@@ -95,6 +97,14 @@ func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 	runner.Files = root
 	runner.AutoRetry, runner.RetryDelay = cfg.Jobs.AutoRetry, cfg.Jobs.RetryDelay
 	runner.OverBudget = jobs.DailyBudget(db.Reader(), cfg.Jobs.DailyTokenBudget)
+	var keys httpserver.KeyStore
+	if uid > 0 {
+		api, _ := adapter.Get(anthropicapi.Name).(*anthropicapi.Adapter)
+		kr := newKeyring(sm.Accounts, uid, api, runner)
+		keys = kr
+		budget := runner.OverBudget
+		runner.OverBudget = func(ctx context.Context) bool { return kr.missing(ctx) || (budget != nil && budget(ctx)) }
+	}
 	runner.Register(domain.JobKindLesson, (&lessons.Service{
 		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
 		Timeout: cfg.Jobs.TimeoutLesson, Stall: cfg.Jobs.StallTimeout, MaxSource: cfg.Limits.MaxSourceBytes,
@@ -146,7 +156,7 @@ func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 	topicsSvc := topics.NewService(db, root)
 	topicsSvc.Retention = cfg.Review.Retention
 	t.h = httpserver.NewHandler(sm, drafts, topicsSvc, runner, root,
-		httpserver.Settings{DB: db, Server: server, Adapter: adapter, Switch: sw, Model: cfg.Adapter.Model, SkipPermissions: cfg.Adapter.SkipPermissions, Exercises: cfg.Exercises, MaxAnswerBytes: cfg.Limits.MaxAnswerBytes, MaxViewBytes: cfg.Limits.MaxRoadmapBytes, Editor: cfg.Editor.Command, Review: cfg.Review, Maintenance: maint, CompileCheck: cfg.Evaluation.CompileCheck || cfg.Evaluation.RunTests, RunTests: cfg.Evaluation.RunTests, TokenBudget: cfg.Jobs.DailyTokenBudget, BatchMax: cfg.Jobs.BatchMax, UILanguage: cfg.UILanguage, ContentLanguage: cfg.Language})
+		httpserver.Settings{DB: db, Server: server, Keys: keys, Adapter: adapter, Switch: sw, Model: cfg.Adapter.Model, SkipPermissions: cfg.Adapter.SkipPermissions, Exercises: cfg.Exercises, MaxAnswerBytes: cfg.Limits.MaxAnswerBytes, MaxViewBytes: cfg.Limits.MaxRoadmapBytes, Editor: cfg.Editor.Command, Review: cfg.Review, Maintenance: maint, CompileCheck: cfg.Evaluation.CompileCheck || cfg.Evaluation.RunTests, RunTests: cfg.Evaluation.RunTests, TokenBudget: cfg.Jobs.DailyTokenBudget, BatchMax: cfg.Jobs.BatchMax, UILanguage: cfg.UILanguage, ContentLanguage: cfg.Language})
 	t.touch()
 	if !run {
 		return t, nil
@@ -238,7 +248,7 @@ func newManager(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 	if err := os.MkdirAll(gc.BaseDir, 0o755); err != nil {
 		return nil, err
 	}
-	g, err := openTenant(ctx, gc, sm, false)
+	g, err := openTenant(ctx, gc, sm, false, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +271,7 @@ func (m *manager) get(id int64) (*tenant, error) {
 	}
 	uc := m.cfg
 	uc.BaseDir = m.dir(id)
-	t, err := openTenant(m.ctx, uc, m.sm, true)
+	t, err := openTenant(m.ctx, uc, m.sm, true, id)
 	if err != nil {
 		return nil, fmt.Errorf("opening data of user %d: %w", id, err)
 	}

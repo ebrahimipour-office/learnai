@@ -318,3 +318,30 @@ func TestTaskSchemasTransform(t *testing.T) {
 		}
 	}
 }
+
+// T23.4 / AC-2: each adapter sends only its own key (never the host's), and a 401 reaches the owner.
+func TestPerUserKey(t *testing.T) {
+	a, s := server(t, stream(sse(`{"answer_markdown":"x"}`, "end_turn")))
+	a.cfg.APIKeyEnv = "" // the host variable TEST_ANTHROPIC_KEY is still set
+	t.Setenv("ANTHROPIC_API_KEY", "sk-host")
+	a.SetKey("sk-user-A")
+	if _, err := a.Run(context.Background(), sandbox(t), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.header.Get("Authorization"); got != "Bearer sk-user-A" {
+		t.Errorf("Authorization = %q", got)
+	}
+	a.SetKey("sk-user-B")
+	a.Run(context.Background(), sandbox(t), nil)
+	if got := s.header.Get("Authorization"); got != "Bearer sk-user-B" {
+		t.Errorf("after SetKey: %q", got)
+	}
+
+	b, _ := server(t, apiError(401, "authentication_error"))
+	rejected := 0
+	b.SetKey("sk-bad")
+	b.OnAuthRejected(func() { rejected++ })
+	if _, err := b.Run(context.Background(), sandbox(t), nil); ai.Code(err) != "auth_required" || rejected != 1 {
+		t.Errorf("401: code %q, callbacks %d", ai.Code(err), rejected)
+	}
+}

@@ -19,6 +19,7 @@
   {{if .Account}}<a href="/account">{{t "auth.account"}}</a> <form method="post" action="/logout" class="inline"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button>{{t "auth.logout"}}</button></form>{{end}}
   <button type="button" class="theme-toggle" data-theme-toggle title="{{t "layout.theme.title"}}" aria-live="polite">{{t "js.theme.auto"}}</button></div></header>
 <div id="flash" class="error" role="alert" hidden></div>
+{{if .KeyBanner}}<p class="error" role="alert"><a href="/settings/ai">{{t "aikey.banner"}}</a></p>{{end}}
 <main id="main" tabindex="-1">{{template "content" .}}</main>
 <dialog id="shortcuts" aria-labelledby="shortcuts-h">
   <h2 id="shortcuts-h">{{t "layout.shortcuts"}}</h2>

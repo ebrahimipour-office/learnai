@@ -34,7 +34,8 @@ import (
 // Settings is what the settings page shows and checks (TDD §7.2 /settings, R7.3, R9).
 type Settings struct {
 	DB              *store.DB
-	Server          bool // mode = "server": the PRD 5.4 routes are not registered and the UI hides them
+	Keys            KeyStore // server mode: the user's own API key; nil = local mode
+	Server          bool     // mode = "server": the PRD 5.4 routes are not registered and the UI hides them
 	Adapter         ai.Adapter
 	Switch          *ai.Switch // the same adapter when the tool is selectable on this page; nil hides the selector
 	Model           string     // configured adapter.model; "" = the tool's default
@@ -476,6 +477,14 @@ func (a *app) requireAck(h http.HandlerFunc) http.HandlerFunc {
 		case err != nil:
 			slog.Error("reading privacy_ack", "error", err)
 			http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
+		case ack != "" && r.Method == http.MethodPost && a.keyMissing():
+			// FR-11: reading still works; AI actions need a valid key.
+			if r.Header.Get("HX-Request") == "true" {
+				w.Header().Set("HX-Redirect", "/settings/ai")
+				http.Error(w, a.t("aikey.need"), http.StatusConflict)
+			} else {
+				http.Redirect(w, r, "/settings/ai", http.StatusSeeOther)
+			}
 		case ack != "":
 			h(w, r)
 		case r.Header.Get("HX-Request") == "true":

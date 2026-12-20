@@ -40,8 +40,11 @@ const (
 )
 
 type Store struct {
-	db  *sql.DB
-	Now func() time.Time // a test clock
+	db   *sql.DB
+	path string
+	Now  func() time.Time // a test clock
+
+	master []byte // AES-256 key of the stored API keys; nil = key store off (keys.go)
 }
 
 type User struct {
@@ -68,13 +71,14 @@ func Open(path string) (*Store, error) {
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, pw TEXT NOT NULL DEFAULT '', disabled INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(id_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, csrf TEXT NOT NULL, created INTEGER NOT NULL, last_seen INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS invites(token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS apikeys(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, provider TEXT NOT NULL, last4 TEXT NOT NULL, ct BLOB NOT NULL, saved INTEGER NOT NULL, invalid INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS failures(kind TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS failures_key ON failures(kind, key, at);`)
 	if err != nil {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db: db, Now: time.Now}, nil
+	return &Store{db: db, path: path, Now: time.Now}, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }

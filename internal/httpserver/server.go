@@ -113,6 +113,9 @@ func NewHandler(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics
 	if sm.Accounts != nil {
 		a.authRoutes(mux)
 	}
+	if settings.Keys != nil {
+		a.aiKeyRoutes(mux)
+	}
 
 	// Server edition (PRD 5.4): these stay unregistered, so the mux answers 404.
 	if !settings.Server {

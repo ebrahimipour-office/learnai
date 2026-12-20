@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"learninghub/internal/accounts"
 	"log/slog"
 	"net/http"
 	"path"
@@ -62,6 +63,8 @@ type pageData struct {
 	BaseDir, DBPath    string // /settings shows where the data and app.db live (T13.2)
 	Page               string // template set name; marks the current nav link
 	Account            bool   // a signed-in server user: the nav shows sign-out
+	KeyBanner          bool   // server mode: no valid API key, so AI actions are off (FR-11)
+	KeyInfo            *accounts.APIKey
 	Anon               bool   // login and invite pages: no nav
 	Token              string // invite token
 	Server             bool   // mode = "server": hides sync and skill upgrades
@@ -261,7 +264,7 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 			return itemData{TopicID: topicID, CSRF: csrf, Return: ret, X: x}
 		},
 	}
-	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync", "batch", "review", "insights", "jobs", "login", "invite", "account"} {
+	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync", "batch", "review", "insights", "jobs", "login", "invite", "account", "aikey"} {
 		a.pages[p] = template.Must(template.New(p).Funcs(funcs).ParseFS(ui.FS, "templates/layout.html", "templates/items.html", "templates/"+p+".html"))
 	}
 	var cal string
@@ -303,6 +306,9 @@ func (a *app) digits(s string) string { return digits(a.uiLang(), s) }
 func (a *app) render(w http.ResponseWriter, status int, page, name string, d *pageData) {
 	d.CSRF, d.Account = a.sm.csrfFor(w)
 	d.Page, d.Server = page, a.settings.Server
+	if d.Account && a.keyMissing() {
+		d.KeyBanner = true
+	}
 	var buf bytes.Buffer
 	if err := a.pages[page].ExecuteTemplate(&buf, name, d); err != nil {
 		slog.Error("rendering template", "page", page, "error", err)

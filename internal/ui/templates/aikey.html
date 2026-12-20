@@ -1,0 +1,17 @@
+{{define "content"}}
+<h1>{{t "aikey.title"}}</h1>
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+{{with .KeyInfo}}
+<p>{{t "aikey.provider"}}: <strong>Anthropic</strong> · {{t "aikey.last4"}}: <code>…{{.Last4}}</code> · {{t "aikey.saved"}}: {{.Saved.Format "2006-01-02 15:04"}}{{if .Invalid}} · <strong class="error">{{t "aikey.invalid"}}</strong>{{end}}</p>
+<form method="post" action="/settings/ai/delete">
+  <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+  <button>{{t "aikey.delete"}}</button>
+</form>
+{{end}}
+<form method="post" action="/settings/ai">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <label>{{t "aikey.key"}} <input type="password" name="key" required autocomplete="off" spellcheck="false"></label>
+  <p class="hint">{{t "aikey.hint"}}</p>
+  <button class="primary">{{t "aikey.save"}}</button>
+</form>
+{{end}}

@@ -1,0 +1,77 @@
+package httpserver_test
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+
+	"learninghub/internal/accounts"
+	"learninghub/internal/ai"
+	"learninghub/internal/httpserver"
+)
+
+type fakeKeys struct {
+	info    accounts.APIKey
+	ok      bool
+	saveErr error
+	deleted bool
+}
+
+func (f *fakeKeys) Info() (accounts.APIKey, bool) { return f.info, f.ok }
+func (f *fakeKeys) Save(_ context.Context, k string) error {
+	if f.saveErr == nil {
+		f.info, f.ok = accounts.APIKey{Provider: "anthropic", Last4: k[len(k)-4:]}, true
+	}
+	return f.saveErr
+}
+func (f *fakeKeys) Delete(context.Context) error { f.deleted, f.ok = true, false; return nil }
+
+// T23.4 FR-11: without a valid key AI actions go to the key page; reading still works. The key is never echoed.
+func TestAIKeyGateAndPage(t *testing.T) {
+	k := &fakeKeys{}
+	e := newEnv(t, func(s *httpserver.Settings) { s.Keys = k })
+	rec := e.post("/topics/1/jobs/lesson", url.Values{}, false)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/settings/ai" {
+		t.Errorf("no key: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	if rec := e.post("/topics/1/jobs/lesson", url.Values{}, true); rec.Header().Get("HX-Redirect") != "/settings/ai" {
+		t.Errorf("htmx no key: %d", rec.Code)
+	}
+	if rec := e.get("/topics"); rec.Code != 200 {
+		t.Errorf("reading without a key: %d", rec.Code)
+	}
+
+	k.saveErr = ai.ErrAuthRequired
+	rec = e.post("/settings/ai", url.Values{"key": {"sk-ant-REJECTED9999"}}, false)
+	if rec.Code != http.StatusUnprocessableEntity || strings.Contains(rec.Body.String(), "REJECTED9999") || k.ok {
+		t.Errorf("rejected key: %d, stored=%v", rec.Code, k.ok)
+	}
+	k.saveErr = nil
+	if rec = e.post("/settings/ai", url.Values{"key": {"sk-ant-GOOD1234"}}, false); rec.Code != http.StatusSeeOther {
+		t.Fatalf("save: %d", rec.Code)
+	}
+	body := e.get("/settings/ai").Body.String()
+	if !strings.Contains(body, "1234") || strings.Contains(body, "sk-ant-GOOD") {
+		t.Error("page must show the last 4 only")
+	}
+	if rec := e.post("/topics/1/jobs/lesson", url.Values{}, false); rec.Header().Get("Location") == "/settings/ai" {
+		t.Error("a valid key still redirects")
+	}
+	k.info.Invalid = true // FR-12
+	if rec := e.post("/topics/1/jobs/lesson", url.Values{}, false); rec.Header().Get("Location") != "/settings/ai" {
+		t.Error("an invalid key must block AI actions")
+	}
+	e.post("/settings/ai/delete", url.Values{}, false)
+	if !k.deleted {
+		t.Error("delete not called")
+	}
+}
+
+func TestAIKeyRoutesOnlyWithKeys(t *testing.T) {
+	e := newEnv(t)
+	if rec := e.get("/settings/ai"); rec.Code != 404 {
+		t.Errorf("local mode: %d", rec.Code)
+	}
+}

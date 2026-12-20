@@ -21,7 +21,6 @@ import (
 	"strings"
 	"time"
 
-	"learninghub/internal/accounts"
 	"learninghub/internal/ai"
 	"learninghub/internal/ai/anthropicapi"
 	"learninghub/internal/ai/antigravity"
@@ -470,7 +469,10 @@ func runServe(args []string) error {
 	sm.PublicOrigin = cfg.Server.PublicOrigin
 	var handler http.Handler
 	if cfg.Mode == "server" {
-		if sm.Accounts, err = accounts.Open(accountsFile(cfg)); err != nil {
+		if err = checkMasterKeyPlace(cfg); err != nil {
+			return err
+		}
+		if sm.Accounts, err = openAccounts(cfg, true); err != nil {
 			slog.Error("Failed to open accounts.db", "error", err)
 			return err
 		}
@@ -484,7 +486,7 @@ func runServe(args []string) error {
 		m.start(sm.Accounts)
 		handler = m
 	} else {
-		t, err := openTenant(ctx, cfg, sm, true)
+		t, err := openTenant(ctx, cfg, sm, true, 0)
 		if err != nil {
 			return err
 		}
