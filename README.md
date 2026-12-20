@@ -18,8 +18,9 @@
   - [1. Google Antigravity (Default)](#1-google-antigravity-agy--default)
   - [2. Anthropic Claude Code](#2-anthropic-claude-code-claude)
   - [3. OpenAI Codex](#3-openai-codex-codex)
+  - [4. Anthropic API](#4-anthropic-api-anthropic)
 - [Installation Guide](#-installation-guide)
-  - [Option A: Pre-compiled Single Binary (Recommended)](#option-a-pre-compiled-single-binary-recommended)
+  - [Option A: Pre-compiled Single Binary](#option-a-pre-compiled-single-binary)
   - [Option B: Building from Source](#option-b-building-from-source)
 - [Step-by-Step Workflow](#-step-by-step-workflow)
 - [Command Line Interface (CLI)](#-command-line-interface-cli)
@@ -36,8 +37,8 @@
 
 > **Language note:** the web UI comes in **Persian** (default, right-to-left) and **English** (left-to-right). Pick it with `ui_language` in `config.toml` or on the Settings page (the page choice wins). `language` is separate and sets only the language of AI-generated content; lessons, exercises and reports lay out in its direction whatever the UI language. Files written to disk (`lesson.md`, `exercises.md`, reports) keep their Persian section headings in either UI language, and the Jalali calendar option exists only in the Persian UI.
 
-Unlike conventional AI tools that unsafely mutate your disk files or execute arbitrary unconfined code, **Learning Hub enforces strict deterministic separation**:
-- **The AI acts exclusively as an inference engine** inside isolated, temporary sandboxes, returning strictly structured JSON schema.
+Unlike conventional AI tools that mutate your disk files, **Learning Hub enforces strict deterministic separation**:
+- **The AI acts exclusively as an inference engine** in a temporary work folder, returning strictly structured JSON. How far the tool is confined depends on the tool (see the access warning under *Prerequisites*).
 - **The Go core engine deterministically controls all disk I/O, database persistence, grading calculations, and file protection.**
 - **Your work is permanent and immutable:** your code answers and evaluations are protected by a strict never-overwrite guarantee (`fsx.WriteNew`).
 
@@ -51,7 +52,7 @@ Unlike conventional AI tools that unsafely mutate your disk files or execute arb
 - ✍️ **Structured Exercise Sets & Starter Code:** Decomposes lessons into structured practical exercises (`q01`..`qNN`) with language-specific comment headers (`@hub`), starter code, manifest contracts, and evaluation rubrics.
 - 🎯 **Automated Evaluation & Pure Deterministic Scoring:**
   - **Incremental & Full Modes:** Grade only modified/new answers while carrying forward unchanged scores.
-  - **Isolated Sandboxing:** Grades each exercise independently with persistent checkpoints.
+  - **Independent grading:** Each exercise is graded on its own with persistent checkpoints.
   - **Deterministic Math:** Pure software calculations (`internal/scoring`) sum exact rubric points and calculate weighted topic averages—ignoring any AI hallucinated score totals.
 - 🛡️ **Anti-Cheating & Quality Guards:**
   - *Prompt Injection Guard:* Flags student answers attempting to hijack evaluation instructions.
@@ -60,7 +61,8 @@ Unlike conventional AI tools that unsafely mutate your disk files or execute arb
   - *Confidential Rubrics:* Rubrics remain strictly locked (HTTP 403) until all exercises have been answered and evaluated.
 - 🗃️ **Sync & Disaster Recovery:**
   - **Sync Service:** Scans on-disk user file moves/renames and syncs database metadata atomically via SHA-256 matching.
-  - **Database Rebuild:** 100% reconstructs the SQLite database from plain on-disk Markdown and JSON files if the database is deleted or corrupted.
+  - **Database Rebuild (`hub rebuild`):** Recreates roadmaps, topics, lessons, exercise sets, answers and graded attempts from the files. **Not recovered:** roadmap titles and target dates, hand-archived topics, lesson keywords, suggestions, lesson questions, review cards and the review log, output-prediction drills, recall results, chapter projects and their gradings (the files stay, the rows do not), revealed hints, broken-exercise marks set after the last evaluation, review flags other than `compile_failed`/`tests_failed`, settings saved in the app, and jobs. For a complete copy use **`hub backup`** (a ZIP of the whole base folder) or *Settings → Full backup*, and `hub restore` to unpack it.
+- 🧠 **Learning loop:** a daily **review** session (`/review`, FSRS-scheduled flashcards and output-prediction drills; keys Space and 1–4), **insights** (`/insights`), recall checks, chapter projects, lesson Q&A, exercise hints, and batch generation for a whole roadmap or group with an optional daily token budget.
 
 ---
 
@@ -74,8 +76,8 @@ flowchart TD
     Services --> DB[("🗄️ SQLite Database\n(modernc WAL, No-CGO)")]
     Services --> FileJail["📁 Secure File Jail (fsx.Root)\nos.Root Sandbox / WriteNew Never-Overwrite"]
     
-    Services --> JobRunner["⚙️ Asynchronous Job Runner\n(FIFO, CAS, Domain Mutex, Journal Recovery)"]
-    JobRunner --> Switcher["🔀 Multi-Adapter Switch\n(agy | claude | codex)"]
+    Services --> JobRunner["⚙️ Asynchronous Job Runner\n(Single jobs before batch jobs, CAS, Domain Mutex, Journal Recovery)"]
+    JobRunner --> Switcher["🔀 Multi-Adapter Switch\n(agy | claude | codex | anthropic API)"]
     
     Switcher --> Sandbox["📦 Temporary Sandbox\n(.app/work/<job-id>/)"]
     Sandbox --> Subprocess["⚡ Headless AI CLI\n(Windows Job Object / Unix pgid tree kill)"]
@@ -88,13 +90,15 @@ flowchart TD
 2. **Never-Overwrite (`fsx.WriteNew`):** Answers, previous lesson versions, and grade reports are never replaced in-place. File writes occur via temporary files + atomic links + directory `fsync`.
 3. **Directory Confinement (`os.Root`):** All filesystem operations are jailed within the user-specified base directory.
 4. **Scope-Level Mutual Exclusion:** Only one active job (lesson generation, exercise creation, or evaluation) can run per topic at any given moment.
-5. **Headless Multi-Adapter Orchestration:** Full, seamless switching between Antigravity, Claude Code, and Codex without restarting the server.
+5. **Headless Multi-Adapter Orchestration:** Full, seamless switching between Antigravity, Claude Code, Codex and the direct Anthropic API without restarting the server.
 
 ---
 
 ## 🤖 Prerequisites: AI CLI Engines
 
-Learning Hub executes AI CLI tools in **headless mode**. At least **one** of the following tools must be installed, authenticated, and available in your system's `PATH`.
+Learning Hub executes AI CLI tools in **headless mode**. At least **one** of the following must be ready: a CLI installed, authenticated and in your `PATH`, or an Anthropic API key.
+
+> ⚠️ **Read access differs per tool.** `agy` runs with `--dangerously-skip-permissions` (inside its `--sandbox`), and **Codex's `read-only` sandbox can still read your whole disk**: a hostile roadmap could make it read other files and echo them into its output. Claude Code is limited to read tools in the work folder. With sensitive files on the machine prefer `claude`, and see [`INSTALL.md`](INSTALL.md) for the details.
 
 ### 1. Google Antigravity (`agy` — Default)
 - **Installation:** Install the Antigravity CLI and verify with `agy --version` (tested on v1.5+).
@@ -109,7 +113,7 @@ Learning Hub executes AI CLI tools in **headless mode**. At least **one** of the
 ### 2. Anthropic Claude Code (`claude`)
 - **Installation:** Install Claude Code via npm (`npm install -g @anthropic-ai/claude-code`) and verify with `claude --version`.
 - **Authentication:** Run `claude auth login` and ensure `claude auth status` reports `loggedIn: true`.
-- **Execution Flags:** Run safely confined to the workspace with read-only tools:
+- **Execution Flags:** Read-only tools, scoped to the work folder:
   ```bash
   claude -p <prompt> --tools Read,Glob,Grep --allowedTools "Read(./**),Glob(./**),Grep(./**)" --no-session-persistence --strict-mcp-config --setting-sources ""
   ```
@@ -122,16 +126,22 @@ Learning Hub executes AI CLI tools in **headless mode**. At least **one** of the
   ```bash
   codex exec --json --skip-git-repo-check --sandbox read-only ...
   ```
+- **Warning:** the read-only sandbox does not restrict *reading*; see the access warning above.
+
+### 4. Anthropic API (`anthropic`)
+- **No CLI needed.** Set `kind = "anthropic"` (or pick it in Settings). The key comes from the environment only (`ANTHROPIC_API_KEY`, an `ant auth login` profile, or the variable named in `api_key_env`), never from `config.toml`.
+- Model, effort and `max_tokens` are set in `[adapter.anthropic]`. Everything you study is sent to the API.
 
 ---
 
 ## 📦 Installation Guide
 
-### Option A: Pre-compiled Single Binary (Recommended)
+### Option A: Pre-compiled Single Binary
 
-1. Get the release binary for your platform (`make release` writes them to `dist/`, together with `INSTALL.md`):
+1. The repository publishes no release tag, so build the binaries yourself (Option B, or `make release`, which writes them to `dist/` together with `INSTALL.md`):
    - **Windows:** `hub.exe`
    - **Linux:** `hub`
+   - macOS builds are cross-compiled but not tested on a Mac.
 2. Create a dedicated directory for your learning hub (e.g., `C:\LearningHub` or `~/learninghub`).
    > ⚠️ **Important:** Do NOT place this directory inside a cloud-synced folder (such as OneDrive, Dropbox, or Google Drive) to prevent file-locking conflicts with SQLite WAL.
 3. Place `hub.exe` or `hub` inside your learning directory (or add it to your system `PATH`).
@@ -180,7 +190,7 @@ hub serve
 By default, the server binds exclusively to the local loopback interface: **[http://127.0.0.1:8787](http://127.0.0.1:8787)**.
 
 ### 3. Import a Roadmap
-1. Open [http://127.0.0.1:8787](http://127.0.0.1:8787) in your browser.
+1. Open [http://127.0.0.1:8787](http://127.0.0.1:8787) (or run `hub serve --open`). The home page is the topic list at `/topics`; it is empty until you import.
 2. On initial startup, review and accept the Privacy Notice in **Settings**.
 3. Click **"ورود نقشه راه" (Import Roadmap)**.
 4. Upload any Markdown file containing syllabus headings.
@@ -195,7 +205,7 @@ By default, the server binds exclusively to the local loopback interface: **[htt
 ### 4. Study Lessons
 1. Navigate to any topic in your library.
 2. Click **"تولید درس" (Generate Lesson)**. The Job Runner will enqueue and execute the task in the background.
-3. The lesson is rendered with syntax-highlighted code blocks, clear terminology, and automatic RTL/LTR isolation.
+3. The lesson is rendered as sanitized Markdown with fenced code blocks (no syntax highlighting) and automatic RTL/LTR isolation.
 4. Regenerating a lesson (**"بازتولید درس"**) archives the previous version safely in `lesson/history/lesson.0001.md`.
 
 ### 5. Practice with Exercises
@@ -213,6 +223,22 @@ By default, the server binds exclusively to the local loopback interface: **[htt
    - Overall topic summary score (`summary.md`).
    - Machine-readable progress card (`result.json`).
 
+### 7. Background jobs
+Every AI operation is a job (`/jobs`); one job is active per topic, and single jobs run before batch jobs. The kinds are:
+
+| Kind | What it does |
+|---|---|
+| `lesson` | Writes or regenerates a topic's lesson |
+| `exercises` | Writes a new exercise set with starter code and rubric |
+| `evaluate` | Grades the answer files (incremental or full) |
+| `roadmap_analyze` | AI suggestion of a selection rule for an import draft |
+| `chapter_detect` | AI detection of chapters in an import draft |
+| `qa` | Answers a question about a lesson |
+| `flashcards` | Builds review cards from a lesson |
+| `drills` | Output-prediction drills (needs `[evaluation] run_tests = true`) |
+| `project` / `project_evaluate` | Builds and grades a chapter project |
+| `recall` | Builds a recall check |
+
 ---
 
 ## 💻 Command Line Interface (CLI)
@@ -224,11 +250,14 @@ Commands:
   serve       Start the local web application server (default when no command is given)
   doctor      Probe AI CLI readiness, model availability, and disk permissions
   migrate     Apply database schema migrations (the server must be stopped)
-  rebuild     Reconstruct the SQLite database from on-disk markdown and JSON files
+  backup      Write a full ZIP backup of the base folder (the server must be stopped)
+  restore     Unpack a backup ZIP into a new or empty folder (--from, --to)
+  rebuild     Reconstruct the SQLite database from on-disk markdown and JSON files (lossy, see Key Features)
   version     Display application version, VCS git revision, and build date
 
 Flags:
   --config    Path to a custom config.toml (serve, doctor, migrate, rebuild)
+  --open      Open the default browser once listening (serve only)
   --json      Print doctor diagnostics as JSON (doctor only)
   --live      Also send one real {"answer":"pong"} request to the selected AI tool; spends tokens (doctor only)
   --db        Database file to create; must be new or empty (rebuild only)
@@ -255,7 +284,7 @@ Learning Hub uses the first config file it finds:
 2. `config.toml` in the current working directory.
 3. **Windows:** `%APPDATA%\LearningHub\config.toml` — **Linux/macOS:** `$XDG_CONFIG_HOME/learninghub/config.toml` or `~/.config/learninghub/config.toml`.
 
-With no file, built-in defaults apply and the current directory is the base directory. Unknown keys are rejected and durations need units (`"10m"`). The full commented example is [`config.example.toml`](config.example.toml); the values below are the defaults.
+With no file, built-in defaults apply. The base folder is the current directory only if it already holds `app.db` or `config.toml`; otherwise it is the OS data folder. Unknown keys are rejected and durations need units (`"10m"`). The full commented example is [`config.example.toml`](config.example.toml); the block below lists every key with its default (a test keeps the two in step).
 
 ```toml
 # base_dir = "/abs/path"           # Base directory (absolute); default: OS data folder (~/.local/share/learninghub, %LOCALAPPDATA%\LearningHub)
@@ -267,7 +296,7 @@ backup_keep = 7                    # Daily database backups kept in .app/backup
 draft_ttl = "24h"                  # Unconfirmed roadmap import preview lifetime
 
 [adapter]
-kind             = "antigravity"   # Active AI engine: "antigravity" | "claude" | "codex" (switchable in Settings)
+kind             = "antigravity"   # Active AI engine: "antigravity" | "claude" | "codex" | "anthropic" (switchable in Settings)
 binary           = "agy"
 model            = ""              # Empty uses agy's own default; or any id from `agy models`
 effort           = ""              # Empty, or "low" | "medium" | "high" | "xhigh" | "max"
@@ -287,6 +316,12 @@ model  = ""
 effort = ""
 extra_args = []
 
+[adapter.anthropic]
+model       = "claude-opus-5-5"
+effort      = "high"
+max_tokens  = 64000                # 1..128000
+api_key_env = ""                   # Empty: ANTHROPIC_API_KEY; the key is never read from this file
+
 [jobs]
 max_concurrent         = 1         # Maximum concurrent background jobs
 evaluate_parallelism   = 1         # Parallel exercise evaluations within one job
@@ -298,6 +333,8 @@ timeout_analyze        = "10m"     # Roadmap rule/chapter detection
 stall_timeout          = "6m"      # Kills the CLI if it sends no output for this long
 auto_retry             = 2         # Re-queue rate_limited/interrupted jobs this many times (0 = off)
 retry_delay            = "2m"      # Wait before each automatic retry
+daily_token_budget     = 0         # Soft daily token cap for all jobs (0 = off)
+batch_max              = 20        # Most jobs one batch request queues
 
 [exercises]
 count_default = 6
@@ -315,6 +352,19 @@ max_tree_topics   = 200            # Topics one "tree" import may create
 
 [editor]
 command = ""                       # Optional editor template for "Open", e.g. "code -g {{file}}:{{line}}"
+
+[evaluation]
+compile_check   = false            # go vet Go answers before the AI grades them (never runs the code)
+compile_timeout = "30s"
+run_tests       = false            # RUNS your Go answer against the hidden tests on this machine; also enables drills
+test_timeout    = "60s"
+
+[review]
+score_below  = 70                  # "To review": last score below this...
+stale_days   = 14                  # ...or last evaluation older than this
+mastery_at   = 85                  # Mastered: full attempt, no failure flags, score at least this
+retention    = 0.9                 # FSRS target retention (0.7..0.99)
+session_size = 20                  # Items per /review session
 ```
 
 ---
