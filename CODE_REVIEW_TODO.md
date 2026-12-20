@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20). CR-84 … CR-87, CR-91 and CR-92 are pending (audit of 2026-12-15, Phase 22).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20), CR-84 … CR-87, CR-91, CR-92 and CR-94 too. None is pending.
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -1023,6 +1023,15 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
 - **Acceptance criteria:**
   - [x] Given a chapter with an evaluated mixed set and no lesson, when a sync runs, then its status stays `evaluated`.
 - **Done (2026-12-20):** `Recompute` answers `created` for a missing lesson only unless the topic has sub-topics and a present current set (that is a mixed set). A normal topic with a deleted lesson stays `created`. `TestRecompute` covers both.
+
+---
+
+### - [x] CR-94 — P3 — Server mode: first-run step 1 says the AI tool is not checked
+- **Problem:** found in the T23.8 local rehearsal. In server mode, after the key was saved (and probed), `/topics` first-run step 1 still said "AI tool not checked yet" and offered the local doctor check (`internal/ui/templates/topics.html:6`).
+- **Fix:** in server mode the step links to `/settings/ai` instead; the key is probed on save and the layout banner shows a missing key.
+- **Acceptance criteria:**
+  - [x] `TestServerModeClosesUnsafeRoutes` checks the step in both modes.
+- **Done (2026-12-20).**
 
 ---
 

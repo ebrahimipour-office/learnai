@@ -36,6 +36,11 @@ func TestServerModeClosesUnsafeRoutes(t *testing.T) {
 		if strings.Contains(body, `href="/sync"`) == server {
 			t.Errorf("server=%v: sync nav link presence wrong", server)
 		}
+		// T23.8: first-run step 1 points at the key page, not the local tool check.
+		body = e.do(httptest.NewRequest("GET", "/topics", nil)).Body.String()
+		if !strings.Contains(body, `id="first-h"`) || strings.Contains(body, `action="/settings/doctor"`) == server || strings.Contains(body, `href="/settings/ai"`) != server {
+			t.Errorf("server=%v: first-run AI step wrong", server)
+		}
 	}
 }
 

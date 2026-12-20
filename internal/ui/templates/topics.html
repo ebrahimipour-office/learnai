@@ -4,12 +4,13 @@
   <h2 id="first-h">{{t "first.title"}}</h2>
   <ol>
     <li>{{t "first.ai"}}:
-      {{if .Doctor}}{{if .Doctor.Ready}}<span class="badge">{{t "first.ai.ok"}}</span>{{else}}<span class="badge warn">{{t "first.ai.bad"}}</span> {{.Doctor.Hint}} {{t "first.ai.skip"}}{{end}}
+      {{if .Server}}<a href="/settings/ai">{{t "aikey.title"}}</a></li>{{/* the key is probed when saved; the layout banner shows a missing one */}}
+      {{else}}{{if .Doctor}}{{if .Doctor.Ready}}<span class="badge">{{t "first.ai.ok"}}</span>{{else}}<span class="badge warn">{{t "first.ai.bad"}}</span> {{.Doctor.Hint}} {{t "first.ai.skip"}}{{end}}
       {{else}}<span class="note">{{t "settings.ai.notchecked"}}</span>{{end}}
       <form method="post" action="/settings/doctor" class="inline" data-once>
         <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="back" value="topics">
         <button type="submit"{{if eq .TopicTotal 0}} class="primary"{{end}}>{{if .Doctor}}{{t "settings.ai.recheck"}}{{else}}{{t "settings.ai.check"}}{{end}}</button>
-      </form></li>
+      </form></li>{{end}}
     <li>{{t "first.import"}}: {{if gt .TopicTotal 0}}<span class="badge">{{t "first.done"}}</span>{{else}}
       <a class="button primary" href="/roadmaps/new">{{t "topics.empty.import"}}</a>
       <form method="post" action="/roadmaps/drafts/sample" class="inline"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit">{{t "first.sample"}}</button></form>{{end}}</li>
