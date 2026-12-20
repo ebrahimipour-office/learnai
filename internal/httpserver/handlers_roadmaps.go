@@ -205,7 +205,8 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 	funcs := template.FuncMap{
 		"statusLabel": func(s string) string { return a.label("label.status", s) },
 		"jobStatus":   func(s string) string { return a.label("label.job_status", s) },
-		"jobPhase":    func(s string) string { return a.label("label.job_phase", s) },
+		"jobPhase":    func(s string) string { return cmp.Or(a.label("label.job_phase", s), s) }, // unknown: shown as stored
+		"stepStatus":  func(s string) string { return cmp.Or(a.label("label.step_status", s), s) },
 		"prev":        func(n int) int { return n - 1 },
 		"nextp":       func(n int) int { return n + 1 },
 		"jobKind":     func(s string) string { return a.label("label.job_kind", s) },

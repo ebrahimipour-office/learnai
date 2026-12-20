@@ -1,28 +1,37 @@
 {{define "content"}}
 {{with .JobDetail}}
 <h1>{{t "jobs.detail" (fa .ID)}}</h1>
-<p><strong>{{jobKind .Kind}}</strong> · {{jobStatus .Status}}{{if .Phase}} · {{.Phase}}{{end}}</p>
+<p><strong>{{jobKind .Kind}}</strong> · {{jobStatus .Status}}{{if .Phase}} · {{jobPhase .Phase}}{{end}}</p>
+<p>{{t "jobs.col.subject"}}: {{template "jobSubject" .}}</p>
 <ul class="note">
   <li>{{t "jobs.col.enqueued"}} {{localTime .EnqueuedAt}}{{if .StartedAt}} · {{t "job.duration"}} {{faDuration .Duration}}{{end}}</li>
-  {{if or .Adapter .Model}}<li>{{t "jobs.adapter"}} <bdi dir="ltr">{{.Adapter}} {{.Model}}</bdi></li>{{end}}
-  {{if .Skill}}<li>{{t "jobs.skill"}} <bdi dir="ltr">{{.Skill}} {{.SkillVersion}}</bdi></li>{{end}}
   {{if or .InputTokens .OutputTokens}}<li>{{t "job.tokens"}} {{t "job.tokens.io" (fa .InputTokens) (fa .OutputTokens)}}</li>{{end}}
   {{if .AutoAttempt}}<li>{{t "job.auto" (fa .AutoAttempt) (fa .AutoMax)}}</li>{{end}}
   {{if .RetryOf}}<li>{{t "jobs.retryof"}} <a href="/jobs/{{.RetryOf}}">{{fa .RetryOf}}</a></li>{{end}}
   {{range .RetriedBy}}<li>{{t "jobs.retriedby"}} <a href="/jobs/{{.}}">{{fa .}}</a></li>{{end}}
-  {{if .LogDir}}<li>{{t "jobs.log"}} <code dir="ltr">{{.LogDir}}</code></li>{{end}}
 </ul>
 {{if .ErrorCode}}<p role="alert">{{t "jobs.error"}} <code dir="ltr">{{.ErrorCode}}</code> {{aiMessage .ErrorCode}}{{if .ErrorMessage}}<br><bdi>{{jobText .ErrorMessage}}</bdi>{{end}}</p>{{end}}
-<h2>{{t "jobs.params"}}</h2>
-<pre dir="ltr">{{.Params}}</pre>
 {{if .Steps}}<h2>{{t "jobs.steps"}}</h2>
 <table class="grid"><thead><tr><th>{{t "jobs.step.key"}}</th><th>{{t "jobs.col.status"}}</th><th>{{t "jobs.error"}}</th></tr></thead><tbody>
-{{range .Steps}}<tr><td><bdi dir="ltr">{{.Key}}</bdi></td><td>{{.Status}}</td><td>{{if .ErrorCode}}<code dir="ltr">{{.ErrorCode}}</code> {{aiMessage .ErrorCode}}{{end}}</td></tr>{{end}}
+{{range .Steps}}<tr><td data-label="{{t "jobs.step.key"}}"><bdi dir="ltr">{{.Key}}</bdi></td><td data-label="{{t "jobs.col.status"}}">{{stepStatus .Status}}</td><td data-label="{{t "jobs.error"}}">{{if .ErrorCode}}<code dir="ltr">{{.ErrorCode}}</code> {{aiMessage .ErrorCode}}{{else}}—{{end}}</td></tr>{{end}}
 </tbody></table>{{end}}
+<details><summary>{{t "jobs.tech"}}</summary>
+<ul class="note">
+  {{if or .Adapter .Model}}<li>{{t "jobs.adapter"}} <bdi dir="ltr">{{.Adapter}} {{.Model}}</bdi></li>{{end}}
+  {{if .Skill}}<li>{{t "jobs.skill"}} <bdi dir="ltr">{{.Skill}} {{.SkillVersion}}</bdi></li>{{end}}
+  {{if .LogDir}}<li>{{t "jobs.log"}} <code dir="ltr">{{.LogDir}}</code></li>{{end}}
+</ul>
+<h2>{{t "jobs.params"}}</h2>
+<pre dir="ltr">{{.Params}}</pre>
+</details>
 {{if .TopicID}}<div class="actions">
   {{if eq .Status "failed"}}<form method="post" action="/jobs/{{.ID}}/retry"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit">{{t "job.retry"}}</button></form>{{end}}
   {{if .Active}}<form method="post" action="/jobs/{{.ID}}/cancel"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit" class="danger"{{if .CancelRequested}} disabled{{end}}>{{t "job.cancel"}}</button></form>{{end}}
-  <a href="/topics/{{.TopicID}}">{{t "jobs.topicpage"}}</a>
+  {{if .Subject}}<a href="/topics/{{.TopicID}}">{{t "jobs.topicpage"}}</a>{{end}}
+</div>{{else if .DraftID}}<div class="actions">
+  {{if not .Active}}<form method="post" action="/roadmaps/drafts/{{.DraftID}}/{{if eq .Kind "chapter_detect"}}chapters{{else}}ai-assist{{end}}"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit">{{t "job.retry"}}</button></form>{{end}}
+  {{if .Active}}<form method="post" action="/roadmaps/drafts/{{.DraftID}}/cancel"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit" class="danger"{{if .CancelRequested}} disabled{{end}}>{{t "job.cancel"}}</button></form>{{end}}
+  <a href="/roadmaps/drafts/{{.DraftID}}">{{t "jobs.draftpage"}}</a>
 </div>{{end}}
 <p><a href="/jobs">{{t "jobs.back"}}</a></p>
 {{else}}
@@ -35,11 +44,12 @@
 </form>
 {{if .JobFilter.TopicID}}<p class="note">{{t "jobs.topic" (fa .JobFilter.TopicID)}} · <a href="/jobs">{{t "jobs.all"}}</a></p>{{end}}
 {{if .JobList}}
-<table class="grid"><thead><tr><th>{{t "jobs.col.id"}}</th><th>{{t "jobs.col.kind"}}</th><th>{{t "jobs.col.status"}}</th><th>{{t "jobs.col.enqueued"}}</th></tr></thead><tbody>
-{{range .JobList}}<tr><td><a href="/jobs/{{.ID}}">{{fa .ID}}</a></td><td>{{jobKind .Kind}}</td><td>{{jobStatus .Status}}{{if .ErrorCode}} · <code dir="ltr">{{.ErrorCode}}</code>{{end}}</td><td>{{localTime .EnqueuedAt}}</td></tr>{{end}}
+<table class="grid"><thead><tr><th>{{t "jobs.col.id"}}</th><th>{{t "jobs.col.kind"}}</th><th>{{t "jobs.col.subject"}}</th><th>{{t "jobs.col.status"}}</th><th>{{t "jobs.col.enqueued"}}</th></tr></thead><tbody>
+{{range .JobList}}<tr><td data-label="{{t "jobs.col.job"}}"><a href="/jobs/{{.ID}}">{{fa .ID}}</a></td><td data-label="{{t "jobs.col.kind"}}">{{jobKind .Kind}}</td><td data-label="{{t "jobs.col.subject"}}">{{template "jobSubject" .}}</td><td data-label="{{t "jobs.col.status"}}">{{jobStatus .Status}}{{if .ErrorCode}} · <code dir="ltr">{{.ErrorCode}}</code>{{end}}</td><td data-label="{{t "jobs.col.enqueued"}}">{{localTime .EnqueuedAt}}</td></tr>{{end}}
 </tbody></table>
-{{else}}<p role="status">{{t "jobs.empty"}}</p>{{end}}
+{{else}}<p role="status">{{t "jobs.empty"}} <a href="/topics">{{t "jobs.empty.link"}}</a></p>{{end}}
 <p>{{if gt .JobFilter.Page 0}}<a href="/jobs?status={{.JobFilter.Status}}&amp;kind={{.JobFilter.Kind}}&amp;topic={{.JobFilter.TopicID}}&amp;page={{.JobFilter.Page | prev}}">{{t "jobs.prev"}}</a> {{end}}
 {{if .JobMore}}<a href="/jobs?status={{.JobFilter.Status}}&amp;kind={{.JobFilter.Kind}}&amp;topic={{.JobFilter.TopicID}}&amp;page={{.JobFilter.Page | nextp}}">{{t "jobs.next"}}</a>{{end}}</p>
 {{end}}
 {{end}}
+{{define "jobSubject"}}{{if .SubjectURL}}<a href="{{.SubjectURL}}"><bdi>{{.Subject}}</bdi></a>{{else if .Subject}}<bdi>{{.Subject}}</bdi>{{else}}—{{end}}{{end}}

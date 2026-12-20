@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"strconv"
 	"time"
 
 	"learninghub/internal/domain"
@@ -23,6 +24,21 @@ type Info struct {
 	InputTokens, OutputTokens         int64  // T10.19: from jobs.usage; both 0 = the tool reported nothing
 	OverBudget                        bool   // T17.2: queued while today's token budget is spent
 	AttemptItemID                     int64  // T18.4: params.attempt_item_id (a question about that report); 0 = none
+	Subject                           string // T22.21: topic title, else roadmap title, else import file name; "" = gone
+	DraftID                           string // T22.21: the import draft of a draft job, "" once the draft is gone
+}
+
+// SubjectURL is the page of the job's topic or import draft; "" when it has none.
+func (i *Info) SubjectURL() string {
+	switch {
+	case i.Subject == "":
+		return ""
+	case i.TopicID > 0:
+		return "/topics/" + strconv.FormatInt(i.TopicID, 10)
+	case i.DraftID != "":
+		return "/roadmaps/drafts/" + i.DraftID
+	}
+	return ""
 }
 
 // Waiting is how long a queued automatic retry still waits, rounded to seconds; 0 if it may run now.
@@ -69,7 +85,10 @@ const infoCols = `SELECT id, COALESCE(topic_id, 0), kind, status, COALESCE(phase
 	COALESCE(error_code, ''), COALESCE(error_message, ''), cancel_requested, enqueued_at,
 	COALESCE(started_at, ''), COALESCE(finished_at, ''), auto_attempt, COALESCE(not_before, ''),
 	` + tokensIn + `, ` + tokensOut + `,
-	CASE WHEN json_valid(params) THEN COALESCE(json_extract(params, '$.attempt_item_id'), 0) ELSE 0 END FROM jobs `
+	CASE WHEN json_valid(params) THEN COALESCE(json_extract(params, '$.attempt_item_id'), 0) ELSE 0 END,
+	COALESCE((SELECT title FROM topics WHERE id = jobs.topic_id), (SELECT title FROM roadmaps WHERE id = jobs.roadmap_id),
+		(SELECT source_name FROM import_drafts WHERE id = substr(jobs.scope_key, 7) AND jobs.scope_key LIKE 'draft:%'), ''),
+	COALESCE((SELECT id FROM import_drafts WHERE id = substr(jobs.scope_key, 7) AND jobs.scope_key LIKE 'draft:%'), '') FROM jobs `
 
 // tokensIn/tokensOut read tokens from jobs.usage (ai.Usage JSON); NULL or malformed ⇒ 0.
 const (
@@ -83,7 +102,7 @@ func (r *Runner) scanRow(ctx context.Context, row rowScanner) (*Info, error) {
 	var i Info
 	err := row.Scan(&i.ID, &i.TopicID, &i.Kind, &i.Status,
 		&i.Phase, &i.Done, &i.Total, &i.ErrorCode, &i.ErrorMessage, &i.CancelRequested, &i.EnqueuedAt, &i.StartedAt, &i.FinishedAt,
-		&i.AutoAttempt, &i.NotBefore, &i.InputTokens, &i.OutputTokens, &i.AttemptItemID)
+		&i.AutoAttempt, &i.NotBefore, &i.InputTokens, &i.OutputTokens, &i.AttemptItemID, &i.Subject, &i.DraftID)
 	i.AutoMax = r.AutoRetry
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, domain.ErrNotFound

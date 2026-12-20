@@ -40,3 +40,43 @@ func TestJobHistory(t *testing.T) {
 	}
 	body("/jobs/999", http.StatusNotFound)
 }
+
+// T22.21: each row names its topic or import, phases and step states are translated (unknown ones
+// shown as stored), phone cells carry labels, and an import job has cancel and retry.
+func TestJobPagesReadable(t *testing.T) {
+	e := newEnv(t)
+	e.exerciseSet()
+	if _, err := e.db.Writer().Exec(`
+		INSERT INTO import_drafts (id, source_name, content, content_sha, parsed_tree, selection, expires_at)
+			VALUES ('dr1', 'go-roadmap.md', '# x', 's', '{}', '{}', '2999-01-01T00:00:00Z');
+		INSERT INTO jobs (id, kind, scope_key, topic_id, status, phase, params) VALUES
+			(911, 'lesson', 'x:911', 1, 'running', 'ai', '{}'),
+			(912, 'qa', 'x:912', 2, 'succeeded', 'warp', '{}'),
+			(913, 'roadmap_analyze', 'draft:dr1', NULL, 'running', 'ai', '{}'),
+			(914, 'chapter_detect', 'draft:dr1', NULL, 'failed', NULL, '{}'),
+			(915, 'roadmap_analyze', 'draft:gone', NULL, 'failed', NULL, '{}');
+		INSERT INTO job_steps (job_id, step_key, status) VALUES (911, 'exercise:q01', 'pending')`); err != nil {
+		t.Fatal(err)
+	}
+	list := e.get("/jobs").Body.String()
+	for _, want := range []string{`<a href="/topics/1"><bdi>پروتکل HTTP</bdi></a>`, `<a href="/topics/2"><bdi>مسیریابی</bdi></a>`,
+		`<a href="/roadmaps/drafts/dr1"><bdi>go-roadmap.md</bdi></a>`, `data-label="موضوع"`, `data-label="وضعیت"`} {
+		if !strings.Contains(list, want) {
+			t.Errorf("/jobs: missing %q", want)
+		}
+	}
+	for _, c := range []struct{ path, want, not string }{
+		{"/jobs/911", "تولید با هوش مصنوعی", ""},
+		{"/jobs/911", "در انتظار", "<td data-label=\"وضعیت\">pending"},
+		{"/jobs/912", " · warp</p>", ""},
+		{"/jobs/911", "<details><summary>جزئیات فنی</summary>", ""},
+		{"/jobs/913", `action="/roadmaps/drafts/dr1/cancel"`, `action="/roadmaps/drafts/dr1/ai-assist"`},
+		{"/jobs/914", `action="/roadmaps/drafts/dr1/chapters"`, `/cancel"`},
+		{"/jobs/915", "موضوع: —", "/roadmaps/drafts/gone"},
+	} {
+		b := e.get(c.path).Body.String()
+		if !strings.Contains(b, c.want) || (c.not != "" && strings.Contains(b, c.not)) {
+			t.Errorf("%s: want %q, not %q\n%s", c.path, c.want, c.not, b)
+		}
+	}
+}
