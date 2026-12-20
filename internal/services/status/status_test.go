@@ -60,6 +60,9 @@ func TestRecompute(t *testing.T) {
 		{"attempt on current set", `INSERT INTO attempts (set_id, attempt_no, mode, rubric_version, topic_score, answered_count, total_count, is_partial,
 			result_file, summary_file, started_at, finished_at) VALUES (1, 1, 'full', 1, 50, 0, 1, 0, 6, 7, 'x', 'x')`, "evaluated"},
 		{"exercises file missing", `UPDATE files SET presence = 'missing' WHERE id = 2`, "content_ready"},
+		{"exercises back, lesson file missing, no sub-topics: created", `UPDATE files SET presence = 'present' WHERE id = 2; UPDATE files SET presence = 'missing' WHERE id = 1`, "created"},
+		{"chapter with a sub-topic keeps its mixed set's status", `INSERT INTO topics (id, roadmap_id, parent_id, stable_key, title, title_norm, ord, slug, dir_name, status)
+			VALUES (2, 1, 1, 'c', 'C', 'c', 2, 'c', '01-t/c', 'created')`, "evaluated"},
 	}
 	for _, s := range steps {
 		if s.change != "" {

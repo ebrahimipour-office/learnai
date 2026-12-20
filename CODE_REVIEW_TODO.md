@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20). CR-84 … CR-87, CR-91 and CR-92 are pending (audit of 2026-12-15, Phase 22), and CR-93 (found in T22.3, not scheduled yet).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20). CR-84 … CR-87, CR-91 and CR-92 are pending (audit of 2026-12-15, Phase 22).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -1017,11 +1017,12 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
   - [x] A bad date says so in both languages; the job pages show no Persian system text in the English UI.
 - **Done (2026-12-19, T22.19):** `msg.target.invalid`. The fixed texts stay Persian in `jobs.error_message` (old rows keep working) and are exported (`jobs.InterruptedMessage`, `jobs.LateCancelMessage`, `drills.RunTestsOffText`, `drills.NoneRunnableText`, `projects.NoProjectText`); the `jobText` template func swaps each for its `job.text.*` key in `jobs.html`, `topic.html`, `draft.html` and the late-cancel response. `TestJobTextAndTargetDate` also checks that the fa catalog equals the stored text. Other Persian `%w:` texts not listed in this CR still show as-is.
 
-### - [ ] CR-93 — P2 — Sync sets a chapter with only a mixed set back to "created"
+### - [x] CR-93 — P2 — Sync sets a chapter with only a mixed set back to "created"
 - **Problem:** `status.Recompute` (`internal/services/status/status.go:17`) answers `created` for every topic without a current lesson, before it looks at exercise sets. A mixed set (T21.4) needs no lesson of the chapter itself, and the form ticks "mixed" by default exactly then (`internal/ui/templates/topic.html:386`). So the next sync or `hub rebuild` drops such a chapter from `exercises_ready`/`answered`/`evaluated` to `created`, and the roadmap no longer counts it as done. Found by reading the code in T22.3; not run.
 - **Fix:** in `Recompute`, check the current exercise set before the lesson. This changes the result for a normal topic whose lesson file is missing, so decide that case first.
 - **Acceptance criteria:**
-  - [ ] Given a chapter with an evaluated mixed set and no lesson, when a sync runs, then its status stays `evaluated`.
+  - [x] Given a chapter with an evaluated mixed set and no lesson, when a sync runs, then its status stays `evaluated`.
+- **Done (2026-12-20):** `Recompute` answers `created` for a missing lesson only unless the topic has sub-topics and a present current set (that is a mixed set). A normal topic with a deleted lesson stays `created`. `TestRecompute` covers both.
 
 ---
 
