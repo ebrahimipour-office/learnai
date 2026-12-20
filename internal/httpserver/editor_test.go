@@ -1,0 +1,67 @@
+package httpserver_test
+
+import (
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// T23.5 / AC-6: saving twice keeps the first version in history/; the header stays; limits hold.
+func TestAnswerEditor(t *testing.T) {
+	e := newEnv(t)
+	e.exerciseSet()
+	id, abs := e.answerID("q01")
+	save := func(text string) int {
+		return e.post("/files/"+id+"/edit", url.Values{"content": {text}}, false).Code
+	}
+	if c := save("one\r\n"); c != 303 {
+		t.Fatalf("first save: %d", c)
+	}
+	if c := save("two"); c != 303 {
+		t.Fatalf("second save: %d", c)
+	}
+	cur, _ := os.ReadFile(abs)
+	if !strings.HasPrefix(string(cur), "// @hub:") || !strings.HasSuffix(string(cur), "\ntwo") {
+		t.Errorf("current answer: %q", cur)
+	}
+	h1, err := os.ReadFile(filepath.Join(filepath.Dir(abs), "history", "q01-hello.0001.go"))
+	if err != nil {
+		es, _ := os.ReadDir(filepath.Join(filepath.Dir(abs), "history"))
+		t.Fatalf("history: %v %v", err, es)
+	}
+	h2, _ := os.ReadFile(filepath.Join(filepath.Dir(abs), "history", "q01-hello.0002.go"))
+	if !strings.HasSuffix(string(h1), "package main\n") || !strings.HasSuffix(string(h2), "\none\n") {
+		t.Errorf("history: %q %q", h1, h2)
+	}
+	if c := save("two"); c != 303 { // unchanged text adds no history
+		t.Errorf("same save: %d", c)
+	}
+	if es, _ := os.ReadDir(filepath.Join(filepath.Dir(abs), "history")); len(es) != 2 {
+		t.Errorf("history entries after no-op save: %d", len(es))
+	}
+	if c := save(strings.Repeat("x", 300000)); c != 422 {
+		t.Errorf("oversize: %d", c)
+	}
+	if c := save("a\x00b"); c != 422 {
+		t.Errorf("binary: %d", c)
+	}
+	if c := e.post("/files/999999/edit", url.Values{"content": {"x"}}, false).Code; c != 404 {
+		t.Errorf("unknown file: %d", c)
+	}
+	if body := e.get("/files/" + id + "/edit").Body.String(); !strings.Contains(body, "two") {
+		t.Errorf("editor page lacks the answer")
+	}
+
+	var wg sync.WaitGroup // concurrent saves: every earlier version survives
+	for i := 0; i < 5; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); save("v" + strings.Repeat("y", i+1)) }()
+	}
+	wg.Wait()
+	if es, _ := os.ReadDir(filepath.Join(filepath.Dir(abs), "history")); len(es) != 7 {
+		t.Errorf("history entries after 5 concurrent saves: %d, want 7", len(es))
+	}
+}

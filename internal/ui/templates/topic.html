@@ -148,6 +148,7 @@
       <td>{{if or (eq .Status "answered") (eq .Status "changed")}}<input type="checkbox" name="only" value="{{.ExID}}" form="reeval" aria-label="{{t "set.pick" .ExID}}"> {{end}}<code>{{.ExID}}</code> <bdi>{{.Title}}</bdi></td>
       <td data-label="{{t "set.col.file"}}" class="path">{{if eq .Status "missing"}}<code title="{{.FullPath}}">{{base .AnswerRel}}</code>{{else}}<a href="/files/{{.AnswerFileID}}" title="{{.FullPath}}"><code>{{base .AnswerRel}}</code></a>{{end}}
         <span class="actions"><button type="button" class="small" data-copy="{{.FullPath}}" aria-label="{{t "set.copy.label" .ExID}}">{{t "set.copy"}}</button>
+        {{if ne .Status "missing"}}<a class="button small" href="/files/{{.AnswerFileID}}/edit">{{t "editor.edit"}}</a>{{end}}
         {{if and $.CanOpen (ne .Status "missing")}}<form method="post" action="/files/{{.AnswerFileID}}/open" class="inline"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit" class="small">{{t "set.open"}}</button></form>{{end}}</span></td>
       <td data-label="{{t "set.col.status"}}"><span class="badge status-{{.Status}}">{{answerLabel .Status}}</span></td>
     </tr>{{end}}</tbody>

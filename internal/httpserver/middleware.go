@@ -123,7 +123,7 @@ func (sm *SecurityManager) SecurityMiddleware(next http.Handler) http.Handler {
 		maxBytes := int64(64 * 1024)
 		if strings.HasPrefix(r.URL.Path, "/roadmaps/drafts") {
 			maxBytes = sm.MaxUpload + 64<<10 // file plus multipart overhead; the service enforces the exact limit
-		} else if strings.HasPrefix(r.URL.Path, "/topics/") && (strings.HasSuffix(r.URL.Path, "/notes") || strings.HasSuffix(r.URL.Path, "/jobs/recall")) {
+		} else if strings.HasPrefix(r.URL.Path, "/topics/") && (strings.HasSuffix(r.URL.Path, "/notes") || strings.HasSuffix(r.URL.Path, "/jobs/recall")) || strings.HasPrefix(r.URL.Path, "/files/") && strings.HasSuffix(r.URL.Path, "/edit") {
 			maxBytes = 1 << 20 // CR-77: 64 KiB raw is 192 KiB URL-encoded; the rest is room for the handlers' 422, which keeps the text
 		}
 		// Fast rejection if Content-Length exceeds limit (CR-I2)
