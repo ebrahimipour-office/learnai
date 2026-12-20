@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -10,6 +11,8 @@ import (
 	"net"
 	"net/http"
 	"strings"
+
+	"learninghub/internal/accounts"
 )
 
 // SecurityManager holds server CSRF state and validates incoming requests (Section 8.1).
@@ -19,7 +22,9 @@ type SecurityManager struct {
 	// PublicOrigin (https://host[:port]) switches to server mode: Host and Origin are checked against it
 	// and HSTS is sent. Empty = local mode (loopback names only).
 	PublicOrigin string
-	MaxUpload    int64 // roadmap file size limit: config limits.max_roadmap_bytes
+	// Accounts (server mode) puts every route except /login, /invite/, /healthz and /static/ behind a session (T23.2).
+	Accounts  *accounts.Store
+	MaxUpload int64 // roadmap file size limit: config limits.max_roadmap_bytes
 	// TooLarge answers a body over the limit; nil = a plain 413. NewServer sets the localized one (CR-77).
 	TooLarge http.HandlerFunc
 }
@@ -89,6 +94,23 @@ func (sm *SecurityManager) SecurityMiddleware(next http.Handler) http.Handler {
 			w.Header().Set("Cache-Control", "no-store")
 		}
 		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin") // CR-48: no cross-site <img>/<script> of /files/{id}
+
+		// 2b. Sign-in gate (server mode): a session resolves to a user and its own CSRF token (FR-4, FR-7).
+		expected := sm.csrfToken
+		if sm.Accounts != nil {
+			if sess, ok := sm.session(r); ok {
+				expected = sess.CSRF
+				w = &sessWriter{ResponseWriter: w, csrf: sess.CSRF}
+				r = r.WithContext(context.WithValue(r.Context(), userKey{}, sess.UserID))
+			} else if !publicPath(r.URL.Path) {
+				if r.Header.Get("HX-Request") != "" || strings.Contains(r.Header.Get("Accept"), "json") {
+					http.Error(w, "Unauthorized", http.StatusUnauthorized)
+				} else {
+					http.Redirect(w, r, "/login", http.StatusSeeOther)
+				}
+				return
+			}
+		}
 
 		// Cross-site reads: only top-level navigations (a link to the hub) are allowed (CR-48).
 		if r.Header.Get("Sec-Fetch-Site") == "cross-site" && r.Header.Get("Sec-Fetch-Dest") != "document" {
@@ -174,7 +196,7 @@ func (sm *SecurityManager) SecurityMiddleware(next http.Handler) http.Handler {
 				submittedToken = r.FormValue("csrf_token")
 			}
 
-			if !sm.validateCSRF(submittedToken) {
+			if !validCSRF(submittedToken, expected) {
 				w.Header().Set("X-CSRF-Stale", "1") // app.js reloads to pick up the new token (CR-20)
 				if r.Header.Get("HX-Request") != "" {
 					http.Error(w, "Forbidden: Invalid or missing CSRF token", http.StatusForbidden)
@@ -205,11 +227,54 @@ const csrfStalePage = `<!doctype html><html lang="fa" dir="rtl"><head><meta char
 <body><p>نشست منقضی شده است؛ صفحه را تازه کنید و دوباره بفرستید.</p><p><a href="/topics">بازگشت به موضوع‌ها</a></p>
 <p lang="en" dir="ltr">The session has expired; reload the page and submit again. <a href="/topics">Back to topics</a></p></body></html>`
 
-func (sm *SecurityManager) validateCSRF(token string) bool {
-	if token == "" {
-		return false
+func validCSRF(token, expected string) bool {
+	return token != "" && subtle.ConstantTimeCompare([]byte(token), []byte(expected)) == 1
+}
+
+const sessionCookie = "hub_session"
+
+type userKey struct{}
+
+// UserID is the signed-in user of a request (0 outside server mode).
+func UserID(r *http.Request) int64 { id, _ := r.Context().Value(userKey{}).(int64); return id }
+
+func (sm *SecurityManager) session(r *http.Request) (accounts.Session, bool) {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return accounts.Session{}, false
 	}
-	return subtle.ConstantTimeCompare([]byte(token), []byte(sm.csrfToken)) == 1
+	return sm.Accounts.Lookup(c.Value)
+}
+
+func publicPath(p string) bool {
+	return p == "/healthz" || p == "/favicon.ico" || p == "/login" || strings.HasPrefix(p, "/static/") || strings.HasPrefix(p, "/invite/")
+}
+
+// sessWriter hands the session's CSRF token to render, which has no request.
+type sessWriter struct {
+	http.ResponseWriter
+	csrf string
+}
+
+func (w *sessWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// csrfFor is the token a page rendered to w must carry.
+func (sm *SecurityManager) csrfFor(w http.ResponseWriter) (string, bool) {
+	if sw, ok := w.(*sessWriter); ok {
+		return sw.csrf, true
+	}
+	return sm.csrfToken, false
+}
+
+// clientIP is the peer, or the last X-Forwarded-For entry (the proxy's) when the peer is loopback.
+func clientIP(r *http.Request) string {
+	h, _, _ := net.SplitHostPort(r.RemoteAddr)
+	if isLoopback(r.RemoteAddr) {
+		if f := r.Header.Get("X-Forwarded-For"); f != "" {
+			return strings.TrimSpace(f[strings.LastIndex(f, ",")+1:])
+		}
+	}
+	return h
 }
 
 func isLoopback(remoteAddr string) bool {

@@ -1,0 +1,188 @@
+package httpserver_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"learninghub/internal/accounts"
+	"learninghub/internal/httpserver"
+)
+
+const origin = "https://hub.example.org"
+
+// signedInEnv is a server-mode app with one user (a@x.org / correct-horse).
+func signedInEnv(t *testing.T) (*env, *accounts.Store) {
+	t.Helper()
+	acc, err := accounts.Open(filepath.Join(t.TempDir(), "accounts.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { acc.Close() })
+	inv, _ := acc.AddUser("a@x.org")
+	if err := acc.RedeemInvite(inv, "correct-horse"); err != nil {
+		t.Fatal(err)
+	}
+	envSM = func(sm *httpserver.SecurityManager) { sm.Accounts, sm.PublicOrigin = acc, origin }
+	t.Cleanup(func() { envSM = nil })
+	return newEnv(t, func(s *httpserver.Settings) { s.Server = true }), acc
+}
+
+func (e *env) getc(path, cookie string) *httptest.ResponseRecorder {
+	return e.req("GET", path, cookie, nil)
+}
+
+func (e *env) req(method, path, cookie string, form url.Values, hdr ...string) *httptest.ResponseRecorder {
+	var body *strings.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	} else {
+		body = strings.NewReader("")
+	}
+	r := httptest.NewRequest(method, path, body)
+	r.Host = "hub.example.org"
+	if form != nil {
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Origin", origin)
+	}
+	if cookie != "" {
+		r.AddCookie(&http.Cookie{Name: "hub_session", Value: cookie})
+	}
+	for i := 0; i+1 < len(hdr); i += 2 {
+		r.Header.Set(hdr[i], hdr[i+1])
+	}
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, r)
+	return rec
+}
+
+var csrfRe = regexp.MustCompile(`name="csrf_token" value="([0-9a-f]+)"`)
+
+func csrfOf(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	m := csrfRe.FindStringSubmatch(rec.Body.String())
+	if m == nil {
+		t.Fatalf("no csrf_token in page (status %d)", rec.Code)
+	}
+	return m[1]
+}
+
+func login(t *testing.T, e *env, pw string) (*httptest.ResponseRecorder, string) {
+	t.Helper()
+	pre := csrfOf(t, e.req("GET", "/login", "", nil))
+	rec := e.req("POST", "/login", "", url.Values{"csrf_token": {pre}, "email": {"a@x.org"}, "password": {pw}})
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == "hub_session" {
+			if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode {
+				t.Errorf("cookie flags: %+v", c)
+			}
+			return rec, c.Value
+		}
+	}
+	return rec, ""
+}
+
+// AC-4: without a session every non-public route sends the browser to /login (401 for htmx/JSON).
+func TestServerModeRequiresSession(t *testing.T) {
+	e, _ := signedInEnv(t)
+	for _, p := range []string{"/topics", "/settings", "/jobs", "/review", "/files/1", "/roadmaps/new", "/account"} {
+		if rec := e.getc(p, ""); rec.Code != 303 || rec.Header().Get("Location") != "/login" {
+			t.Errorf("GET %s: %d %q", p, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+	if rec := e.req("GET", "/topics", "", nil, "HX-Request", "true"); rec.Code != 401 {
+		t.Errorf("htmx: %d", rec.Code)
+	}
+	if rec := e.req("GET", "/topics", "", nil, "Accept", "application/json"); rec.Code != 401 {
+		t.Errorf("json: %d", rec.Code)
+	}
+	if rec := e.getc("/topics", "forged-cookie"); rec.Code != 303 {
+		t.Errorf("forged cookie: %d", rec.Code)
+	}
+	for _, p := range []string{"/healthz", "/login", "/static/app.css"} {
+		if rec := e.getc(p, ""); rec.Code != 200 {
+			t.Errorf("public %s: %d", p, rec.Code)
+		}
+	}
+	if rec := e.req("POST", "/settings/model", "", url.Values{"csrf_token": {"x"}}); rec.Code != 303 {
+		t.Errorf("POST without session: %d", rec.Code)
+	}
+}
+
+func TestServerModeLoginFlow(t *testing.T) {
+	e, acc := signedInEnv(t)
+	if rec, c := login(t, e, "wrong-password"); c != "" || rec.Code != 422 || !strings.Contains(rec.Body.String(), `role="alert"`) {
+		t.Errorf("wrong password: %d cookie=%q", rec.Code, c)
+	}
+	rec, cookie := login(t, e, "correct-horse")
+	if rec.Code != 303 || cookie == "" {
+		t.Fatalf("login: %d", rec.Code)
+	}
+	page := e.getc("/topics", cookie)
+	if page.Code != 200 || !strings.Contains(page.Body.String(), `action="/logout"`) {
+		t.Fatalf("topics: %d", page.Code)
+	}
+	tok := csrfOf(t, e.getc("/account", cookie))
+
+	// FR-7: the process-wide token is not valid for a session; the session's own is.
+	if rec := e.req("POST", "/logout", cookie, url.Values{"csrf_token": {e.sm.CSRFToken()}}); rec.Code != 403 {
+		t.Errorf("process token on a session: %d", rec.Code)
+	}
+	// Password change: rotates the cookie and ends the old one.
+	rec = e.req("POST", "/account/password", cookie, url.Values{"csrf_token": {tok}, "current": {"correct-horse"}, "password": {"brand-new-password"}})
+	if rec.Code != 303 {
+		t.Fatalf("change password: %d", rec.Code)
+	}
+	if e.getc("/topics", cookie).Code != 303 {
+		t.Error("the old session survived a password change")
+	}
+	var fresh string
+	for _, c := range rec.Result().Cookies() {
+		fresh = c.Value
+	}
+	if e.getc("/topics", fresh).Code != 200 {
+		t.Error("the rotated session is not valid")
+	}
+	ftok := csrfOf(t, e.getc("/account", fresh))
+	if rec := e.req("POST", "/logout", fresh, url.Values{"csrf_token": {ftok}}); rec.Code != 303 {
+		t.Fatalf("logout: %d", rec.Code)
+	}
+	if e.getc("/topics", fresh).Code != 303 {
+		t.Error("logout left the session valid")
+	}
+
+	// Disable ends sessions; invite links are single use.
+	_, c2 := login(t, e, "brand-new-password")
+	if c2 == "" {
+		t.Fatal("login with the new password")
+	}
+	acc.SetDisabled("a@x.org", true)
+	if e.getc("/topics", c2).Code != 303 {
+		t.Error("disable left a session alive")
+	}
+	inv, _ := acc.AddUser("b@x.org")
+	if rec := e.getc("/invite/"+inv, ""); rec.Code != 200 {
+		t.Fatalf("invite page: %d", rec.Code)
+	}
+	form := url.Values{"csrf_token": {csrfOf(t, e.getc("/invite/"+inv, ""))}, "password": {"long-enough-password"}}
+	if rec := e.req("POST", "/invite/"+inv, "", form); rec.Code != 303 {
+		t.Errorf("redeem: %d", rec.Code)
+	}
+	if rec := e.getc("/invite/"+inv, ""); rec.Code != 404 {
+		t.Errorf("used invite: %d", rec.Code)
+	}
+}
+
+func TestServerModeLoginThrottle(t *testing.T) {
+	e, _ := signedInEnv(t)
+	for i := 0; i < 5; i++ {
+		login(t, e, "wrong-password")
+	}
+	if rec, c := login(t, e, "correct-horse"); rec.Code != 429 || c != "" {
+		t.Errorf("throttled login: %d cookie=%q", rec.Code, c)
+	}
+}

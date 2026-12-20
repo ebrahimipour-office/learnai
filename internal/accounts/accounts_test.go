@@ -1,0 +1,144 @@
+package accounts
+
+import (
+	"errors"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func open(t *testing.T) (*Store, *time.Time) {
+	t.Helper()
+	s, err := Open(filepath.Join(t.TempDir(), "accounts.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	now := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	s.Now = func() time.Time { return now }
+	return s, &now
+}
+
+func newUser(t *testing.T, s *Store, email, pw string) {
+	t.Helper()
+	inv, err := s.AddUser(email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RedeemInvite(inv, pw); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestInviteIsSingleUseAndExpires(t *testing.T) {
+	s, now := open(t)
+	inv, _ := s.AddUser("A@x.org")
+	if _, err := s.AddUser("a@x.org"); !errors.Is(err, ErrExists) {
+		t.Errorf("duplicate email (case): %v", err)
+	}
+	if err := s.RedeemInvite(inv, "short"); !errors.Is(err, ErrPassword) {
+		t.Errorf("short password: %v", err)
+	}
+	if err := s.RedeemInvite(inv, "long-enough-pw"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RedeemInvite(inv, "another-long-pw"); !errors.Is(err, ErrInvite) {
+		t.Errorf("second use: %v", err)
+	}
+	inv2, _ := s.ResetPassword("a@x.org")
+	*now = now.Add(InviteTTL + time.Second)
+	if s.InviteValid(inv2) || !errors.Is(s.RedeemInvite(inv2, "long-enough-pw"), ErrInvite) {
+		t.Error("expired invite redeemed")
+	}
+}
+
+func TestLoginThrottleAndNoEnumeration(t *testing.T) {
+	s, now := open(t)
+	newUser(t, s, "a@x.org", "correct-horse")
+	for i := 0; i < emailFails; i++ {
+		_, _, err := s.Login("a@x.org", "wrong", "1.1.1.1")
+		if !errors.Is(err, ErrBadLogin) {
+			t.Fatalf("attempt %d: %v", i, err)
+		}
+	}
+	if _, _, err := s.Login("a@x.org", "correct-horse", "2.2.2.2"); !errors.Is(err, ErrThrottled) {
+		t.Errorf("the right password during a throttle: %v", err)
+	}
+	*now = now.Add(failWindow + time.Second)
+	if _, _, err := s.Login("a@x.org", "correct-horse", "2.2.2.2"); err != nil {
+		t.Errorf("after the window: %v", err)
+	}
+	_, _, e1 := s.Login("nobody@x.org", "whatever-long", "3.3.3.3")
+	_, _, e2 := s.Login("a@x.org", "whatever-long", "3.3.3.3")
+	if e1 != e2 {
+		t.Errorf("unknown email %v vs wrong password %v", e1, e2)
+	}
+	for i := 0; i < ipFails; i++ {
+		s.Login("u"+string(rune('a'+i))+"@x.org", "x", "9.9.9.9")
+	}
+	if _, _, err := s.Login("a@x.org", "correct-horse", "9.9.9.9"); !errors.Is(err, ErrThrottled) {
+		t.Errorf("per-IP limit: %v", err)
+	}
+}
+
+func TestSessionExpiryDisableAndPasswordChange(t *testing.T) {
+	s, now := open(t)
+	newUser(t, s, "a@x.org", "correct-horse")
+	tok, sess, err := s.Login("a@x.org", "correct-horse", "1.1.1.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := s.Lookup(tok); !ok || got != sess {
+		t.Fatalf("lookup: %v %v", got, ok)
+	}
+	// Idle expiry: used every 10 days it lives, until the 30-day absolute limit.
+	for i := 0; i < 2; i++ {
+		*now = now.Add(10 * 24 * time.Hour)
+		if _, ok := s.Lookup(tok); !ok {
+			t.Fatalf("active session expired at day %d", (i+1)*10)
+		}
+	}
+	*now = now.Add(11 * 24 * time.Hour) // day 31 > 30 absolute
+	if _, ok := s.Lookup(tok); ok {
+		t.Error("session lived past the absolute limit")
+	}
+
+	tok1, _, _ := s.Login("a@x.org", "correct-horse", "1.1.1.1")
+	tok2, _, _ := s.Login("a@x.org", "correct-horse", "1.1.1.1")
+	*now = now.Add(15 * 24 * time.Hour)
+	if _, ok := s.Lookup(tok1); ok {
+		t.Error("idle session lived past 14 days")
+	}
+	tok3, _, _ := s.Login("a@x.org", "correct-horse", "1.1.1.1")
+	u, _ := s.List()
+	if _, _, err := s.ChangePassword(u[0].ID, "wrong", "new-long-password"); !errors.Is(err, ErrBadLogin) {
+		t.Errorf("wrong current password: %v", err)
+	}
+	ntok, _, err := s.ChangePassword(u[0].ID, "correct-horse", "new-long-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, old := range []string{tok2, tok3} {
+		if _, ok := s.Lookup(old); ok {
+			t.Error("a session survived the password change")
+		}
+	}
+	if _, ok := s.Lookup(ntok); !ok {
+		t.Error("the rotated session is not valid")
+	}
+	if err := s.SetDisabled("a@x.org", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.Lookup(ntok); ok {
+		t.Error("disable left a session alive")
+	}
+	if _, _, err := s.Login("a@x.org", "new-long-password", "1.1.1.1"); !errors.Is(err, ErrBadLogin) {
+		t.Errorf("disabled user signed in: %v", err)
+	}
+	if _, err := s.Delete("a@x.org"); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := s.List(); len(l) != 0 {
+		t.Errorf("after delete: %v", l)
+	}
+}

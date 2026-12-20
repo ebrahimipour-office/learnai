@@ -54,6 +54,9 @@ type env struct {
 // envRunner, when set, adjusts the next newEnv's runner before it starts (no test here runs in parallel).
 var envRunner func(*jobs.Runner)
 
+// envSM, when set, adjusts the next newEnv's security manager before the server is built (server-mode tests).
+var envSM func(*httpserver.SecurityManager)
+
 func newEnv(t *testing.T, opts ...func(*httpserver.Settings)) *env {
 	t.Helper()
 	base := t.TempDir()
@@ -111,6 +114,9 @@ func newEnv(t *testing.T, opts ...func(*httpserver.Settings)) *env {
 	// Most tests are past first run; TestFirstRunGate removes the ack.
 	if _, err := db.Writer().Exec(`INSERT INTO meta (key, value) VALUES ('privacy_ack', '2026-01-01T00:00:00Z')`); err != nil {
 		t.Fatal(err)
+	}
+	if envSM != nil {
+		envSM(sm)
 	}
 	srv := httpserver.NewServer("127.0.0.1:8787", sm, drafts, topics.NewService(db, root), runner, root, settings)
 	if srv.ReadHeaderTimeout == 0 || srv.IdleTimeout == 0 {

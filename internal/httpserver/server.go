@@ -104,6 +104,10 @@ func NewServer(addr string, sm *SecurityManager, drafts *roadmaps.Service, topic
 	mux.HandleFunc("POST /roadmaps/drafts/{id}/chapters", a.requireAck(a.draftJob(domain.JobKindChapterDetect)))
 	mux.HandleFunc("GET /roadmaps/drafts/{id}/ai", a.draftAIStatus)
 
+	if sm.Accounts != nil {
+		a.authRoutes(mux)
+	}
+
 	// Server edition (PRD 5.4): these stay unregistered, so the mux answers 404.
 	if !settings.Server {
 		mux.HandleFunc("POST /files/{id}/open", a.openFile)

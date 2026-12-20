@@ -1,0 +1,11 @@
+{{define "content"}}
+<h1>{{t "auth.account.title"}}</h1>
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+<form method="post" action="/account/password">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <label>{{t "auth.password.current"}} <input type="password" name="current" required autocomplete="current-password"></label>
+  <label>{{t "auth.password.new"}} <input type="password" name="password" required minlength="10" autocomplete="new-password"></label>
+  <p class="hint">{{t "auth.password.hint"}}</p>
+  <button class="primary">{{t "auth.password.change"}}</button>
+</form>
+{{end}}

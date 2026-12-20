@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"learninghub/internal/accounts"
 	"learninghub/internal/ai"
 	"learninghub/internal/ai/anthropicapi"
 	"learninghub/internal/ai/antigravity"
@@ -80,6 +81,8 @@ func main() {
 		runRebuild(args)
 	case "restore":
 		runRestore(args)
+	case "user":
+		runUser(args)
 	case "version":
 		runVersion()
 	default:
@@ -88,7 +91,7 @@ func main() {
 			serve(os.Args[1:])
 			return
 		}
-		fmt.Fprintf(os.Stderr, "Unknown command: %s\nUsage: hub [serve | doctor | migrate | backup | restore | rebuild | version]\n", subcommand)
+		fmt.Fprintf(os.Stderr, "Unknown command: %s\nUsage: hub [serve | doctor | migrate | backup | restore | rebuild | user | version]\n", subcommand)
 		os.Exit(1)
 	}
 }
@@ -503,6 +506,13 @@ func runServe(args []string) error {
 	httpserver.ApplyModels(adapter, httpserver.SavedModels(ctx, db))
 	server := cfg.Mode == "server"
 	sm.PublicOrigin = cfg.Server.PublicOrigin
+	if server {
+		if sm.Accounts, err = accounts.Open(accountsFile(cfg)); err != nil {
+			slog.Error("Failed to open accounts.db", "error", err)
+			return err
+		}
+		defer sm.Accounts.Close()
+	}
 	var sw *ai.Switch = adapter
 	if server {
 		sw = nil // no tool selector

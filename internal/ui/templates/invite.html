@@ -1,0 +1,10 @@
+{{define "content"}}
+<h1>{{t "auth.invite.title"}}</h1>
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+{{if .Token}}<form method="post" action="/invite/{{.Token}}">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <label>{{t "auth.password.new"}} <input type="password" name="password" required minlength="10" autocomplete="new-password" autofocus></label>
+  <p class="hint">{{t "auth.password.hint"}}</p>
+  <button class="primary">{{t "auth.invite.submit"}}</button>
+</form>{{else}}<p><a href="/login">{{t "auth.login.title"}}</a></p>{{end}}
+{{end}}
