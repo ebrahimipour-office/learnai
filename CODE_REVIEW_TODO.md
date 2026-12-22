@@ -1118,18 +1118,19 @@ Tests and vet pass on both branches, so none of these is covered by a test yet. 
 - **T23.10, only on `server`:** CR-103 … CR-113. Do CR-103 … CR-106 before the T23.8 staging run.
 - **T22.26, on both branches:** CR-114 … CR-122. Fix on `main` first, then port to `server` (as with T22.25). Start with CR-114.
 
-### - [ ] CR-103 — P1 — A signed-in user can see another user's topic through the 413 page
+### - [x] CR-103 — P1 — A signed-in user can see another user's topic through the 413 page
 - **Branch:** `server`.
 - **Problem:** `NewHandler` sets `sm.TooLarge = a.bodyTooLarge` (`internal/httpserver/server.go:36`), but server mode shares one `SecurityManager` and builds one handler per user. The last opened tenant wins. When user A posts more than 1 MB to `/topics/1/notes`, `bodyTooLarge` renders topic 1 from the database of that other user. The unsynchronised write is also a data race.
 - **Fix:** `NewHandler` no longer touches `sm`. It returns `*Handler{http.Handler; TooLarge http.HandlerFunc}`. `NewServer` and local mode set `sm.TooLarge = h.TooLarge`. `newManager` sets it once to a method that takes `UserID(r)`, gets that user's tenant with `m.get(id, true)` (and decrements `inflight` when done) and calls the tenant's `TooLarge`; without a session it uses the guest. The middleware already puts the user in the request context before the size check.
 - **Not chosen:** a context flag that lets the oversized request continue to the handler. A handler that ignores the flag would then run without the CSRF check.
 - **Acceptance criteria:**
-  - [ ] `cmd/hub` test: users A and B, B opened last, B has topic 1. A's oversized POST to `/topics/1/notes`, with and without `HX-Request`, contains nothing of B.
-  - [ ] When A has a topic 1, A gets the localized 413 with A's own topic.
-  - [ ] The existing CR-77 tests still pass in local mode.
+  - [x] `cmd/hub` test: users A and B, B opened last, B has topic 1. A's oversized POST to `/topics/1/notes`, with and without `HX-Request`, contains nothing of B.
+  - [x] When A has a topic 1, A gets the localized 413 with A's own topic.
+  - [x] The existing CR-77 tests still pass in local mode.
 - **Depends on:** none.
+- **Done (2026-12-22):** `NewHandler` returns `*Handler`; `newManager` sets `sm.TooLarge` once and takes the sender's tenant. Test: `TestTooLargePageIsTheSenders`.
 
-### - [ ] CR-104 — P1 — Starting with an older or empty `accounts.db` deletes user folders
+### - [x] CR-104 — P1 — Starting with an older or empty `accounts.db` deletes user folders
 - **Branch:** `server`.
 - **Problem:** `dropDeleted` (`cmd/hub/tenant.go`) removes every `users/<id>` folder with no row in `accounts.db`, and `start` runs it at once. After restoring yesterday's accounts backup, as `docs/server-deploy.md` §7 describes, everyone added since then loses all data. With a lost `accounts.db`, `accounts.Open` creates an empty one and every user's data is deleted.
 - **Fix:** delete only on an explicit record, never because a row is missing.
@@ -1138,115 +1139,127 @@ Tests and vet pass on both branches, so none of these is covered by a test yet. 
   - A folder with neither a user nor a `deleted` row is kept and logged as a warning once per start.
 - **Docs:** in `docs/server-deploy.md` §7, say that folders of users missing from a restored `accounts.db` are kept, and how to reconnect one: add the user again, stop the server, move the old `users/<id>` folder to the new id.
 - **Acceptance criteria:**
-  - [ ] Restore an `accounts.db` older than user B, then `start`: B's files are still there and a warning is logged.
-  - [ ] Start with an empty `accounts.db`: no folder is removed.
-  - [ ] `Delete` followed by `sweep` still removes the folder (`TestTenantsAreIsolated`, adapted).
-  - [ ] After deleting the highest id and removing its folder, `AddUser` gives a new, higher id.
+  - [x] Restore an `accounts.db` older than user B, then `start`: B's files are still there and a warning is logged.
+  - [x] Start with an empty `accounts.db`: no folder is removed.
+  - [x] `Delete` followed by `sweep` still removes the folder (`TestTenantsAreIsolated`, adapted).
+  - [x] After deleting the highest id and removing its folder, `AddUser` gives a new, higher id.
 - **Depends on:** none (extends CR-95).
+- **Done (2026-12-22):** table `deleted`, `Store.Deleted`; `dropDeleted` acts only on it, `start` warns about folders without an account. Tests: `TestStartKeepsFoldersWithoutAccount`, `TestDeletedIDsAreRecorded`, `TestTenantsAreIsolated`. A folder whose user was deleted before this change and not yet swept is also kept, with the warning.
 
-### - [ ] CR-105 — P1 — An older invite link still works after a password reset
+### - [x] CR-105 — P1 — An older invite link still works after a password reset
 - **Branch:** `server`.
 - **Problem:** `invite` (`internal/accounts/accounts.go`) only adds a row, and `RedeemInvite` deletes only the token that was used. After `hub user reset-password`, an earlier unused link still sets a new password until its 7 days are over. Whoever holds it can take over the account.
 - **Fix:** `invite` first deletes the user's other invites, in one transaction with the insert. `RedeemInvite` deletes every invite of that user, not only the one redeemed; this also covers links created before the fix.
 - **Acceptance criteria:**
-  - [ ] `AddUser` → `ResetPassword`: the first token gives `ErrInvite`, the second works.
-  - [ ] With two rows inserted directly, redeeming one makes the other invalid.
+  - [x] `AddUser` → `ResetPassword`: the first token gives `ErrInvite`, the second works.
+  - [x] With two rows inserted directly, redeeming one makes the other invalid.
 - **Depends on:** none.
+- **Done (2026-12-22):** tests: `TestOnlyNewestInviteWorks`.
 
-### - [ ] CR-106 — P2 — Parallel sign-ins bypass the throttle and can exhaust memory
+### - [x] CR-106 — P2 — Parallel sign-ins bypass the throttle and can exhaust memory
 - **Branch:** `server`.
 - **Problem:** `Login` counts failures, hashes, and only then records the failure. In a test, 39 of 40 parallel wrong guesses were checked although the limit is 5. Each argon2 call takes 64 MiB, so an unauthenticated burst can also use up the host's memory. `ChangePassword` has the same order.
 - **Fix:**
   - Reserve before hashing: in one transaction, count and refuse with `ErrThrottled`, else insert the failure rows. On success, delete the rows this attempt reserved and, as today, the email's failures. `ChangePassword` does the same with kind `pw`.
   - Limit hashing: a package-level semaphore of 4 slots around `argon2.IDKey`, used by `hashPassword` and `checkPassword`.
 - **Acceptance criteria:**
-  - [ ] 40 parallel wrong logins for one email: exactly 5 return `ErrBadLogin`, the rest `ErrThrottled`. The same for `ChangePassword`.
-  - [ ] A successful login leaves no failure row behind for its email or its own IP attempt.
-  - [ ] `TestChangePasswordThrottle` and the existing login throttle tests still pass, also with `-race`.
+  - [x] 40 parallel wrong logins for one email: exactly 5 return `ErrBadLogin`, the rest `ErrThrottled`. The same for `ChangePassword`.
+  - [x] A successful login leaves no failure row behind for its email or its own IP attempt.
+  - [x] `TestChangePasswordThrottle` and the existing login throttle tests still pass, also with `-race`.
 - **Depends on:** none.
+- **Done (2026-12-22):** `Store.reserve`, `hashSlots`. Test: `TestThrottleHoldsInParallel` (also with `-race`). A database error during sign-in is now logged and gives 500 instead of "wrong password".
 
-### - [ ] CR-107 — P2 — Browser editor history confuses `/sync`
+### - [x] CR-107 — P2 — Browser editor history confuses `/sync`
 - **Branch:** `server` (the editor is also on in local mode there).
 - **Problem:** `replaceAnswer` leaves older versions in `answers/vN/history/`, with the same `@hub` header as the live answer. `unregistered` (`internal/services/syncsvc/syncsvc.go:269`) treats them as ordinary files. Every save shows up as "new". After an answer is deleted, sync can offer an old version, even the blank template, as the moved file. A real rename is no longer matched.
 - **Fix:** skip them like `savedNoteRe` (CR-86), with a pattern that covers exercise and project history but not other files a learner puts in a `history` folder: `^topics/[^/]+/answers/(.+/)?history/(.+/)?[^/]+\.\d{4,}(\.[^./]+)?$`.
 - **Acceptance criteria:**
-  - [ ] One save, then rename `q01.go`: sync offers the rename and lists nothing from `history/`.
-  - [ ] One save, then delete `q01.go`: reported missing, no move offered.
-  - [ ] The same for a project file. `history/my-notes.md` is still listed as new.
+  - [x] One save, then rename `q01.go`: sync offers the rename and lists nothing from `history/`.
+  - [x] One save, then delete `q01.go`: reported missing, no move offered.
+  - [x] The same for a project file. `history/my-notes.md` is still listed as new.
 - **Depends on:** none.
+- **Done (2026-12-22):** `answerHistoryRe`. Test: `TestEditorHistoryIgnored`.
 
-### - [ ] CR-108 — P2 — `hub backup` reports success in server mode without any user data
+### - [x] CR-108 — P2 — `hub backup` reports success in server mode without any user data
 - **Branch:** `server`.
 - **Problem:** `runBackup` (`cmd/hub/main.go`) archives `<base_dir>/app.db` and `topics/`, which do not exist in server mode. It creates an empty `app.db`, writes a ZIP with only that, and exits 0. `migrate` and `rebuild` also work on that stray database.
 - **Fix:** one helper used by `backup`, `migrate` and `rebuild`, right after `loadConfig`: when `cfg.Mode == "server"`, exit 1 before touching any file, and say that user data is under `users/<id>` and that `docs/server-deploy.md` §7 describes backups. Migration needs no command there: each user's database is migrated when it is opened.
 - **Skipped:** a server-wide ZIP backup. The guide already says to copy `base_dir` with the host backup; add one if operators ask.
 - **Acceptance criteria:**
-  - [ ] In server mode the three commands exit 1, create no `app.db` and no ZIP.
-  - [ ] Local mode is unchanged.
+  - [x] In server mode the three commands exit 1, create no `app.db` and no ZIP.
+  - [x] Local mode is unchanged.
 - **Depends on:** none.
+- **Done (2026-12-22):** `localOnly`. Test: `TestServerModeRefusals`.
 
-### - [ ] CR-109 — P3 — The idle sweep closes a user's data while an automatic retry is waiting
+### - [x] CR-109 — P3 — The idle sweep closes a user's data while an automatic retry is waiting
 - **Branch:** `server`.
 - **Problem:** `sweep` uses `runner.WithIdle`, which on purpose ignores queued jobs whose `not_before` is in the future (T13.7). A user who leaves during a batch loses the pending retry until they return or the server restarts.
 - **Fix:** in the `WithIdle` callback of `sweep`, before taking `m.mu`, query the tenant for any `queued` job and return `errInUse` when there is one. `WithIdle` itself stays as it is, because switching tools relies on it.
 - **Acceptance criteria:**
-  - [ ] With `idle = 0` and one queued job due in 2 minutes, the tenant stays open; once the job is finished, the next sweep closes it.
+  - [x] With `idle = 0` and one queued job due in 2 minutes, the tenant stays open; once the job is finished, the next sweep closes it.
 - **Depends on:** none.
+- **Done (2026-12-22):** test: `TestSweepKeepsTenantWithWaitingRetry`.
 
-### - [ ] CR-110 — P3 — A master key inside `base_dir` stops the server without a message
+### - [x] CR-110 — P3 — A master key inside `base_dir` stops the server without a message
 - **Branch:** `server`.
 - **Problem:** `runServe` returns the error of `checkMasterKeyPlace` without logging it, and `serve` only sets the exit code. The operator sees "Starting" and exit 1.
 - **Fix:** log it with `slog.Error` before returning, as the other fatal paths do.
 - **Acceptance criteria:**
-  - [ ] `runServe` with the key inside `base_dir` returns an error and stderr names `server.master_key_file`.
+  - [x] `runServe` with the key inside `base_dir` returns an error and stderr names `server.master_key_file`.
 - **Depends on:** none.
+- **Done (2026-12-22):** test: `TestServerModeRefusals`.
 
-### - [ ] CR-111 — P3 — `accounts.db` can be read by every account on the host
+### - [x] CR-111 — P3 — `accounts.db` can be read by every account on the host
 - **Branch:** `server`.
 - **Problem:** SQLite creates `accounts.db` with mode 0644, and the daily copy gets the same. It holds emails, password hashes and CSRF tokens. User folders are already 0700.
 - **Fix:** in `accounts.Open`, create the file with `O_CREATE` and 0600 before opening it, and `chmod` an existing one to 0600; SQLite gives `-wal` and `-shm` the mode of the main file. In `Backup`, `chmod` the temp file to 0600 before the rename. Add `UMask=0077` to the systemd unit in the guide.
 - **Acceptance criteria:**
-  - [ ] Unix test: a new file, an existing 0644 file and a backup all end up 0600.
+  - [x] Unix test: a new file, an existing 0644 file and a backup all end up 0600.
 - **Depends on:** none.
+- **Done (2026-12-22):** also an existing `-wal`/`-shm`. Test: `TestFileModes`.
 
-### - [ ] CR-112 — P3 — A disabled user's jobs keep running
+### - [x] CR-112 — P3 — A disabled user's jobs keep running
 - **Branch:** `server`. By reading.
 - **Problem:** `hub user disable` ends the sessions, but an open tenant keeps running its queue and spending on the user's API key. `start` already skips disabled users.
 - **Fix:** `sweep` also closes open tenants of disabled users: under `m.mu`, when `inflight == 0`, remove from `m.ts`, then `close()`. Running jobs are recorded as interrupted and queued jobs stay. After `enable`, the next request opens the tenant and they continue.
 - **Acceptance criteria:**
-  - [ ] Disable a user with an open tenant and a queued job, then `sweep`: the tenant is closed and the job is still `queued`. After enabling, `get` opens it again.
+  - [x] Disable a user with an open tenant and a queued job, then `sweep`: the tenant is closed and the job is still `queued`. After enabling, `get` opens it again.
 - **Depends on:** do together with CR-104 and CR-109 (same function).
+- **Done (2026-12-22):** `closeDisabled`. Test: `TestSweepClosesDisabledUser`.
 
-### - [ ] CR-113 — P3 — Saving notes or the profile skips the disk quota
+### - [x] CR-113 — P3 — Saving notes or the profile skips the disk quota
 - **Branch:** `server`. By reading.
 - **Problem:** every save writes a new file (`internal/services/topics/notes.go`, `profileBackup` in `handlers_settings.go`), but only jobs, roadmap drafts and the answer editor ask the quota (CR-97).
 - **Fix:** `saveNote` and `saveProfile` call `settings.Admit` with the size of the new file before writing. On refusal, return 422 with `editor.err.quota` and keep what the user typed; `saveNote` already re-renders the text for its other errors. An unchanged save may be counted for up to a minute until the size is measured again, which is acceptable.
 - **Acceptance criteria:**
-  - [ ] With an `Admit` that refuses, both forms return 422, no file is written and the typed text is on the page.
+  - [x] With an `Admit` that refuses, both forms return 422, no file is written and the typed text is on the page.
 - **Depends on:** none.
+- **Done (2026-12-22):** `app.admit`. Test: `TestNotesAndProfileQuota`.
 
-### - [ ] CR-114 — P1 — Crash recovery can delete the only copy of an edited lesson
+### - [x] CR-114 — P1 — Crash recovery can delete the only copy of an edited lesson
 - **Branch:** both.
 - **Problem:** when a lesson is regenerated, the journal records `lesson.md` with `RestoreFrom` = the history copy. `replayEntry` (`internal/jobs/journal.go`) restores only if that copy matches `files.sha256`, the hash of the *generated* text. If the learner had edited the lesson, it never matches, so nothing is restored. The next entry, the history copy, has no database row and is then removed. This breaks CR-03's "No user-modified file is ever deleted by the recovery".
 - **Fix:** in `replayJournal`, build a map from path to journaled hash.
   - For an entry with `RestoreFrom`, the expected old content is the journaled hash of the history entry; use the `files` row only if the journal has none. When the disk already has that content, the lesson was never overwritten: nothing to do.
   - When `lesson.md` cannot be restored (changed again after the crash, or the copy does not match), do not remove the history copy. Rename it to a free name `lesson.NNNN.recovered-<job id>.md` and name it in the job's message. It must not keep its old name: the next regeneration would find a different file there and fail every time.
 - **Acceptance criteria:**
-  - [ ] Edit `lesson.md`, regenerate, crash after `WriteAtomic` and before the transaction, `Recover`: `lesson.md` has the learner's text and the history copy is gone.
-  - [ ] The same, but `lesson.md` changes again after the crash: that change is kept, the earlier edit is in the `recovered` file, and another regeneration succeeds.
-  - [ ] Crash after the history copy and before `lesson.md` is overwritten: the learner's text stays and the job has no "kept" note.
-  - [ ] The CR-03 tests still pass.
+  - [x] Edit `lesson.md`, regenerate, crash after `WriteAtomic` and before the transaction, `Recover`: `lesson.md` has the learner's text and the history copy is gone.
+  - [x] The same, but `lesson.md` changes again after the crash: that change is kept, the earlier edit is in the `recovered` file, and another regeneration succeeds.
+  - [x] Crash after the history copy and before `lesson.md` is overwritten: the learner's text stays and the job has no "kept" note.
+  - [x] The CR-03 tests still pass.
 - **Depends on:** none.
+- **Done (2026-12-22):** `restoreEntry`; journals are replayed newest first, so two crashed commits of one lesson undo in order. "Committed" now means that the history copy has a `files` row. Test: `TestCrashKeepsEditedLesson`.
 
-### - [ ] CR-115 — P2 — Search on `/topics` returns 500 for a topic without a group
+### - [x] CR-115 — P2 — Search on `/topics` returns 500 for a topic without a group
 - **Branch:** both.
 - **Problem:** when the query matches a group title, `internal/services/topics/list.go:176` adds `t.group_id IN (…)`. That is NULL for a topic without a group, so the `IN_LESSON` column becomes NULL if the topic's lesson or note matches too, and scanning it into a `bool` fails.
 - **Fix:** `COALESCE(t.group_id IN (%s), 0)`.
 - **Acceptance criteria:**
-  - [ ] One roadmap with a group "Basics", one with an ungrouped topic whose note contains "basics": searching `basics` returns both, the second with `InLesson`.
+  - [x] One roadmap with a group "Basics", one with an ungrouped topic whose note contains "basics": searching `basics` returns both, the second with `InLesson`.
 - **Depends on:** none.
+- **Done (2026-12-22):** test: `TestListSearchUngroupedNote`.
 
-### - [ ] CR-116 — P2 — Merging a renamed topic hides the learner's note
+### - [x] CR-116 — P2 — Merging a renamed topic hides the learner's note
 - **Branch:** both.
 - **Problem:** `emptyTopic` (`internal/services/topics/merge.go`) does not look at notes. Merging deletes the topic that has the note. The file stays on disk, but the app never shows it. Its `note_fts` row also stays, and a later topic with the same id would match searches for the old note.
 - **Fix:**
@@ -1255,11 +1268,12 @@ Tests and vet pass on both branches, so none of these is covered by a test yet. 
   - `IndexNotes`, at startup, first deletes `note_fts` rows whose topic no longer exists, to clean up after earlier merges.
 - **Skipped:** joining the two notes automatically, which belongs to the full merge the `shortcut:` comment leaves out.
 - **Acceptance criteria:**
-  - [ ] A topic with a note has no merge candidates and `Merge` gives `ErrInvalidState`; after clearing the note, the merge works and no `note_fts` row is left for the deleted id.
-  - [ ] An orphan `note_fts` row is gone after `IndexNotes`.
+  - [x] A topic with a note has no merge candidates and `Merge` gives `ErrInvalidState`; after clearing the note, the merge works and no `note_fts` row is left for the deleted id.
+  - [x] An orphan `note_fts` row is gone after `IndexNotes`.
 - **Depends on:** none.
+- **Done (2026-12-22):** tests: `TestMerge`, `TestIndexNotesDropsOrphans`.
 
-### - [ ] CR-117 — P2 — One file with an unusual name makes the whole backup fail
+### - [x] CR-117 — P2 — One file with an unusual name makes the whole backup fail
 - **Branch:** both.
 - **Problem:** `archive.Write` opens every file under `topics/` with `root.Open`, which applies the app's own naming rules. A learner's file called `aux.go`, `a:b.txt` or `why?.md`, or a path over 220 bytes (about 100 Persian letters), makes both `hub backup` and the settings download fail.
 - **Fix:** include these files instead of skipping them.
@@ -1267,12 +1281,13 @@ Tests and vet pass on both branches, so none of these is covered by a test yet. 
   - Restoring: `validName` keeps its checks for clean relative paths and the allowed folders, and rejects `:` and `\` only on Windows, where they are dangerous. Restoring such a backup on Windows still stops with an error that names the file.
 - **Note:** an older hub refuses to restore a backup that contains such a name.
 - **Acceptance criteria:**
-  - [ ] Backup and restore of `aux.go`, `a:b.txt`, `why?.md`, `notes.` and a 240-byte path give identical files (Linux).
-  - [ ] A name with invalid UTF-8 is skipped with a warning and the backup succeeds.
-  - [ ] Existing tests for unsafe paths (`../`, absolute, outside the allowed folders) still pass.
+  - [x] Backup and restore of `aux.go`, `a:b.txt`, `why?.md`, `notes.` and a 240-byte path give identical files (Linux).
+  - [x] A name with invalid UTF-8 is skipped with a warning and the backup succeeds.
+  - [x] Existing tests for unsafe paths (`../`, absolute, outside the allowed folders) still pass.
 - **Depends on:** none.
+- **Done (2026-12-22):** test: `TestUnusualNames` (restoring on Windows not run).
 
-### - [ ] CR-118 — P2 — `hub rebuild` splits a topic that was renamed and linked
+### - [x] CR-118 — P2 — `hub rebuild` splits a topic that was renamed and linked
 - **Branch:** both.
 - **Problem:** `ConfirmLinked` (T11.2) keeps a renamed topic's folder and gives it the new key, but the link is not in the saved `.choice.json`. After a rebuild the folder becomes an archived topic with the old title, and an empty topic is added under the new title, without a warning. By reading: sets and results made after the link carry the new key and are skipped as belonging to another topic.
 - **Fix:**
@@ -1282,46 +1297,51 @@ Tests and vet pass on both branches, so none of these is covered by a test yet. 
   - One candidate can now be under several keys, so the loop that collects `rest` must take each one once. Otherwise `insertTopic` runs twice and breaks the unique key. By reading, `LegacyKey` can already cause this.
   - Add to `NotRecovered`: renames linked before this version, and topics merged by hand.
 - **Acceptance criteria:**
-  - [ ] Import, lesson, re-import with a linked rename, exercises, evaluation, rebuild: one active topic in the same folder, with both the old and the new sets.
-  - [ ] Two renames in a row (A → B → C) also give one topic.
-  - [ ] A linked topic without a folder is inserted once.
-  - [ ] An old `.choice.json` without `links` is still read.
+  - [x] Import, lesson, re-import with a linked rename, exercises, evaluation, rebuild: one active topic in the same folder, with both the old and the new sets.
+  - [x] Two renames in a row (A → B → C) also give one topic.
+  - [x] A linked topic without a folder is inserted once.
+  - [x] An old `.choice.json` without `links` is still read.
 - **Depends on:** none.
+- **Done (2026-12-22):** instead of a separate map, each candidate inherits the keys of the same topic in the revision before, and its folder slugs, so a renamed topic with only a lesson is matched too. Test: `TestRebuildKeepsLinkedRenames`.
 
-### - [ ] CR-119 — P2 — A project file that does not parse is left out of the test run
+### - [x] CR-119 — P2 — A project file that does not parse is left out of the test run
 - **Branch:** both.
 - **Problem:** in `ProjectTests` (`internal/services/evaluation/project.go:67`), a learner file with a broken package or import line is skipped with `continue`, although the comment says `go test` will report it. `go test` never sees the file, so a project that does not build can get full marks for tests.
 - **Fix:** handle it like the refused files next to it: set `r.Output` to `<file>: does not parse: <error>` and return, so every test counts as failed. Correct the comment. Do not pass the file on to `go test`: its imports have not been checked.
 - **Acceptance criteria:**
-  - [ ] A correct `bank.go` plus an `extra.go` with an unterminated import: 0 tests passed, and the output names `extra.go`.
-  - [ ] The same with an empty `.go` file.
+  - [x] A correct `bank.go` plus an `extra.go` with an unterminated import: 0 tests passed, and the output names `extra.go`.
+  - [x] The same with an empty `.go` file.
 - **Depends on:** none.
+- **Done (2026-12-22):** test: two cases in `TestProjectTests`.
 
-### - [ ] CR-120 — P2 — A rate limit or overload in the middle of a response is not retried
+### - [x] CR-120 — P2 — A rate limit or overload in the middle of a response is not retried
 - **Branch:** both.
 - **Problem:** `mapErr` (`internal/ai/anthropicapi/adapter.go:205`) looks only at the HTTP status. An error event sent after the stream has started has status 200, so it becomes `tool_error` and the automatic retry (T10.8) does not run.
 - **Fix:** after the status switch, check the SDK's `apiErr.Type()`: `ErrorTypeRateLimitError` and `ErrorTypeOverloadedError` map to `ai.ErrRateLimited`. Use the type, not the message text; the SDK says the wording can change.
 - **Acceptance criteria:**
-  - [ ] Fake server that starts a stream and then sends each of the two error events: `ai.Code(err) == "rate_limited"`. Another error type stays `tool_error`.
+  - [x] Fake server that starts a stream and then sends each of the two error events: `ai.Code(err) == "rate_limited"`. Another error type stays `tool_error`.
 - **Depends on:** none.
+- **Done (2026-12-22):** test: `TestRunErrors` (mid-stream cases).
 
-### - [ ] CR-121 — P3 — The "topic is busy" page after archiving shows an empty note
+### - [x] CR-121 — P3 — The "topic is busy" page after archiving shows an empty note
 - **Branch:** both.
 - **Problem:** the `ErrScopeBusy` branch of `setArchived` (`internal/httpserver/handlers_topics.go:122`) calls `fillLesson` but not `fillNote`. The saved note is safe but looks gone, and saving from that page is refused.
 - **Fix:** call `a.fillNote(r, d)` after `a.fillLesson(r, d)`.
 - **Acceptance criteria:**
-  - [ ] Save a note, start a job, POST archive: the 409 page contains the note and its hash.
+  - [x] Save a note, start a job, POST archive: the 409 page contains the note and its hash.
 - **Depends on:** none.
+- **Done (2026-12-22):** test: `TestArchiveTopic`.
 
-### - [ ] CR-122 — P3 — Lesson sections stay disabled after a job ends
+### - [x] CR-122 — P3 — Lesson sections stay disabled after a job ends
 - **Branch:** both. By reading.
 - **Problem:** a lesson page loaded while a job runs renders the question, recall, cards and drills forms as disabled. When a section's job ends, only that section is refreshed, and only on success. The others stay disabled until a reload.
 - **Fix:** do not disable these four forms for a busy topic. A page that was open before the job started already behaves this way, and the server already refuses a second job with a "busy" message without clearing the text. Keep the "no keywords" reason for the cards button. The learner can then also write the next question while waiting.
 - **Not chosen:** refreshing all four sections when a job ends; it would replace text the learner is typing.
 - **Acceptance criteria:**
-  - [ ] A lesson page loaded during a job has these four forms enabled, and the main lesson button is still disabled (`panel_test.go:270`).
-  - [ ] Submitting one while busy returns 409 with the message in its section. Checked once in a browser: the typed text stays.
+  - [x] A lesson page loaded during a job has these four forms enabled, and the main lesson button is still disabled (`panel_test.go:270`).
+  - [x] Submitting one while busy returns 409 with the message in its section. Checked once in a browser: the typed text stays.
 - **Depends on:** none.
+- **Done (2026-12-22):** test: `TestSectionFormsEnabledWhileBusy`; checked in a browser with a question and a recall: 409, message in the section, text kept.
 
 ---
 
