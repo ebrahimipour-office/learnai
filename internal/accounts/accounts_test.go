@@ -312,3 +312,26 @@ func TestFileModes(t *testing.T) {
 		}
 	}
 }
+
+// The operator's per-user storage limit wins over the config value until it is set back to 0.
+func TestQuota(t *testing.T) {
+	st, err := Open(filepath.Join(t.TempDir(), "accounts.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.SetQuota("a@x.org", 5); !errors.Is(err, ErrNoUser) {
+		t.Fatalf("unknown user: %v", err)
+	}
+	if _, err := st.AddUser("a@x.org", 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ set, want int64 }{{2000, 2000}, {3000, 3000}, {0, 500}} {
+		if err := st.SetQuota("a@x.org", c.set); err != nil {
+			t.Fatal(err)
+		}
+		if got := st.Quota(1, 500); got != c.want {
+			t.Errorf("after SetQuota(%d): %d, want %d", c.set, got, c.want)
+		}
+	}
+}

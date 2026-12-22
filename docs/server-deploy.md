@@ -14,7 +14,7 @@ listen   = "127.0.0.1:8787"          # always loopback; Caddy faces the internet
 [server]
 public_origin       = "https://learn.example.com"  # what browsers see; Host/Origin are checked against it
 max_concurrent_jobs = 4                             # AI jobs at once across all users
-disk_quota_mb       = 500                           # soft per-user limit; new roadmaps and jobs are refused above it
+disk_quota_mb       = 500                           # soft per-user limit (0 = none); new roadmaps and jobs are refused above it
 master_key_file     = "/etc/learninghub/master.key" # must be OUTSIDE base_dir
 ```
 
@@ -63,7 +63,10 @@ Caddy adds `X-Forwarded-*`; the app trusts them only from the loopback peer and 
 ```sh
 hub user add alice@example.com --config /etc/learninghub/config.toml   # prints a one-time invite link (7 days)
 hub user list | disable | enable | reset-password | delete <email>
+hub user quota alice@example.com 2000   # this user's storage limit in MB; 0 = disk_quota_mb again
 ```
+
+A new quota takes effect at once. The app never deletes learner files, so a user at the limit needs you to raise it.
 
 Sign-up is by invite only. `delete` removes the account; the running server closes that user's jobs and
 database and then deletes `users/<id>/` within a minute.
@@ -87,8 +90,8 @@ The server writes these by itself, keeping `backup_keep` (default 7) of each:
 | accounts (users, sessions, encrypted keys) | `<base_dir>/.app/backup/accounts-YYYY-MM-DD.db` |
 | each user's database | `<base_dir>/users/<id>/.app/backup/app-YYYY-MM-DD.db` |
 
-A user's database is backed up while their data is open (they were active within the last 30 minutes) or at
-server start; copy the whole `base_dir` with your normal host backup for user files. A user can also download a
+Every user's database is covered, inactive and disabled users too: the server checks hourly and makes at most one
+backup a day (UTC), skipping a database that has not changed since its last one. Copy the whole `base_dir` with your normal host backup for user files. A user can also download a
 full ZIP of their own folder (Settings → full backup); it holds no logs, no config and no key.
 
 The master key is **not** in any of these. Back it up separately; without it stored API keys cannot be read

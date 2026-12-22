@@ -91,7 +91,7 @@ func TestNotesAndProfileQuota(t *testing.T) {
 		"/settings/profile": {"profile": {"typed text"}, "sha": {sha}},
 	} {
 		if rec := e.post(path, form, false); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "typed text</textarea>") ||
-			!strings.Contains(rec.Body.String(), "فضای دیسک شما پر است") {
+			!strings.Contains(rec.Body.String(), "فضای ذخیره‌سازی شما پر است") {
 			t.Errorf("%s: %d, want 422 with the text and the reason", path, rec.Code)
 		}
 	}

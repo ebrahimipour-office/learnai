@@ -294,6 +294,13 @@ ui_language = "fa"                 # web UI language: fa (RTL) or en (LTR); the 
 log_retention_days = 30            # Days to keep job logs
 backup_keep = 7                    # Daily database backups kept in .app/backup
 draft_ttl = "24h"                  # Unconfirmed roadmap import preview lifetime
+mode = "local"                     # "local" or "server" (many users; see docs/server-deploy.md)
+
+[server]                           # Only for mode = "server"
+public_origin       = ""           # https://host[:port] as browsers see it; required in server mode
+max_concurrent_jobs = 4            # AI jobs at once across all users
+disk_quota_mb       = 500          # Storage limit per user (soft; 0 = none)
+master_key_file     = ""           # Key file that encrypts users' API keys; outside base_dir
 
 [adapter]
 kind             = "antigravity"   # Active AI engine: "antigravity" | "claude" | "codex" | "anthropic" (switchable in Settings)

@@ -68,3 +68,5 @@
 {{else if eq .Kind "fix"}}<a href="/topics/{{.ID}}/reports">{{t "step.fix.report"}}</a> · <a href="/topics/{{.ID}}/exercises">{{t "step.fix.set"}}</a>{{with .Next}} · <a href="/topics/{{.ID}}">{{th "step.anyway" .Title}}</a>{{end}}
 {{else if eq .Kind "end"}}{{t "step.end"}}
 {{else}}{{with .Next}}<a href="/topics/{{.ID}}">{{th "step.chapter" .Title}}</a>{{end}}{{end}}</p>{{end}}
+{{/* FR-31: beside an AI button that is disabled because the user has no valid API key; takes the page data */}}
+{{define "key-link"}}{{if .KeyBanner}} <a class="note" href="/settings/ai">{{t "aikey.need"}}</a>{{end}}{{end}}

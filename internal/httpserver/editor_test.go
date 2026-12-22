@@ -1,7 +1,10 @@
 package httpserver_test
 
 import (
+	"bytes"
 	"errors"
+	"mime/multipart"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -137,4 +140,44 @@ func TestAnswerEditorQuotaAndFailedWrite(t *testing.T) {
 	*httpserver.WriteAnswer = func(*fsx.Root, string, []byte, os.FileMode) error { return errors.New("disk full") }
 	defer func() { *httpserver.WriteAnswer = orig }()
 	check("failed write", 500)
+}
+
+// FR-32: an uploaded file replaces the answer under the same checks; its own header is not doubled.
+func TestAnswerEditorUpload(t *testing.T) {
+	e := newEnv(t)
+	e.exerciseSet()
+	id, abs := e.answerID("q01")
+	orig, _ := os.ReadFile(abs)
+	upload := func(content string) (int, string) {
+		t.Helper()
+		var body bytes.Buffer
+		mw := multipart.NewWriter(&body)
+		_ = mw.WriteField("csrf_token", e.sm.CSRFToken())
+		_ = mw.WriteField("content", "typed text")
+		fw, _ := mw.CreateFormFile("file", "a.go")
+		_, _ = fw.Write([]byte(content))
+		_ = mw.Close()
+		req := httptest.NewRequest("POST", "/files/"+id+"/edit", &body)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		rec := e.do(req)
+		return rec.Code, rec.Body.String()
+	}
+	for _, bad := range []string{"a\x00b", "\xff\xfe", strings.Repeat("x", 2000)} {
+		if c, page := upload(bad); c != 422 || !strings.Contains(page, "typed text") {
+			t.Errorf("bad upload: %d; the typed text must stay", c)
+		}
+	}
+	if cur, _ := os.ReadFile(abs); !bytes.Equal(cur, orig) {
+		t.Errorf("a refused upload changed the answer: %q", cur)
+	}
+	if c, _ := upload(string(orig) + "// mine\r\n"); c != 303 {
+		t.Fatalf("upload: %d", c)
+	}
+	want := strings.Replace(string(orig), "LINE ---\n\n", "LINE ---\n", 1) + "// mine\n" // the editor drops the blank line
+	if cur, _ := os.ReadFile(abs); string(cur) != want || strings.Count(want, "@hub:") != 1 {
+		t.Errorf("answer: %q", cur)
+	}
+	if h, err := os.ReadFile(filepath.Join(filepath.Dir(abs), "history", "q01-hello.0001.go")); err != nil || !bytes.Equal(h, orig) {
+		t.Errorf("history: %q %v", h, err)
+	}
 }

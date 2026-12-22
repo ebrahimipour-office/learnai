@@ -547,6 +547,8 @@ func (a *app) afterEnqueue(w http.ResponseWriter, r *http.Request, topicID int64
 		a.respond(w, r, http.StatusConflict, topicID, nil, a.t("msg.topic.busy"))
 	case errors.Is(err, domain.ErrInvalidState):
 		a.respond(w, r, http.StatusConflict, topicID, nil, a.t("msg.job.retry_failed_only"))
+	case errors.Is(err, domain.ErrQuota):
+		a.respond(w, r, http.StatusUnprocessableEntity, topicID, nil, a.t("editor.err.quota"))
 	default:
 		slog.Error("enqueueing job", "topic", topicID, "error", err)
 		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 )
 
 var (
@@ -250,6 +251,21 @@ func (r *Root) Remove(relPath string) error {
 	}
 
 	return r.rawRoot.Remove(path.Clean(relPath))
+}
+
+// Chtimes sets the access and modification time of a file within the root.
+func (r *Root) Chtimes(relPath string, t time.Time) error {
+	if err := ValidateRelPath(relPath); err != nil {
+		return err
+	}
+
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if r.closed {
+		return ErrRootClosed
+	}
+
+	return r.rawRoot.Chtimes(path.Clean(relPath), t, t)
 }
 
 // Rename atomically moves oldRel to newRel within the root, replacing an existing file.

@@ -72,7 +72,7 @@
 </ul>
 </section>{{end}}
 
-{{if or .Usage .TokenBudget}}<section id="usage">
+{{if or .Usage .TokenBudget .Server}}<section id="usage">
 <h2>{{t "settings.usage"}}</h2>
 {{if .TokenBudget}}<p id="token-budget">{{t "settings.usage.today" (fa .TokensToday) (fa .TokenBudget)}}{{if ge .TokensToday .TokenBudget}}{{t "settings.usage.spent"}}{{end}}</p>{{end}}
 {{if .Usage}}<table class="grid"><thead><tr><th>{{t "settings.usage.kind"}}</th><th>{{t "settings.usage.tool"}}</th><th>{{t "settings.usage.count"}}</th><th>{{t "settings.usage.in"}}</th><th>{{t "settings.usage.out"}}</th></tr></thead>
@@ -84,6 +84,18 @@
 </table>
 {{end}}
 <p class="note">{{t "settings.usage.note"}}</p>
+{{if .Server}}<form method="post" action="/settings/token-budget">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <label>{{t "settings.usage.budget"}} <input type="number" name="budget" min="0" step="1" required value="{{.TokenBudget}}"></label>
+  <button type="submit">{{t "settings.save"}}</button>
+</form>
+<p class="note">{{t "settings.usage.budget.note"}}</p>{{end}}
+</section>{{end}}
+
+{{with .Storage}}<section id="storage">
+<h2>{{t "settings.storage"}}</h2>
+<p>{{if .Limit}}{{t "settings.storage.used" (size .Used) (size .Limit)}}{{else}}{{size .Used}}{{end}}</p>
+{{if .High}}<p class="error" role="alert">{{t "settings.storage.high"}} <a href="#backups">{{t "settings.archive.now"}}</a></p>{{end}}
 </section>{{end}}
 
 <section id="data-dir">
@@ -181,7 +193,7 @@
 {{end}}
 <form method="post" action="/settings/doctor/live">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-  <button type="submit">{{t "settings.live.run"}}</button>
+  <button type="submit"{{if $.KeyBanner}} disabled{{end}}>{{t "settings.live.run"}}</button>{{template "key-link" $}}
 </form>
 </div>
 </section>

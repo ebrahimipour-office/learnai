@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft for review |
+| Status | Approved 2026-12-22; tasks T24.1 – T24.9 (S9 – S17) in `PROGRESS.md`. S9 is done. |
 | Date | 2026-12-22 |
 | Branch | `server` |
 | Builds on | [Phase 1 PRD](prd-server-edition.md). Numbering continues from it (D8, FR-27, AC-11, S9, …). Everything in Phase 1 still holds unless this document says otherwise. |
@@ -184,6 +184,8 @@ Gaps recorded in `PROGRESS.md` when T23.4–T23.7 were closed.
 | The `server` branch drifts from `main` | Sandbox and import reuse the existing evaluation and archive code. Merge `main` before S9 and again before S17. |
 
 ## 11. Open questions (need a decision)
+
+**Answered 2026-12-22:** 1 → an invited group. 5 → yes, build the import (S15). 6 → the operator raises the quota (`hub user quota <email> <MB>`, done in S9); learners cannot delete topics for good. 4 → a second provider is wanted (S16), but **which one is still open**. 2 (SMTP) and 3 (host) are still open.
 
 1. **Audience:** an internal team or public users? This was Phase 1 question 4 and has no recorded answer. This PRD assumes **an invited group**. Public users would add open sign-up, address verification, abuse protection and terms of use, and would raise the bar for the sandbox. *Blocks the scope of S11 and S14.*
 2. **SMTP:** is there a mail server and sender address to use? *Blocks releasing S11; without it only the no-SMTP path (FR-42) works.*

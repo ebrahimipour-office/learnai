@@ -125,6 +125,9 @@ func NewHandler(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics
 	if settings.Keys != nil {
 		a.aiKeyRoutes(mux)
 	}
+	if settings.Server {
+		mux.HandleFunc("POST /settings/token-budget", a.saveTokenBudget)
+	}
 
 	// Server edition (PRD 5.4): these stay unregistered, so the mux answers 404.
 	if !settings.Server {

@@ -115,3 +115,34 @@ func TestOverBudgetKeepsJobsQueued(t *testing.T) {
 		t.Errorf("finished job OverBudget = %+v, %v", i, err)
 	}
 }
+
+// FR-28: a queued job counts the user's own jobs before it in claim order; ServerFull only when nothing of
+// their own holds it back.
+func TestQueuePosition(t *testing.T) {
+	r, db := newRunner(t) // not started: nothing is claimed
+	r.Global = make(chan struct{}, 1)
+	ctx := context.Background()
+	batch, err := r.Enqueue(ctx, jobs.Job{Kind: domain.JobKindLesson, Scope: "topic:1", Params: []byte(`{"batch":1}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second := enqueue(t, r, "topic:2"), enqueue(t, r, "topic:3")
+	check := func(id int64, ahead int, full bool) {
+		t.Helper()
+		if i, err := r.Get(ctx, id); err != nil || i.Ahead != ahead || i.ServerFull != full {
+			t.Errorf("job %d: ahead %d full %v (%v), want %d %v", id, i.Ahead, i.ServerFull, err, ahead, full)
+		}
+	}
+	check(first, 0, false)
+	r.Global <- struct{}{} // another user's job
+	check(first, 0, true)
+	check(batch, 2, false) // single jobs go before a batch
+	if _, err := db.Writer().Exec(`UPDATE jobs SET status = 'running' WHERE id = ?`, first); err != nil {
+		t.Fatal(err)
+	}
+	check(first, 0, false)
+	if _, err := db.Writer().Exec(`UPDATE jobs SET not_before = '2999-01-01T00:00:00.000Z' WHERE id = ?`, second); err != nil {
+		t.Fatal(err)
+	}
+	check(batch, 1, false) // the running one; a retry that is not due does not count
+}

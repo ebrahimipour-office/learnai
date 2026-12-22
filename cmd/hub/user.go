@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,7 +27,7 @@ func serverRunning(listen string) bool {
 
 func accountsFile(cfg config.Config) string { return filepath.Join(cfg.BaseDir, "accounts.db") }
 
-// runUser is the operator CLI of the server edition (T23.2, FR-6): hub user add|disable|enable|reset-password|list|delete.
+// runUser is the operator CLI of the server edition (T23.2, FR-6): hub user add|disable|enable|reset-password|quota|list|delete.
 func runUser(args []string) {
 	fs := flag.NewFlagSet("user", flag.ExitOnError)
 	configPath := fs.String("config", "", "Path to config.toml")
@@ -39,6 +40,10 @@ func runUser(args []string) {
 	var email string
 	if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
 		email, rest = rest[0], rest[1:]
+	}
+	var mb string // hub user quota <email> <MB>
+	if sub == "quota" && len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+		mb, rest = rest[0], rest[1:]
 	}
 	_ = fs.Parse(rest)
 	die := func(err error) {
@@ -53,7 +58,7 @@ func runUser(args []string) {
 		die(fmt.Errorf("accounts exist only in server mode (mode = \"server\" in config.toml)"))
 	}
 	if sub != "list" && sub != "rotate-master-key" && email == "" {
-		die(fmt.Errorf("usage: hub user add|disable|enable|reset-password|delete <email> | hub user list"))
+		die(fmt.Errorf("usage: hub user add|disable|enable|reset-password|delete <email> | hub user quota <email> <MB> | hub user list"))
 	}
 	st, err := openAccounts(cfg, sub == "rotate-master-key")
 	if err != nil {
@@ -101,6 +106,14 @@ func runUser(args []string) {
 		if err := st.SetDisabled(email, sub == "disable"); err != nil {
 			die(err)
 		}
+	case "quota":
+		n, err := strconv.ParseInt(mb, 10, 64)
+		if err != nil || n < 0 || n > 1<<30 {
+			die(fmt.Errorf("usage: hub user quota <email> <MB> (0 = server.disk_quota_mb again)"))
+		}
+		if err := st.SetQuota(email, n); err != nil {
+			die(err)
+		}
 	case "delete":
 		if !*yes {
 			fmt.Printf("Delete %s and all their sessions? Type the email to confirm: ", email)
@@ -129,6 +142,6 @@ func runUser(args []string) {
 			fmt.Printf("%d\t%s\t%s\t%s\n", u.ID, u.Email, state, u.Created.Format("2006-01-02"))
 		}
 	default:
-		die(fmt.Errorf("usage: hub user add|disable|enable|reset-password|list|delete"))
+		die(fmt.Errorf("usage: hub user add|disable|enable|reset-password|quota|list|delete"))
 	}
 }

@@ -91,8 +91,8 @@
       <form method="post" action="/roadmaps/{{.ID}}/jobs/batch" class="batch">
         <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
         <label>{{t "topics.batch"}} <select name="group"><option value="">{{t "topics.batch.all"}}</option>{{range .Items}}{{if eq .Kind "group"}}<option value="{{.ID}}">{{.Title}}</option>{{end}}{{end}}</select></label>
-        <button type="submit" name="kind" value="lesson">{{t "topics.batch.lessons"}}</button>
-        <button type="submit" name="kind" value="exercises">{{t "topics.batch.exercises"}}</button>
+        <button type="submit" name="kind" value="lesson"{{if $.KeyBanner}} disabled{{end}}>{{t "topics.batch.lessons"}}</button>
+        <button type="submit" name="kind" value="exercises"{{if $.KeyBanner}} disabled{{end}}>{{t "topics.batch.exercises"}}</button>{{template "key-link" $}}
       </form>
       <ul class="tree">{{range .Items}}{{template "tnode" .}}{{end}}</ul>
       <p><a href="/roadmaps/{{.ID}}/export/cards.tsv" download>{{t "cards.export"}}</a></p>

@@ -51,3 +51,22 @@ func (a *app) showJob(w http.ResponseWriter, r *http.Request) {
 	}
 	a.render(w, http.StatusOK, "jobs", "layout", &pageData{Title: a.t("jobs.detail", a.digits(strconv.FormatInt(id, 10))), JobDetail: d})
 }
+
+// jobWait says why a queued job has not started; "" when there is nothing to say (FR-28).
+func (a *app) jobWait(i *jobs.Info) string {
+	switch {
+	case i.Status != string(domain.JobStatusQueued):
+		return ""
+	case i.OverBudget && a.keyMissing(): // the runner holds the queue for both reasons
+		return a.t("aikey.need")
+	case i.OverBudget:
+		return a.t("job.overbudget")
+	case !a.settings.Server:
+		return ""
+	case i.ServerFull:
+		return a.t("job.wait.server")
+	case i.Ahead > 0:
+		return a.t("job.wait.ahead", a.digits(strconv.Itoa(i.Ahead)))
+	}
+	return ""
+}

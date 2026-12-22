@@ -165,9 +165,9 @@
   <h2 id="project-title">{{t "topic.tab.project"}}</h2>
   {{if .GoTopic}}<form method="post" action="/topics/{{.Panel.ID}}/jobs/project" hx-post="/topics/{{.Panel.ID}}/jobs/project" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="tab" value="project">
-    <button type="submit"{{if .Panel.Busy}} disabled{{end}}{{if not .Project}} class="primary"{{end}}>{{if .Project}}{{t "project.again"}}{{else}}{{t "project.make"}}{{end}}</button>
+    <button type="submit"{{if or .Panel.Busy $.KeyBanner}} disabled{{end}}{{if not .Project}} class="primary"{{end}}>{{if .Project}}{{t "project.again"}}{{else}}{{t "project.make"}}{{end}}</button>
     <span class="hint">{{if .Project}}{{t "project.again.hint"}}{{else}}{{t "project.make.hint"}}{{end}}</span>
-  </form>{{else}}<p class="note">{{t "msg.project.go_only"}}</p>{{end}}
+  {{template "key-link" $}}</form>{{else}}<p class="note">{{t "msg.project.go_only"}}</p>{{end}}
   {{with .Project}}{{$p := .}}
   <p class="note">{{t "topic.version" (fa .Version)}}{{with .Dir}} · {{t "project.dir"}} <code dir="ltr">{{.}}</code>{{end}}</p>
   {{with .Brief}}<article class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.}}</article>{{end}}
@@ -176,7 +176,7 @@
   <p class="hint">{{th "project.hint"}}</p>
   <form method="post" action="/topics/{{$.Panel.ID}}/jobs/project-evaluate" hx-post="/topics/{{$.Panel.ID}}/jobs/project-evaluate" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="tab" value="project">
-    <button type="submit" class="primary"{{if $.Panel.Busy}} disabled{{end}}>{{t "project.evaluate"}}</button>
+    <button type="submit" class="primary"{{if or $.Panel.Busy $.KeyBanner}} disabled{{end}}>{{t "project.evaluate"}}</button>{{template "key-link" $}}
   </form>
   {{with .Report}}<section class="project-report" aria-labelledby="project-report-title">
     <h3 id="project-report-title">{{t "project.result"}} <span class="note">{{t "project.attempt" (fa .Attempt)}}</span></h3>
@@ -262,7 +262,7 @@
   {{if $.Attempt}}<form method="post" action="/topics/{{$.Panel.ID}}/jobs/flashcards" hx-post="/topics/{{$.Panel.ID}}/jobs/flashcards" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="tab" value="reports">
     <input type="hidden" name="attempt_id" value="{{$.Attempt.ID}}">
-    <button type="submit"{{if $.Panel.Busy}} disabled{{end}}>{{t "rep.cards"}}</button>
+    <button type="submit"{{if or $.Panel.Busy $.KeyBanner}} disabled{{end}}>{{t "rep.cards"}}</button>{{template "key-link" $}}
   </form>{{end}}
   {{with .ReportItem}}
   <h2 id="report">{{th "rep.report.title" .ExID (fa $.Attempt.No)}}</h2>
@@ -275,7 +275,7 @@
       <input type="hidden" name="attempt_item_id" value="{{.ID}}">
       <label for="report-question">{{t "rep.qa.label"}}</label>
       <textarea id="report-question" name="question" rows="3" maxlength="{{$.MaxQuestion}}" required dir="auto"{{if $.Panel.Busy}} disabled{{end}}></textarea>
-      <button type="submit"{{if $.Panel.Busy}} disabled{{end}}>{{t "topic.qa.ask"}}</button>
+      <button type="submit"{{if or $.Panel.Busy $.KeyBanner}} disabled{{end}}>{{t "topic.qa.ask"}}</button>{{template "key-link" $}}
       <span class="hint">{{t "topic.qa.hint"}}</span>
     </form>
     {{template "qa-items" $.Questions}}
@@ -307,7 +307,7 @@
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <label for="qa-question">{{t "topic.qa.label"}}</label>
       <textarea id="qa-question" name="question" rows="3" maxlength="{{.MaxQuestion}}" required dir="auto"></textarea>
-      <button type="submit">{{t "topic.qa.ask"}}</button>
+      <button type="submit"{{if $.KeyBanner}} disabled{{end}}>{{t "topic.qa.ask"}}</button>{{template "key-link" $}}
       <span class="hint">{{t "topic.qa.hint"}}</span>
     </form>
     <div id="qa-status" class="job-status" aria-live="polite">{{if eq $.Section "qa"}}{{template "job-status" $}}{{end}}</div>
@@ -320,7 +320,7 @@
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <label for="recall-text">{{t "recall.label"}}</label>
       <textarea id="recall-text" name="text" rows="6" required dir="auto"></textarea>
-      <button type="submit">{{t "recall.check"}}</button>
+      <button type="submit"{{if $.KeyBanner}} disabled{{end}}>{{t "recall.check"}}</button>{{template "key-link" $}}
       <span class="hint">{{t "recall.hint"}}</span>
     </form>
     <div id="recall-status" class="job-status" aria-live="polite">{{if eq $.Section "recall"}}{{template "job-status" $}}{{end}}</div>
@@ -336,9 +336,9 @@
     {{if eq .Current 0}}
     <form method="post" action="/topics/{{$.Panel.ID}}/jobs/flashcards" hx-post="/topics/{{$.Panel.ID}}/jobs/flashcards" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
       <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-      <button type="submit"{{if eq .Keywords 0}} disabled{{end}}>{{t "topic.cards.make"}}</button>
+      <button type="submit"{{if or (eq .Keywords 0) $.KeyBanner}} disabled{{end}}>{{t "topic.cards.make"}}</button>
       <span class="hint">{{if eq .Keywords 0}}{{t "topic.cards.nokeywords"}}{{else}}{{t "topic.cards.hint" (fa .Keywords)}}{{end}}</span>
-    </form>
+    {{template "key-link" $}}</form>
     {{end}}
     <div id="cards-status" class="job-status" aria-live="polite">{{if eq $.Section "cards"}}{{template "job-status" $}}{{end}}</div>
     {{if .Total}}
@@ -356,7 +356,7 @@
     {{with $.Reveal}}{{template "drill-reveal" .}}{{end}}
     {{if $.GoTopic}}<form method="post" action="/topics/{{$.Panel.ID}}/jobs/drills" hx-post="/topics/{{$.Panel.ID}}/jobs/drills" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
       <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-      <button type="submit">{{if .Total}}{{t "topic.drills.more"}}{{else}}{{t "topic.drills.make"}}{{end}}</button>
+      <button type="submit"{{if $.KeyBanner}} disabled{{end}}>{{if .Total}}{{t "topic.drills.more"}}{{else}}{{t "topic.drills.make"}}{{end}}</button>{{template "key-link" $}}
       <span class="hint">{{t "topic.drills.hint"}}</span>
     </form>{{else}}<p class="note">{{t "msg.drills.go_only"}}</p>{{end}}
     <div id="drills-status" class="job-status" aria-live="polite">{{if eq $.Section "drills"}}{{template "job-status" $}}{{end}}</div>
@@ -386,14 +386,14 @@
     <label>{{t "rep.col.mode"}} <select name="mode"{{if $busy}} disabled{{end}}>
       <option value="incremental">{{t "job.mode.incremental"}}</option>
       <option value="full">{{t "job.mode.full"}}</option></select></label>
-    <button type="submit"{{if $busy}} disabled{{end}} class="primary">{{t "job.evaluate"}}</button>
+    <button type="submit"{{if or $busy $.KeyBanner}} disabled{{end}} class="primary">{{t "job.evaluate"}}</button>{{template "key-link" $}}
   </form>
   {{else}}<p class="note">{{t "job.evaluate.noset"}}</p>{{end}}
   {{else if eq .Tab "answers"}}
   {{if not .Sets}}<p class="note">{{t "job.answers.noset"}} <a href="/topics/{{.Panel.ID}}/exercises">{{t "job.answers.noset.link"}}</a> {{t "job.answers.noset.post"}}</p>
   {{else}}<form id="reeval" method="post" action="/topics/{{.Panel.ID}}/jobs/evaluate" hx-post="/topics/{{.Panel.ID}}/jobs/evaluate" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="tab" value="answers"><input type="hidden" name="only" value="">
-    <button type="submit"{{if $busy}} disabled{{end}}>{{t "job.reeval"}}</button>
+    <button type="submit"{{if or $busy $.KeyBanner}} disabled{{end}}>{{t "job.reeval"}}</button>{{template "key-link" $}}
     <span class="hint">{{t "job.reeval.hint"}}</span>
   </form>{{end}}
   {{else if .Tab}}
@@ -407,11 +407,11 @@
     {{if .Sets}}
     <label><input type="checkbox" name="confirm_new_version" value="1" required{{if $busy}} disabled{{end}}>
       {{t "job.newset.confirm"}}</label>
-    <button type="submit"{{if $busy}} disabled{{end}} class="primary">{{t "job.newset"}}</button>
+    <button type="submit"{{if or $busy $.KeyBanner}} disabled{{end}} class="primary">{{t "job.newset"}}</button>
     {{else}}
-    <button type="submit"{{if $busy}} disabled{{end}} class="primary">{{t "job.exercises"}}</button>
+    <button type="submit"{{if or $busy $.KeyBanner}} disabled{{end}} class="primary">{{t "job.exercises"}}</button>
     {{end}}
-  </form>
+  {{template "key-link" $}}</form>
   {{if .Sets}}</details>{{end}}
   {{else}}<p class="note">{{t "job.exercises.nolesson"}}</p>{{end}}
   {{else}}
@@ -424,12 +424,12 @@
     {{template "use-results" .}}
     <label><input type="checkbox" name="confirm_regenerate" value="1" required{{if $busy}} disabled{{end}}>
       {{t "job.regen.confirm"}}</label>
-    <button type="submit"{{if $busy}} disabled{{end}} class="primary">{{t "job.regen"}}</button>
+    <button type="submit"{{if or $busy $.KeyBanner}} disabled{{end}} class="primary">{{t "job.regen"}}</button>
     {{else}}
     {{template "use-results" .}}
-    <button type="submit"{{if $busy}} disabled{{end}} class="primary">{{t "job.lesson"}}</button>
+    <button type="submit"{{if or $busy $.KeyBanner}} disabled{{end}} class="primary">{{t "job.lesson"}}</button>
     {{end}}
-  </form>
+  {{template "key-link" $}}</form>
   {{if .Panel.Lessons}}</details>{{end}}
   {{end}}
   {{if not .Section}}{{template "job-card" .}}{{end}}
@@ -447,13 +447,13 @@
     {{if .Total}}<progress aria-label="{{t "job.progress"}}" value="{{.Done}}" max="{{.Total}}">{{fa .Done}}/{{fa .Total}}</progress>{{end}}
     {{if .Duration}}<span class="note">{{if .Active}}{{t "job.elapsed"}}{{else}}{{t "job.duration"}}{{end}} {{faDuration .Duration}}</span>{{end}}
     {{if and (not .Active) .StartedAt}}<span class="note">{{t "job.tokens"}} {{if or .InputTokens .OutputTokens}}{{t "job.tokens.io" (fa .InputTokens) (fa .OutputTokens)}}{{else}}{{t "common.unknown"}}{{end}}</span>{{end}}
-    {{if .OverBudget}}<span class="note" role="status">{{t "job.overbudget"}}</span>{{end}}
+    {{with jobWait .}}<span class="note" role="status">{{.}}</span>{{end}}
     {{if .AutoAttempt}}<span class="note">{{t "job.auto" .AutoAttempt .AutoMax}}{{with .Waiting}}{{t "job.auto.wait" (faDuration .)}}{{end}}</span>{{end}}
     {{if eq .Status "failed"}}{{$msg := aiMessage .ErrorCode}}<p class="error">{{if $msg}}{{$msg}}{{else}}<bdi>{{jobText .ErrorMessage}}</bdi>{{end}}
       {{if or (eq .ErrorCode "auth_required") (eq .ErrorCode "adapter_missing")}}<a href="/settings">{{t "layout.nav.settings"}}</a>{{end}}</p>
     {{if $msg}}<details><summary>{{t "common.details"}}</summary><pre>{{jobText .ErrorMessage}}</pre> <code>{{.ErrorCode}}</code></details>{{end}}
     <form method="post" action="/jobs/{{.ID}}/retry" hx-post="/jobs/{{.ID}}/retry" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
-      <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="tab" value="{{$.Tab}}"><button type="submit">{{t "job.retry"}}</button>
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="tab" value="{{$.Tab}}"><button type="submit"{{if $.KeyBanner}} disabled{{end}}>{{t "job.retry"}}</button>{{template "key-link" $}}
     </form>{{end}}
     {{if .Active}}
     <form method="post" action="/jobs/{{.ID}}/cancel" hx-post="/jobs/{{.ID}}/cancel" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">

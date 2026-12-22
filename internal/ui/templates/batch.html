@@ -24,7 +24,7 @@
   <input type="hidden" name="kind" value="{{.Kind}}">
   {{if .GroupID}}<input type="hidden" name="group" value="{{.GroupID}}">{{end}}
   <input type="hidden" name="confirm" value="1">
-  <button type="submit" class="primary">{{t "batch.submit" (fa .Queue)}}</button>
+  <button type="submit" class="primary"{{if $.KeyBanner}} disabled{{end}}>{{t "batch.submit" (fa .Queue)}}</button>{{template "key-link" $}}
 </form>
 {{else}}<p class="note empty">{{t "batch.none"}}</p>{{end}}
 {{end}}

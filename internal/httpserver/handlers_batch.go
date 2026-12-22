@@ -73,12 +73,13 @@ func (a *app) batchJobs(w http.ResponseWriter, r *http.Request) {
 			slog.Error("averaging job tokens", "error", err) // the estimate shows as unknown
 		}
 		v.Estimate, v.EstimateKnown = int64(v.Queue)*avg, known && err == nil
-		if v.BudgetOn = a.settings.TokenBudget > 0; v.BudgetOn {
+		budget := a.tokenBudget(r.Context())
+		if v.BudgetOn = budget > 0; v.BudgetOn {
 			today, err := jobs.TokensSince(r.Context(), db, jobs.DayStart(time.Now()))
 			if err != nil {
 				slog.Error("summing today's tokens", "error", err)
 			}
-			v.BudgetLeft = a.settings.TokenBudget - today
+			v.BudgetLeft = budget - today
 		}
 		a.render(w, http.StatusOK, "batch", "layout", &pageData{Title: a.t("msg.title.batch"), Batch: v})
 		return
@@ -103,6 +104,9 @@ func (a *app) batchJobs(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, domain.ErrScopeBusy):
 			v.Skipped++
+		case errors.Is(err, domain.ErrQuota):
+			http.Error(w, a.t("editor.err.quota")+" "+a.t("msg.batch.partial", v.Queued), http.StatusUnprocessableEntity)
+			return
 		case err != nil:
 			slog.Error("queueing batch job", "topic", id, "error", err)
 			http.Error(w, a.t("msg.batch.partial", v.Queued), http.StatusInternalServerError)

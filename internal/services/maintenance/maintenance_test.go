@@ -453,3 +453,52 @@ func TestRunPrunesSyncRunsAndAudit(t *testing.T) {
 		t.Errorf("sync_runs %d (oldest %d), audit_log %d/%d; want 20 (30), 1/1", runs, oldest, audits, total)
 	}
 }
+
+// FR-30: with SkipUnchanged a database not written since its newest backup gets no new one; without it, a daily one.
+func TestSkipUnchanged(t *testing.T) {
+	base := t.TempDir()
+	db, err := store.Open(filepath.Join(base, "app.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	root, err := fsx.OpenRoot(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	s := &maintenance.Service{DB: db, Root: root, LogRetention: time.Hour, SkipUnchanged: true}
+	day := time.Date(2026, 12, 1, 0, 5, 0, 0, time.UTC)
+	run := func(d int) string {
+		t.Helper()
+		res, err := s.Run(context.Background(), day.AddDate(0, 0, d), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Backup
+	}
+	age := func(d time.Duration) { // when the database was last written, relative to now
+		t.Helper()
+		for _, f := range []string{"app.db", "app.db-wal"} {
+			if err := os.Chtimes(filepath.Join(base, f), time.Now().Add(d), time.Now().Add(d)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	age(-time.Hour)
+	if run(0) == "" {
+		t.Error("first backup missing")
+	}
+	if b := run(1); b != "" {
+		t.Errorf("unchanged database backed up again: %s", b)
+	}
+	age(0)
+	if run(2) == "" {
+		t.Error("changed database not backed up")
+	}
+	age(-time.Hour)
+	s.SkipUnchanged = false
+	if run(3) == "" {
+		t.Error("local mode backs up daily")
+	}
+}

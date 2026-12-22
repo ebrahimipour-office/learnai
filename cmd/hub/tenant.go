@@ -100,13 +100,13 @@ func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 	}
 	runner.Files = root
 	var admit func(int64) error
+	var storage func() (int64, int64)
 	if uid > 0 {
 		runner.Global = globalSlots(cfg.Server.MaxConcurrentJobs)
-		if q := cfg.Server.DiskQuotaMB << 20; q > 0 {
-			admit = quota(cfg.BaseDir, q)
-			job := func() error { return admit(0) }
-			runner.Admit, drafts.Admit = job, job
-		}
+		q := &quota{dir: cfg.BaseDir, limit: func() int64 { return sm.Accounts.Quota(uid, cfg.Server.DiskQuotaMB) << 20 }}
+		admit, storage = q.admit, q.usage
+		job := func() error { return admit(0) }
+		runner.Admit, drafts.Admit = job, job
 	}
 	runner.AutoRetry, runner.RetryDelay = cfg.Jobs.AutoRetry, cfg.Jobs.RetryDelay
 	runner.OverBudget = jobs.DailyBudget(db.Reader(), cfg.Jobs.DailyTokenBudget)
@@ -115,8 +115,13 @@ func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 		api, _ := adapter.Get(anthropicapi.Name).(*anthropicapi.Adapter)
 		kr := newKeyring(sm.Accounts, uid, api, runner)
 		keys = kr
-		budget := runner.OverBudget
-		runner.OverBudget = func(ctx context.Context) bool { return kr.missing(ctx) || (budget != nil && budget(ctx)) }
+		runner.OverBudget = func(ctx context.Context) bool {
+			if kr.missing(ctx) {
+				return true
+			}
+			over := jobs.DailyBudget(db.Reader(), httpserver.SavedTokenBudget(ctx, db, cfg.Jobs.DailyTokenBudget)) // the user's own (FR-27)
+			return over != nil && over(ctx)
+		}
 	}
 	runner.Register(domain.JobKindLesson, (&lessons.Service{
 		DB: db, Root: root, Adapter: adapter, Model: cfg.Adapter.Model, Language: cfg.Language,
@@ -165,11 +170,11 @@ func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 	runner.Register(domain.JobKindRoadmapAnalyze, analyzer.Handle)
 	runner.Register(domain.JobKindChapterDetect, analyzer.DetectChapters)
 	// Maintenance at startup and hourly: expired job dirs/logs, daily DB backup, expired import drafts.
-	maint := &maintenance.Service{DB: db, Root: root, LogRetention: time.Duration(cfg.LogRetentionDays) * 24 * time.Hour, KeepBackups: cfg.BackupKeep}
+	maint := &maintenance.Service{DB: db, Root: root, LogRetention: time.Duration(cfg.LogRetentionDays) * 24 * time.Hour, KeepBackups: cfg.BackupKeep, SkipUnchanged: server}
 	topicsSvc := topics.NewService(db, root)
 	topicsSvc.Retention = cfg.Review.Retention
 	t.h = httpserver.NewHandler(sm, drafts, topicsSvc, runner, root,
-		httpserver.Settings{DB: db, Server: server, Keys: keys, Adapter: adapter, Switch: sw, Model: cfg.Adapter.Model, SkipPermissions: cfg.Adapter.SkipPermissions, Exercises: cfg.Exercises, MaxAnswerBytes: cfg.Limits.MaxAnswerBytes, Admit: admit, MaxViewBytes: cfg.Limits.MaxRoadmapBytes, Editor: cfg.Editor.Command, Review: cfg.Review, Maintenance: maint, CompileCheck: cfg.Evaluation.CompileCheck || cfg.Evaluation.RunTests, RunTests: cfg.Evaluation.RunTests, TokenBudget: cfg.Jobs.DailyTokenBudget, BatchMax: cfg.Jobs.BatchMax, UILanguage: cfg.UILanguage, ContentLanguage: cfg.Language})
+		httpserver.Settings{DB: db, Server: server, Keys: keys, Adapter: adapter, Switch: sw, Model: cfg.Adapter.Model, SkipPermissions: cfg.Adapter.SkipPermissions, Exercises: cfg.Exercises, MaxAnswerBytes: cfg.Limits.MaxAnswerBytes, Admit: admit, Storage: storage, MaxViewBytes: cfg.Limits.MaxRoadmapBytes, Editor: cfg.Editor.Command, Review: cfg.Review, Maintenance: maint, CompileCheck: cfg.Evaluation.CompileCheck || cfg.Evaluation.RunTests, RunTests: cfg.Evaluation.RunTests, TokenBudget: cfg.Jobs.DailyTokenBudget, BatchMax: cfg.Jobs.BatchMax, UILanguage: cfg.UILanguage, ContentLanguage: cfg.Language})
 	t.touch()
 	if !run {
 		return t, nil
@@ -262,8 +267,10 @@ type manager struct {
 	guest *tenant // serves /login, /invite and the other signed-out pages; never runs jobs
 	idle  time.Duration
 
-	mu sync.Mutex
-	ts map[int64]*tenant
+	mu      sync.Mutex
+	ts      map[int64]*tenant
+	backing int64      // user whose closed database backupClosed is using; get waits for it
+	backed  *sync.Cond // on mu: backing changed
 }
 
 func newManager(ctx context.Context, cfg config.Config, sm *httpserver.SecurityManager) (*manager, error) {
@@ -277,6 +284,7 @@ func newManager(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 		return nil, err
 	}
 	m := &manager{cfg: cfg, sm: sm, ctx: ctx, guest: g, idle: 30 * time.Minute, ts: map[int64]*tenant{}}
+	m.backed = sync.NewCond(&m.mu)
 	// Set once, before serving: the 413 page comes from the sender's own data (CR-103).
 	sm.TooLarge = func(w http.ResponseWriter, r *http.Request) {
 		m.serve(w, r, func(h *httpserver.Handler) http.Handler { return h.TooLarge })
@@ -305,6 +313,9 @@ func highestUserDir(base string) int64 {
 func (m *manager) get(id int64, hold bool) (*tenant, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	for m.backing == id {
+		m.backed.Wait()
+	}
 	if t := m.ts[id]; t != nil {
 		if hold {
 			t.inflight.Add(1)
@@ -419,6 +430,60 @@ func (m *manager) closeDisabled(id int64) {
 	t.close()
 }
 
+// backupClosed backs up the databases of users whose tenant is closed, disabled ones too (FR-30). Open
+// tenants do it in their own maintenance loop. It never opens a tenant: that would start the user's jobs.
+func (m *manager) backupClosed(acc *accounts.Store, now time.Time) {
+	us, err := acc.List()
+	if err != nil {
+		slog.Error("Listing accounts for backup failed", "error", err)
+		return
+	}
+	for _, u := range us {
+		if m.ctx.Err() != nil {
+			return
+		}
+		m.mu.Lock()
+		open := m.ts[u.ID] != nil
+		if !open {
+			m.backing = u.ID
+		}
+		m.mu.Unlock()
+		if open {
+			continue
+		}
+		if err := m.backupUser(u.ID, now); err != nil {
+			slog.Error("Backing up a closed user's database failed", "user", u.ID, "error", err)
+		}
+		m.mu.Lock()
+		m.backing = 0
+		m.backed.Broadcast()
+		m.mu.Unlock()
+	}
+}
+
+func (m *manager) backupUser(id int64, now time.Time) error {
+	cfg := m.cfg
+	cfg.BaseDir = m.dir(id)
+	if _, err := os.Stat(dbFile(cfg)); errors.Is(err, os.ErrNotExist) {
+		return nil // never signed in
+	}
+	root, err := fsx.OpenRoot(cfg.BaseDir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	maint := &maintenance.Service{Root: root, LogRetention: time.Duration(cfg.LogRetentionDays) * 24 * time.Hour, KeepBackups: cfg.BackupKeep, SkipUnchanged: true}
+	if !maint.Due(now) {
+		return nil // before opening the database, so an idle user costs a few stats
+	}
+	if maint.DB, err = store.Open(dbFile(cfg)); err != nil {
+		return err
+	}
+	defer maint.DB.Close()
+	_, err = maint.Run(m.ctx, now, false)
+	return err
+}
+
 // userDirs lists the ids that have a folder under <base>/users.
 func userDirs(base string) (ids []int64) {
 	ents, _ := os.ReadDir(filepath.Join(base, "users"))
@@ -474,7 +539,12 @@ func (m *manager) start(acc *accounts.Store) {
 		}
 	}
 	go func() {
+		var backed time.Time
 		for tk := time.NewTicker(time.Minute); ; {
+			if time.Since(backed) >= time.Hour {
+				backed = time.Now()
+				m.backupClosed(acc, backed)
+			}
 			select {
 			case <-m.ctx.Done():
 				tk.Stop()

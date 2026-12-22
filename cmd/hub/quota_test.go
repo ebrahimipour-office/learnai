@@ -9,14 +9,24 @@ import (
 	"learninghub/internal/domain"
 )
 
+func newQuota(dir string, limit int64) *quota {
+	return &quota{dir: dir, limit: func() int64 { return limit }}
+}
+
 func TestQuota(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "a"), make([]byte, 100), 0o644)
-	if err := quota(dir, 1000)(0); err != nil {
+	if err := newQuota(dir, 1000).admit(0); err != nil {
 		t.Fatal(err)
 	}
-	if err := quota(dir, 50)(0); !errors.Is(err, domain.ErrQuota) || !errors.Is(err, domain.ErrInvalidInput) {
+	if err := newQuota(dir, 50).admit(0); !errors.Is(err, domain.ErrQuota) || !errors.Is(err, domain.ErrInvalidInput) {
 		t.Fatalf("want ErrQuota, got %v", err)
+	}
+	if err := newQuota(dir, 0).admit(1 << 40); err != nil {
+		t.Fatalf("0 = no limit: %v", err)
+	}
+	if used, limit := newQuota(dir, 1000).usage(); used != 100 || limit != 1000 {
+		t.Fatalf("usage = %d of %d", used, limit)
 	}
 }
 
@@ -24,7 +34,7 @@ func TestQuota(t *testing.T) {
 func TestQuotaCountsAdmittedBytes(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "a"), make([]byte, 100), 0o644)
-	admit := quota(dir, 1000)
+	admit := newQuota(dir, 1000).admit
 	if err := admit(600); err != nil {
 		t.Fatal(err)
 	}

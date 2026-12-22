@@ -78,7 +78,7 @@ field presses the form's first button: this one, which only saves, not a confirm
     <button type="submit" class="primary">{{t "draft.ai.apply"}}</button>
   </form>{{end}}
   {{end}}
-  {{with .Job}}{{if .Active}}<p aria-live="polite">{{t "draft.ai.running" (jobStatus .Status)}}</p>
+  {{with .Job}}{{if .Active}}<p aria-live="polite">{{t "draft.ai.running" (jobStatus .Status)}}{{if $.Server}}{{with jobWait .}} — {{.}}{{end}}{{end}}</p>
   {{if .CancelRequested}}<p class="note">{{t "draft.ai.canceling"}}</p>{{else}}<form method="post" action="/roadmaps/drafts/{{$.Draft.ID}}/cancel"
         hx-post="/roadmaps/drafts/{{$.Draft.ID}}/cancel" hx-target="#draft-ai" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
@@ -97,13 +97,13 @@ field presses the form's first button: this one, which only saves, not a confirm
   {{if not (and .Job .Job.Active)}}<form method="post" action="/roadmaps/drafts/{{.Draft.ID}}/ai-assist"
         hx-post="/roadmaps/drafts/{{.Draft.ID}}/ai-assist" hx-target="#draft-ai" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-    <button type="submit">{{if .AIRule}}{{t "draft.ai.rule.again"}}{{else}}{{t "draft.ai.rule.ask"}}{{end}}</button>
+    <button type="submit"{{if $.KeyBanner}} disabled{{end}}>{{if .AIRule}}{{t "draft.ai.rule.again"}}{{else}}{{t "draft.ai.rule.ask"}}{{end}}</button>{{template "key-link" $}}
     <span class="note">{{t "draft.ai.rule.note"}}</span>
   </form>
   <form method="post" action="/roadmaps/drafts/{{.Draft.ID}}/chapters"
         hx-post="/roadmaps/drafts/{{.Draft.ID}}/chapters" hx-target="#draft-ai" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-    <button type="submit">{{if .AIRule}}{{t "draft.ai.ch.again"}}{{else}}{{t "draft.ai.ch.ask"}}{{end}}</button>
+    <button type="submit"{{if $.KeyBanner}} disabled{{end}}>{{if .AIRule}}{{t "draft.ai.ch.again"}}{{else}}{{t "draft.ai.ch.ask"}}{{end}}</button>{{template "key-link" $}}
     <span class="note">{{t "draft.ai.ch.note"}}</span>
   </form>
   {{if .HasH2}}<p class="note">{{t "draft.ai.h2"}}</p>{{end}}{{end}}

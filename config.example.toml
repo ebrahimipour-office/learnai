@@ -29,6 +29,22 @@ backup_keep = 7
 # How long an unconfirmed roadmap import preview lives (default: "24h").
 draft_ttl = "24h"
 
+# "local" (default): one learner on this machine. "server": many users with accounts behind a TLS reverse
+# proxy; read docs/server-deploy.md first.
+mode = "local"
+
+
+[server]
+# Used only when mode = "server". What browsers see, https://host[:port]; required then.
+public_origin = ""
+# AI jobs running at once across all users (default 4).
+max_concurrent_jobs = 4
+# Storage limit per user in MB (default 500, soft; 0 = none). `hub user quota <email> <MB>` changes it for one user.
+disk_quota_mb = 500
+# File with the base64 32-byte key that encrypts users' API keys. Must be outside base_dir;
+# the LEARNINGHUB_MASTER_KEY environment variable wins over it.
+master_key_file = ""
+
 [adapter]
 # Initial AI adapter: "antigravity" | "claude" | "codex" | "anthropic" (can also be switched in UI settings).
 kind = "antigravity"
@@ -78,7 +94,8 @@ stall_timeout = "6m"
 auto_retry = 2
 # Wait before each automatic retry (default "2m", minimum "1s").
 retry_delay = "2m"
-# Daily token budget (input + output) of all jobs since local midnight (default 0 = off). Once spent,
+# Daily token budget (input + output) of all jobs since local midnight (default 0 = off). In server mode
+# this is the default; each user sets their own on the settings page. Once spent,
 # queued jobs wait until tomorrow. Soft: a running job is never stopped and may go past it. Jobs of a
 # tool that reports no usage count as 0.
 daily_token_budget = 0

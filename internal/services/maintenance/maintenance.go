@@ -34,6 +34,8 @@ type Service struct {
 	Root         *fsx.Root
 	LogRetention time.Duration
 	KeepBackups  int // config backup_keep; 0 = defaultKeepBackups
+	// SkipUnchanged skips the daily backup of a database not written since the newest one (server mode, FR-30).
+	SkipUnchanged bool
 
 	mu sync.Mutex // the hourly loop and «پشتیبان‌گیری الان» (T10.20) must not share one VACUUM INTO temp file
 }
@@ -151,11 +153,11 @@ func (s *Service) backup(ctx context.Context, now time.Time, force bool, res *Re
 		return err
 	}
 	rel := path.Join(backupDir, "app-"+now.UTC().Format("2006-01-02")+".db")
-	if force || !s.nonEmpty(rel) {
+	if force || s.Due(now) {
 		// Only a complete, checked backup gets the final name (CR-36, T13.3): VACUUM INTO refuses an existing
 		// file, so drop a leftover temp first, and rename only on success. Rename replaces atomically, so a
 		// forced backup never leaves today's file half-written.
-		tmp := rel + ".tmp"
+		tmp, start := rel+".tmp", time.Now()
 		if err := s.Root.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
@@ -168,6 +170,12 @@ func (s *Service) backup(ctx context.Context, now time.Time, force bool, res *Re
 		if err := quickCheck(abs); err != nil {
 			_ = s.Root.Remove(tmp)
 			return fmt.Errorf("backup failed its integrity check, older backups kept: %w", err)
+		}
+		// Due compares this with the database's mtime: a write during VACUUM INTO must count as newer. The
+		// second covers file systems with coarse clocks.
+		if err := s.Root.Chtimes(tmp, start.Add(-time.Second)); err != nil {
+			_ = s.Root.Remove(tmp)
+			return fmt.Errorf("dating the backup: %w", err)
 		}
 		if err := s.Root.Rename(tmp, rel); err != nil {
 			_ = s.Root.Remove(tmp)
@@ -203,6 +211,26 @@ func (s *Service) backup(ctx context.Context, now time.Time, force bool, res *Re
 		res.Removed = append(res.Removed, rel)
 	}
 	return nil
+}
+
+// Due reports whether today's backup is still to be made. It only reads file times, so DB may be nil.
+func (s *Service) Due(now time.Time) bool {
+	if s.nonEmpty(path.Join(backupDir, "app-"+now.UTC().Format("2006-01-02")+".db")) {
+		return false
+	}
+	if !s.SkipUnchanged {
+		return true
+	}
+	last, err := s.Backups()
+	if err != nil || len(last) == 0 {
+		return true
+	}
+	for _, f := range []string{"app.db", "app.db-wal"} {
+		if info, err := s.Root.Lstat(f); err == nil && info.Size() > 0 && !info.ModTime().Before(last[0].ModTime) {
+			return true
+		}
+	}
+	return false
 }
 
 // nonEmpty reports whether rel is a regular file with content.

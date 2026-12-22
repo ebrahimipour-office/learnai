@@ -23,6 +23,8 @@ type Info struct {
 	NotBefore                         string // a queued automatic retry waits until then
 	InputTokens, OutputTokens         int64  // T10.19: from jobs.usage; both 0 = the tool reported nothing
 	OverBudget                        bool   // T17.2: queued while today's token budget is spent
+	Ahead                             int    // FR-28: the user's own running jobs and queued ones that start before this queued job
+	ServerFull                        bool   // FR-28: only the server-wide job limit holds this queued job back
 	AttemptItemID                     int64  // T18.4: params.attempt_item_id (a question about that report); 0 = none
 	Subject                           string // T22.21: topic title, else roadmap title, else import file name; "" = gone
 	DraftID                           string // T22.21: the import draft of a draft job, "" once the draft is gone
@@ -85,6 +87,9 @@ const infoCols = `SELECT id, COALESCE(topic_id, 0), kind, status, COALESCE(phase
 	COALESCE(error_code, ''), COALESCE(error_message, ''), cancel_requested, enqueued_at,
 	COALESCE(started_at, ''), COALESCE(finished_at, ''), auto_attempt, COALESCE(not_before, ''),
 	` + tokensIn + `, ` + tokensOut + `,
+	CASE WHEN status = 'queued' THEN (SELECT COUNT(*) FROM jobs o WHERE o.status = 'running' OR (o.status = 'queued'
+		AND (o.not_before IS NULL OR o.not_before <= ` + nowSQL + `)
+		AND (json_extract(o.params, '$.batch') IS NOT NULL, o.id) < (json_extract(jobs.params, '$.batch') IS NOT NULL, jobs.id))) ELSE 0 END,
 	CASE WHEN json_valid(params) THEN COALESCE(json_extract(params, '$.attempt_item_id'), 0) ELSE 0 END,
 	COALESCE((SELECT title FROM topics WHERE id = jobs.topic_id), (SELECT title FROM roadmaps WHERE id = jobs.roadmap_id),
 		(SELECT source_name FROM import_drafts WHERE id = substr(jobs.scope_key, 7) AND jobs.scope_key LIKE 'draft:%'), ''),
@@ -102,7 +107,7 @@ func (r *Runner) scanRow(ctx context.Context, row rowScanner) (*Info, error) {
 	var i Info
 	err := row.Scan(&i.ID, &i.TopicID, &i.Kind, &i.Status,
 		&i.Phase, &i.Done, &i.Total, &i.ErrorCode, &i.ErrorMessage, &i.CancelRequested, &i.EnqueuedAt, &i.StartedAt, &i.FinishedAt,
-		&i.AutoAttempt, &i.NotBefore, &i.InputTokens, &i.OutputTokens, &i.AttemptItemID, &i.Subject, &i.DraftID)
+		&i.AutoAttempt, &i.NotBefore, &i.InputTokens, &i.OutputTokens, &i.Ahead, &i.AttemptItemID, &i.Subject, &i.DraftID)
 	i.AutoMax = r.AutoRetry
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, domain.ErrNotFound
@@ -110,6 +115,7 @@ func (r *Runner) scanRow(ctx context.Context, row rowScanner) (*Info, error) {
 	if err == nil && i.Status == string(domain.JobStatusQueued) && r.OverBudget != nil {
 		i.OverBudget = r.OverBudget(ctx)
 	}
+	i.ServerFull = i.Status == string(domain.JobStatusQueued) && i.Waiting() == 0 && i.Ahead < r.max && r.Global != nil && len(r.Global) == cap(r.Global)
 	if err == nil && i.Status == string(domain.JobStatusRunning) {
 		r.mu.Lock()
 		if f, ok := r.finals[i.ID]; ok { // CR-38: the result is known but could not be written

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -112,13 +113,27 @@ func (a *app) saveEditor(w http.ResponseWriter, r *http.Request) {
 		a.editorFail(w, r, err)
 		return
 	}
-	text := strings.ReplaceAll(r.FormValue("content"), "\r\n", "\n")
+	typed := strings.ReplaceAll(r.FormValue("content"), "\r\n", "\n") // what an error page shows again
+	text := typed
+	if up, _, err := r.FormFile("file"); err == nil { // FR-32: a chosen file wins over the text box
+		b, err := io.ReadAll(up)
+		up.Close()
+		if err != nil {
+			a.editorPage(w, r, f, http.StatusBadRequest, a.t("msg.upload.read_failed"), &typed)
+			return
+		}
+		if f.Owner == "exercise" { // a downloaded answer carries the header, which is kept here
+			_, text = editable([]byte(strings.ReplaceAll(string(b), "\r\n", "\n")))
+		} else {
+			text = strings.ReplaceAll(string(b), "\r\n", "\n")
+		}
+	}
 	switch {
 	case !utf8.ValidString(text) || strings.ContainsRune(text, 0):
-		a.editorPage(w, r, f, http.StatusUnprocessableEntity, a.t("editor.err.text"), &text)
+		a.editorPage(w, r, f, http.StatusUnprocessableEntity, a.t("editor.err.text"), &typed)
 		return
 	case a.settings.MaxAnswerBytes > 0 && int64(len(text)) > a.settings.MaxAnswerBytes:
-		a.editorPage(w, r, f, http.StatusUnprocessableEntity, a.t("editor.err.size", a.settings.MaxAnswerBytes), &text)
+		a.editorPage(w, r, f, http.StatusUnprocessableEntity, a.t("editor.err.size", a.settings.MaxAnswerBytes), &typed)
 		return
 	}
 	a.editMu.Lock()
@@ -133,7 +148,7 @@ func (a *app) saveEditor(w http.ResponseWriter, r *http.Request) {
 	if prev != text {
 		if a.settings.Admit != nil { // the old version stays in history/, so the whole new file is growth
 			if err := a.settings.Admit(int64(len(head) + len(text))); err != nil {
-				a.editorPage(w, r, f, http.StatusUnprocessableEntity, a.t("editor.err.quota"), &text)
+				a.editorPage(w, r, f, http.StatusUnprocessableEntity, a.t("editor.err.quota"), &typed)
 				return
 			}
 		}

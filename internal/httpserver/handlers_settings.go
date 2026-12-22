@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -41,19 +42,20 @@ type Settings struct {
 	Model           string     // configured adapter.model; "" = the tool's default
 	SkipPermissions bool       // config adapter.skip_permissions (agy only)
 
-	Exercises       config.ExercisesConfig  // count bounds for the exercises form
-	MaxAnswerBytes  int64                   // config limits.max_answer_bytes (evaluation selection)
-	Admit           func(extra int64) error // server disk quota for everything the user saves (CR-97, CR-113); nil = no quota
-	MaxViewBytes    int64                   // largest Markdown file a page renders; 0 = 1 MB (T10.6)
-	Editor          string                  // config editor.command: program run as Editor <abs path>; "" hides «باز کردن»
-	Review          config.ReviewConfig     // «برای مرور» thresholds on /topics; zero = 70 and 14 days
-	Maintenance     *maintenance.Service    // backups on /settings (T10.20); nil hides the section
-	CompileCheck    bool                    // evaluation.compile_check or run_tests: doctor also reports `go version` (T11.4, T12.4)
-	RunTests        bool                    // evaluation.run_tests: the only setting under which drills are built (T16.5)
-	TokenBudget     int64                   // jobs.daily_token_budget; 0 hides «امروز X از Y توکن» (T17.2)
-	BatchMax        int                     // jobs.batch_max: most jobs one batch request queues; 0 = 20 (T17.3)
-	UILanguage      string                  // config ui_language until one is picked on the settings page; "" = fa (T19.5)
-	ContentLanguage string                  // config language (AI output): direction of .md containers; "" = fa (CR-71)
+	Exercises       config.ExercisesConfig     // count bounds for the exercises form
+	MaxAnswerBytes  int64                      // config limits.max_answer_bytes (evaluation selection)
+	Admit           func(extra int64) error    // server disk quota for everything the user saves (CR-97, CR-113); nil = no quota
+	Storage         func() (used, limit int64) // server: bytes the user holds and may hold, limit 0 = none (FR-29); nil hides it
+	MaxViewBytes    int64                      // largest Markdown file a page renders; 0 = 1 MB (T10.6)
+	Editor          string                     // config editor.command: program run as Editor <abs path>; "" hides «باز کردن»
+	Review          config.ReviewConfig        // «برای مرور» thresholds on /topics; zero = 70 and 14 days
+	Maintenance     *maintenance.Service       // backups on /settings (T10.20); nil hides the section
+	CompileCheck    bool                       // evaluation.compile_check or run_tests: doctor also reports `go version` (T11.4, T12.4)
+	RunTests        bool                       // evaluation.run_tests: the only setting under which drills are built (T16.5)
+	TokenBudget     int64                      // jobs.daily_token_budget, in server mode the default of each user's own (FR-27); 0 hides «امروز X از Y توکن» (T17.2)
+	BatchMax        int                        // jobs.batch_max: most jobs one batch request queues; 0 = 20 (T17.3)
+	UILanguage      string                     // config ui_language until one is picked on the settings page; "" = fa (T19.5)
+	ContentLanguage string                     // config language (AI output): direction of .md containers; "" = fa (CR-71)
 }
 
 // Doctor is one Probe result as shown on the settings page.
@@ -164,7 +166,8 @@ func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int,
 		return
 	}
 	var today int64
-	if a.settings.TokenBudget > 0 {
+	budget := a.tokenBudget(r.Context())
+	if budget > 0 {
 		if today, err = jobs.TokensSince(r.Context(), a.settings.DB.Reader(), jobs.DayStart(time.Now())); err != nil {
 			slog.Error("summing today's token usage", "error", err)
 			http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
@@ -202,9 +205,63 @@ func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int,
 		Backups: backups, BackupsOn: a.settings.Maintenance != nil, BackupNote: a.label("label.backup", r.URL.Query().Get("backup")),
 		Model: ai.ModelFor(a.settings.Adapter, a.settings.Model), Adapter: a.settings.Adapter.Name(), SkipPermissions: a.settings.SkipPermissions,
 		Adapters: a.adapterNames(), PrivacyAck: ack, Jalali: a.jalali.Load(), Privacy: a.t(privacyKey(a.settings.Server)), SkillUpdates: ups, Usage: usage,
-		TokensToday: today, TokenBudget: a.settings.TokenBudget,
+		TokensToday: today, TokenBudget: budget, Storage: a.storage(),
 		Profile: string(profile), ProfileSHA: profileSHA, ProfileSaved: r.URL.Query().Get("profile") == "saved",
 		NeedAck: r.URL.Query().Has("need_ack")})
+}
+
+// storageView is the storage line of the settings page (FR-29).
+type storageView struct {
+	Used, Limit int64 // bytes; Limit 0 = none
+	High        bool  // 80% or more is used
+}
+
+func (a *app) storage() *storageView {
+	if a.settings.Storage == nil {
+		return nil
+	}
+	used, limit := a.settings.Storage()
+	return &storageView{Used: used, Limit: limit, High: limit > 0 && used >= limit/5*4}
+}
+
+const tokenBudgetKey = "token_budget"
+
+// SavedTokenBudget is the daily token budget the user set on the settings page (server mode, FR-27), else
+// fallback (jobs.daily_token_budget). It may be above fallback: users pay for their own tokens.
+func SavedTokenBudget(ctx context.Context, db *store.DB, fallback int64) int64 {
+	var n int64
+	err := db.Reader().QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, tokenBudgetKey).Scan(&n)
+	if err == nil {
+		return n
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		slog.Error("reading token_budget", "error", err)
+	}
+	return fallback
+}
+
+// tokenBudget is the daily budget in force; local mode has only the one in config.toml.
+func (a *app) tokenBudget(ctx context.Context) int64 {
+	if !a.settings.Server {
+		return a.settings.TokenBudget
+	}
+	return SavedTokenBudget(ctx, a.settings.DB, a.settings.TokenBudget)
+}
+
+// saveTokenBudget stores the user's own daily budget; 0 turns it off.
+func (a *app) saveTokenBudget(w http.ResponseWriter, r *http.Request) {
+	n, err := strconv.ParseInt(strings.TrimSpace(r.FormValue("budget")), 10, 64)
+	if err != nil || n < 0 {
+		a.renderSettings(w, r, http.StatusUnprocessableEntity, a.t("settings.usage.budget.invalid"))
+		return
+	}
+	if _, err := a.settings.DB.Writer().ExecContext(r.Context(),
+		`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, tokenBudgetKey, strconv.FormatInt(n, 10)); err != nil {
+		slog.Error("saving token_budget", "error", err)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/settings#usage", http.StatusSeeOther)
 }
 
 // current is the tool new jobs run with.

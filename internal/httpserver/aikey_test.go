@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -76,5 +77,35 @@ func TestAIKeyRoutesOnlyWithKeys(t *testing.T) {
 	e := newEnv(t)
 	if rec := e.get("/settings/ai"); rec.Code != 404 {
 		t.Errorf("local mode: %d", rec.Code)
+	}
+}
+
+// FR-31: without a valid key the AI buttons are disabled and link to the key page; with one they work.
+func TestAIButtonsNeedKey(t *testing.T) {
+	k := &fakeKeys{}
+	e := newEnv(t, func(s *httpserver.Settings) { s.Keys, s.Server = k, true })
+	e.seedTopics()
+	if _, err := e.db.Writer().Exec(`INSERT INTO jobs (kind, scope_key, topic_id, status, params, error_code) VALUES ('lesson', 'topic:1', 1, 'failed', '{}', 'internal')`); err != nil {
+		t.Fatal(err)
+	}
+	// every form that starts an AI job
+	re := regexp.MustCompile(`(?s)<form[^>]*action="(/topics/\d+/jobs/|/jobs/\d+/retry|/roadmaps/\d+/jobs/batch"|/settings/doctor/live).*?</form>`)
+	for _, p := range []string{"/topics", "/topics/1", "/jobs/1", "/settings"} {
+		k.ok = false
+		forms := re.FindAllString(e.get(p).Body.String(), -1)
+		if len(forms) == 0 {
+			t.Errorf("%s: no AI form found", p)
+		}
+		for _, f := range forms {
+			if strings.Count(f, "<button") != strings.Count(f, " disabled") || !strings.Contains(f, `href="/settings/ai"`) {
+				t.Errorf("%s without a key: %s", p, f)
+			}
+		}
+		k.ok = true
+		for _, f := range re.FindAllString(e.get(p).Body.String(), -1) {
+			if strings.Contains(f, " disabled") || strings.Contains(f, `href="/settings/ai"`) {
+				t.Errorf("%s with a key: %s", p, f)
+			}
+		}
 	}
 }

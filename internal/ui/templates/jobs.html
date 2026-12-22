@@ -1,7 +1,7 @@
 {{define "content"}}
 {{with .JobDetail}}
 <h1>{{t "jobs.detail" (fa .ID)}}</h1>
-<p><strong>{{jobKind .Kind}}</strong> · {{jobStatus .Status}}{{if .Phase}} · {{jobPhase .Phase}}{{end}}</p>
+<p><strong>{{jobKind .Kind}}</strong> · {{jobStatus .Status}}{{if .Phase}} · {{jobPhase .Phase}}{{end}}{{if $.Server}}{{with jobWait .Info}} · {{.}}{{end}}{{end}}</p>
 <p>{{t "jobs.col.subject"}}: {{template "jobSubject" .}}</p>
 <ul class="note">
   <li>{{t "jobs.col.enqueued"}} {{localTime .EnqueuedAt}}{{if .StartedAt}} · {{t "job.duration"}} {{faDuration .Duration}}{{end}}</li>
@@ -25,11 +25,11 @@
 <pre dir="ltr">{{.Params}}</pre>
 </details>
 {{if .TopicID}}<div class="actions">
-  {{if eq .Status "failed"}}<form method="post" action="/jobs/{{.ID}}/retry"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit">{{t "job.retry"}}</button></form>{{end}}
+  {{if eq .Status "failed"}}<form method="post" action="/jobs/{{.ID}}/retry"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit"{{if $.KeyBanner}} disabled{{end}}>{{t "job.retry"}}</button>{{template "key-link" $}}</form>{{end}}
   {{if .Active}}<form method="post" action="/jobs/{{.ID}}/cancel"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit" class="danger"{{if .CancelRequested}} disabled{{end}}>{{t "job.cancel"}}</button></form>{{end}}
   {{if .Subject}}<a href="/topics/{{.TopicID}}">{{t "jobs.topicpage"}}</a>{{end}}
 </div>{{else if .DraftID}}<div class="actions">
-  {{if not .Active}}<form method="post" action="/roadmaps/drafts/{{.DraftID}}/{{if eq .Kind "chapter_detect"}}chapters{{else}}ai-assist{{end}}"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit">{{t "job.retry"}}</button></form>{{end}}
+  {{if not .Active}}<form method="post" action="/roadmaps/drafts/{{.DraftID}}/{{if eq .Kind "chapter_detect"}}chapters{{else}}ai-assist{{end}}"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit"{{if $.KeyBanner}} disabled{{end}}>{{t "job.retry"}}</button>{{template "key-link" $}}</form>{{end}}
   {{if .Active}}<form method="post" action="/roadmaps/drafts/{{.DraftID}}/cancel"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit" class="danger"{{if .CancelRequested}} disabled{{end}}>{{t "job.cancel"}}</button></form>{{end}}
   <a href="/roadmaps/drafts/{{.DraftID}}">{{t "jobs.draftpage"}}</a>
 </div>{{end}}
@@ -45,7 +45,7 @@
 {{if .JobFilter.TopicID}}<p class="note">{{t "jobs.topic" (fa .JobFilter.TopicID)}} · <a href="/jobs">{{t "jobs.all"}}</a></p>{{end}}
 {{if .JobList}}
 <table class="grid"><thead><tr><th>{{t "jobs.col.id"}}</th><th>{{t "jobs.col.kind"}}</th><th>{{t "jobs.col.subject"}}</th><th>{{t "jobs.col.status"}}</th><th>{{t "jobs.col.enqueued"}}</th></tr></thead><tbody>
-{{range .JobList}}<tr><td data-label="{{t "jobs.col.job"}}"><a href="/jobs/{{.ID}}">{{fa .ID}}</a></td><td data-label="{{t "jobs.col.kind"}}">{{jobKind .Kind}}</td><td data-label="{{t "jobs.col.subject"}}">{{template "jobSubject" .}}</td><td data-label="{{t "jobs.col.status"}}">{{jobStatus .Status}}{{if .ErrorCode}} · <code dir="ltr">{{.ErrorCode}}</code>{{end}}</td><td data-label="{{t "jobs.col.enqueued"}}">{{localTime .EnqueuedAt}}</td></tr>{{end}}
+{{range .JobList}}<tr><td data-label="{{t "jobs.col.job"}}"><a href="/jobs/{{.ID}}">{{fa .ID}}</a></td><td data-label="{{t "jobs.col.kind"}}">{{jobKind .Kind}}</td><td data-label="{{t "jobs.col.subject"}}">{{template "jobSubject" .}}</td><td data-label="{{t "jobs.col.status"}}">{{jobStatus .Status}}{{if $.Server}}{{with jobWait .}} · {{.}}{{end}}{{end}}{{if .ErrorCode}} · <code dir="ltr">{{.ErrorCode}}</code>{{end}}</td><td data-label="{{t "jobs.col.enqueued"}}">{{localTime .EnqueuedAt}}</td></tr>{{end}}
 </tbody></table>
 {{else}}<p role="status">{{t "jobs.empty"}} <a href="/topics">{{t "jobs.empty.link"}}</a></p>{{end}}
 <p>{{if gt .JobFilter.Page 0}}<a href="/jobs?status={{.JobFilter.Status}}&amp;kind={{.JobFilter.Kind}}&amp;topic={{.JobFilter.TopicID}}&amp;page={{.JobFilter.Page | prev}}">{{t "jobs.prev"}}</a> {{end}}

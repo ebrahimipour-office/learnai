@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS sessions(id_hash TEXT PRIMARY KEY, user_id INTEGER NO
 CREATE TABLE IF NOT EXISTS invites(token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS apikeys(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, provider TEXT NOT NULL, last4 TEXT NOT NULL, ct BLOB NOT NULL, saved INTEGER NOT NULL, invalid INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS deleted(user_id INTEGER PRIMARY KEY, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS quotas(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, mb INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS failures(kind TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS failures_key ON failures(kind, key, at);`)
 	if err != nil {
@@ -232,6 +233,31 @@ func (s *Store) SetDisabled(email string, disabled bool) error {
 	}
 	_, err = s.db.Exec(`DELETE FROM sessions WHERE user_id = ?`, id)
 	return err
+}
+
+// SetQuota sets the user's own storage limit in MB; 0 goes back to server.disk_quota_mb.
+func (s *Store) SetQuota(email string, mb int64) error {
+	id, err := s.userID(email)
+	if err != nil {
+		return err
+	}
+	if mb == 0 {
+		_, err = s.db.Exec(`DELETE FROM quotas WHERE user_id = ?`, id)
+	} else {
+		_, err = s.db.Exec(`INSERT INTO quotas(user_id, mb) VALUES(?, ?) ON CONFLICT(user_id) DO UPDATE SET mb = excluded.mb`, id, mb)
+	}
+	return err
+}
+
+// Quota is the user's own storage limit in MB, else fallback.
+func (s *Store) Quota(userID, fallback int64) int64 {
+	var mb int64
+	if err := s.db.QueryRow(`SELECT mb FROM quotas WHERE user_id = ?`, userID).Scan(&mb); err == nil {
+		return mb
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		slog.Error("reading storage quota", "user", userID, "error", err)
+	}
+	return fallback
 }
 
 // Delete removes the account row (sessions and invites cascade), records the deletion for good and returns the id;

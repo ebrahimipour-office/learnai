@@ -179,6 +179,7 @@ type pageData struct {
 	Usage               []jobs.UsageRow         // settings: token totals of the last 30 days by job kind and tool (T10.19)
 	TokensToday         int64                   // settings: tokens since local midnight, shown when TokenBudget > 0 (T17.2)
 	TokenBudget         int64
+	Storage             *storageView         // settings: nil hides it (FR-29)
 	Backups             []maintenance.Backup // settings: newest first (T10.20)
 	BackupsOn           bool                 // settings: the backups section is shown
 	BackupNote          string               // settings: result of «پشتیبان‌گیری الان»
@@ -222,6 +223,7 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 		"jobKind":     func(s string) string { return a.label("label.job_kind", s) },
 		"aiMessage":   func(code string) string { return ai.Message(a.uiLang(), code) },
 		"jobText":     a.jobText,
+		"jobWait":     a.jobWait,
 		"uploadLimit": func() string { return faSize(a.uiLang(), a.drafts.MaxBytes) },
 		"size":        func(n int64) string { return faSize(a.uiLang(), int(n)) },
 		"base":        path.Base,
@@ -309,9 +311,7 @@ func (a *app) digits(s string) string { return digits(a.uiLang(), s) }
 func (a *app) render(w http.ResponseWriter, status int, page, name string, d *pageData) {
 	d.CSRF, d.Account = a.sm.csrfFor(w)
 	d.Page, d.Server = page, a.settings.Server
-	if d.Account && a.keyMissing() {
-		d.KeyBanner = true
-	}
+	d.KeyBanner = a.keyMissing()
 	var buf bytes.Buffer
 	if err := a.pages[page].ExecuteTemplate(&buf, name, d); err != nil {
 		slog.Error("rendering template", "page", page, "error", err)
@@ -481,6 +481,8 @@ func (a *app) saveDraft(w http.ResponseWriter, r *http.Request, name string, con
 		fail(http.StatusUnprocessableEntity, a.t("msg.roadmap.missing"))
 	case errors.Is(err, roadmaps.ErrInvalidSource):
 		fail(http.StatusUnprocessableEntity, a.t("msg.upload.format"))
+	case errors.Is(err, domain.ErrQuota):
+		fail(http.StatusUnprocessableEntity, a.t("editor.err.quota"))
 	case err != nil:
 		slog.Error("creating draft", "error", err)
 		fail(http.StatusInternalServerError, a.t("msg.draft.create_failed"))
@@ -945,6 +947,8 @@ func (a *app) enqueueDraftJob(w http.ResponseWriter, r *http.Request, kind domai
 	switch {
 	case errors.Is(err, domain.ErrScopeBusy):
 		status, notice = http.StatusConflict, a.t("msg.draft.busy")
+	case errors.Is(err, domain.ErrQuota):
+		status, notice = http.StatusUnprocessableEntity, a.t("editor.err.quota")
 	case err != nil:
 		slog.Error("enqueueing draft job", "kind", kind, "error", err)
 		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)

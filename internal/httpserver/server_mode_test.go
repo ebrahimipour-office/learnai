@@ -7,7 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"learninghub/internal/domain"
 	"learninghub/internal/httpserver"
+	"learninghub/internal/i18n"
+	"learninghub/internal/jobs"
 )
 
 // T23.1 / AC-7: the PRD 5.4 routes are unregistered in server mode (the mux's own 404) and still there otherwise.
@@ -79,5 +82,60 @@ func TestServerModeHostAndOrigin(t *testing.T) {
 	}
 	if c := post("http://127.0.0.1:8787"); c != 403 {
 		t.Errorf("loopback Origin in server mode: %d, want 403", c)
+	}
+}
+
+// FR-27, FR-29: a server user sets their own token budget (above the config value too) and sees their storage.
+func TestServerBudgetAndStorage(t *testing.T) {
+	used := int64(100 << 20)
+	e := newEnv(t, func(s *httpserver.Settings) {
+		s.Server, s.TokenBudget = true, 1000
+		s.Storage = func() (int64, int64) { return used, 500 << 20 }
+	})
+	b := e.settingsPage(false)
+	if !strings.Contains(b, `name="budget" min="0" step="1" required value="1000"`) || !strings.Contains(b, `id="storage"`) || strings.Contains(b, `href="#backups"`) {
+		t.Errorf("settings: want the default budget and storage without a warning\n%s", b)
+	}
+	for _, bad := range []string{"", "-1", "x"} {
+		if rec := e.post("/settings/token-budget", url.Values{"budget": {bad}}, false); rec.Code != 422 {
+			t.Errorf("budget %q: %d", bad, rec.Code)
+		}
+	}
+	for _, v := range []string{"5000", "0"} {
+		if rec := e.post("/settings/token-budget", url.Values{"budget": {v}}, false); rec.Code != 303 {
+			t.Fatalf("budget %s: %d", v, rec.Code)
+		}
+		if b := e.settingsPage(false); !strings.Contains(b, `required value="`+v+`"`) {
+			t.Errorf("budget %s not shown", v)
+		}
+	}
+	used = 400 << 20
+	if b := e.settingsPage(false); !strings.Contains(b, `href="#backups"`) {
+		t.Error("no notice at 80%")
+	}
+	local := newEnv(t)
+	if rec := local.post("/settings/token-budget", url.Values{"budget": {"1"}}, false); rec.Code != 404 {
+		t.Errorf("local mode: %d, want 404", rec.Code)
+	}
+	if b := local.settingsPage(false); strings.Contains(b, `id="storage"`) || strings.Contains(b, `name="budget"`) {
+		t.Error("local mode shows server settings")
+	}
+}
+
+// A full quota is explained where the work was asked for, not reported as an internal error.
+func TestFullQuotaMessages(t *testing.T) {
+	full := func() error { return domain.ErrQuota }
+	envRunner = func(r *jobs.Runner) { r.Admit = full }
+	defer func() { envRunner = nil }()
+	e := newEnv(t)
+	e.seedTopics()
+	want := i18n.T("fa", "editor.err.quota")
+	for path, form := range map[string]url.Values{
+		"/topics/1/jobs/lesson":  {},
+		"/roadmaps/1/jobs/batch": {"kind": {"lesson"}, "confirm": {"1"}},
+	} {
+		if rec := e.post(path, form, true); rec.Code != 422 || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("%s: %d %.200s", path, rec.Code, rec.Body)
+		}
 	}
 }
