@@ -37,6 +37,8 @@ var (
 type Choice struct {
 	Rule     roadmap.Rule `json:"rule"`
 	Excluded []string     `json:"excluded,omitempty"` // stable keys of unticked topics
+	// Links is set only in rev-NNN.choice.json: the renames confirmed with it, new key -> old key (CR-118).
+	Links map[string]string `json:"links,omitempty"`
 }
 
 // Draft is an import preview. It never touches roadmaps, groups, topics or the file system.
