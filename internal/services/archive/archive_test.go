@@ -10,6 +10,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -181,5 +183,49 @@ func TestRestoreRoundTripAndRefusals(t *testing.T) {
 		if ents, _ := os.ReadDir(d); len(ents) != 0 {
 			t.Errorf("%s: left %d entries behind", name, len(ents))
 		}
+	}
+}
+
+// CR-117: names that break the app's own rules are backed up and restored; a name that is not UTF-8 is skipped.
+func TestUnusualNames(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows cannot create these names")
+	}
+	src := t.TempDir()
+	long := "topics/go/" + strings.Repeat("d", 120) + "/" + strings.Repeat("f", 110)
+	names := []string{"topics/go/aux.go", "topics/go/a:b.txt", "topics/go/why?.md", "topics/go/notes.", `topics/go/a\b`, long}
+	for _, n := range append(names, "topics/go/bad\xff.md", "topics/bad\xffdir/x.md") {
+		p := filepath.Join(src, n)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(n), 0o644); err != nil {
+			t.Skipf("this file system refuses %q: %v", n, err)
+		}
+	}
+	db, err := store.Open(filepath.Join(src, "app.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	root, err := fsx.OpenRoot(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	zp, dest := filepath.Join(t.TempDir(), "b.zip"), filepath.Join(t.TempDir(), "out")
+	if err := WriteFile(context.Background(), zp, db, root, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := Restore(zp, dest); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range names {
+		if b, err := os.ReadFile(filepath.Join(dest, n)); err != nil || string(b) != n {
+			t.Errorf("%s: %q %v", n, b, err)
+		}
+	}
+	if ents, _ := os.ReadDir(filepath.Join(dest, "topics")); len(ents) != 1 {
+		t.Errorf("topics/ holds %d entries, want only go", len(ents))
 	}
 }

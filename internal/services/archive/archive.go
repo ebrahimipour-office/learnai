@@ -11,11 +11,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"learninghub/internal/fsx"
 	"learninghub/internal/store"
@@ -73,7 +75,8 @@ func Write(ctx context.Context, w io.Writer, db *store.DB, root *fsx.Root, now t
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		f, err := root.Open(rel)
+		// Not root.Open: a learner's file may break the app's own naming rules (CR-117). FS is confined to the base dir too.
+		f, err := root.FS().Open(rel)
 		if err != nil {
 			return err
 		}
@@ -105,6 +108,13 @@ func Write(ctx context.Context, w io.Writer, db *store.DB, root *fsx.Root, now t
 	}
 	for _, d := range dirs {
 		err := fs.WalkDir(root.FS(), d, func(p string, e fs.DirEntry, err error) error {
+			if !utf8.ValidString(p) { // the JSON manifest cannot hold the name
+				slog.Warn("Backup skips a file whose name is not valid UTF-8", "path", p)
+				if e != nil && e.IsDir() {
+					return fs.SkipDir
+				}
+				return nil
+			}
 			if err != nil {
 				if p == d {
 					return nil // tree not created yet
