@@ -126,6 +126,15 @@
   <button type="submit">{{t "settings.archive.now"}}</button>
 </form>
 <p class="note">{{t "settings.archive.note"}}</p>
+{{if .CanImport}}
+<h3>{{t "settings.import.title"}}</h3>
+<form method="post" action="/settings/import" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <label for="import-file">{{t "settings.import.file"}} <input id="import-file" type="file" name="file" accept=".zip,application/zip" required></label>
+  <button type="submit">{{t "settings.import.submit"}}</button>
+</form>
+<p class="note">{{t "settings.import.note" (size .ImportLimit)}}</p>
+{{end}}
 </section>{{end}}
 
 <section>

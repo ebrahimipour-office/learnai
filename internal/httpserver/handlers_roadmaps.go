@@ -188,6 +188,8 @@ type pageData struct {
 	Backups             []maintenance.Backup // settings: newest first (T10.20)
 	BackupsOn           bool                 // settings: the backups section is shown
 	BackupNote          string               // settings: result of «پشتیبان‌گیری الان»
+	CanImport           bool                 // server mode: account is empty, so local backup import is offered (FR-57)
+	ImportLimit         int64                // max ZIP upload size in bytes (FR-58)
 	Batch               *batchView           // batch page (T17.3)
 }
 

@@ -202,8 +202,26 @@ func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int,
 	a.probeMu.Lock()
 	live := a.lastLive
 	a.probeMu.Unlock()
+	var canImport bool
+	var importLimit int64
+	if a.sm.Import != nil {
+		var n int
+		if err := a.settings.DB.Reader().QueryRowContext(r.Context(), `SELECT COUNT(*) FROM topics`).Scan(&n); err != nil {
+			slog.Error("counting topics for import", "error", err)
+			http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
+			return
+		}
+		canImport = n == 0
+		if a.sm.ImportLimit != nil {
+			importLimit = a.sm.ImportLimit(UserID(r))
+		}
+	}
+	if msg == "" && r.URL.Query().Get("import") == "failed" {
+		msg = a.t("settings.import.failed")
+	}
 	a.render(w, status, "settings", "layout", &pageData{Title: a.t("msg.title.settings"), Error: msg, Doctor: doc, ModelChoices: choices, ModelPicked: picked, Live: live, BaseDir: a.root.BaseDir(), DBPath: filepath.Join(a.root.BaseDir(), "app.db"),
 		Backups: backups, BackupsOn: a.settings.Maintenance != nil, BackupNote: a.label("label.backup", r.URL.Query().Get("backup")),
+		CanImport: canImport, ImportLimit: importLimit,
 		Model: ai.ModelFor(a.settings.Adapter, a.settings.Model), Adapter: a.settings.Adapter.Name(), SkipPermissions: a.settings.SkipPermissions,
 		Adapters: a.adapterNames(), PrivacyAck: ack, Jalali: a.jalali.Load(), Privacy: a.privacyText(), SkillUpdates: ups, Usage: usage,
 		TokensToday: today, TokenBudget: budget, Storage: a.storage(),
@@ -608,6 +626,48 @@ func (a *app) downloadArchive(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	http.ServeContent(w, r, name, now, f)
+}
+
+var (
+	// ErrAccountNotEmpty refuses importing a local backup into an account that already has topics (FR-57).
+	ErrAccountNotEmpty = errors.New("account already has topics")
+	// ErrNoDisk refuses importing when free disk space is below the safety margin (FR-58).
+	ErrNoDisk = errors.New("not enough free disk space")
+)
+
+// importArchive replaces an empty server account with an uploaded local backup ZIP (FR-57..FR-61).
+func (a *app) importArchive(w http.ResponseWriter, r *http.Request) {
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
+	f, _, err := r.FormFile("file")
+	if err != nil {
+		a.renderSettings(w, r, http.StatusUnprocessableEntity, a.t("settings.import.missing"))
+		return
+	}
+	defer f.Close()
+	swapped, err := a.sm.Import(r.Context(), UserID(r), f)
+	if err == nil {
+		http.Redirect(w, r, "/topics", http.StatusSeeOther)
+		return
+	}
+	slog.Error("importing backup", "user", UserID(r), "error", err)
+	if swapped { // the old tenant was already closed; let the next request reopen it
+		http.Redirect(w, r, "/settings?import=failed#backups", http.StatusSeeOther)
+		return
+	}
+	switch {
+	case errors.Is(err, ErrAccountNotEmpty):
+		a.renderSettings(w, r, http.StatusUnprocessableEntity, a.t("settings.import.not_empty"))
+	case errors.Is(err, domain.ErrScopeBusy):
+		a.renderSettings(w, r, http.StatusConflict, a.t("settings.import.busy"))
+	case errors.Is(err, archive.ErrTooLarge):
+		a.renderSettings(w, r, http.StatusRequestEntityTooLarge, a.t("settings.import.too_large"))
+	case errors.Is(err, ErrNoDisk):
+		a.renderSettings(w, r, http.StatusInsufficientStorage, a.t("settings.import.no_space"))
+	default:
+		a.renderSettings(w, r, http.StatusUnprocessableEntity, a.t("settings.import.invalid"))
+	}
 }
 
 // downloadBackup serves one file of .app/backup; only names backup itself gives are accepted, so no path reaches the disk.

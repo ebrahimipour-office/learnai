@@ -267,10 +267,10 @@ type manager struct {
 	guest *tenant // serves /login, /invite and the other signed-out pages; never runs jobs
 	idle  time.Duration
 
-	mu      sync.Mutex
-	ts      map[int64]*tenant
-	backing int64      // user whose closed database backupClosed is using; get waits for it
-	backed  *sync.Cond // on mu: backing changed
+	mu     sync.Mutex
+	ts     map[int64]*tenant
+	busy   map[int64]bool // users whose closed folder backupClosed or importBackup is using; get waits for it
+	backed *sync.Cond     // on mu: busy changed
 }
 
 func newManager(ctx context.Context, cfg config.Config, sm *httpserver.SecurityManager) (*manager, error) {
@@ -283,9 +283,11 @@ func newManager(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 	if err != nil {
 		return nil, err
 	}
-	m := &manager{cfg: cfg, sm: sm, ctx: ctx, guest: g, idle: 30 * time.Minute, ts: map[int64]*tenant{}}
+	m := &manager{cfg: cfg, sm: sm, ctx: ctx, guest: g, idle: 30 * time.Minute, ts: map[int64]*tenant{}, busy: map[int64]bool{}}
 	m.backed = sync.NewCond(&m.mu)
 	sm.Admin = m
+	sm.ImportLimit = m.importLimit
+	sm.Import = m.importBackup
 	// Set once, before serving: the 413 page comes from the sender's own data (CR-103).
 	sm.TooLarge = func(w http.ResponseWriter, r *http.Request) {
 		m.serve(w, r, func(h *httpserver.Handler) http.Handler { return h.TooLarge })
@@ -314,7 +316,7 @@ func highestUserDir(base string) int64 {
 func (m *manager) get(id int64, hold bool) (*tenant, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for m.backing == id {
+	for m.busy[id] {
 		m.backed.Wait()
 	}
 	if t := m.ts[id]; t != nil {
@@ -444,9 +446,9 @@ func (m *manager) backupClosed(acc *accounts.Store, now time.Time) {
 			return
 		}
 		m.mu.Lock()
-		open := m.ts[u.ID] != nil
+		open := m.ts[u.ID] != nil || m.busy[u.ID]
 		if !open {
-			m.backing = u.ID
+			m.busy[u.ID] = true
 		}
 		m.mu.Unlock()
 		if open {
@@ -456,7 +458,7 @@ func (m *manager) backupClosed(acc *accounts.Store, now time.Time) {
 			slog.Error("Backing up a closed user's database failed", "user", u.ID, "error", err)
 		}
 		m.mu.Lock()
-		m.backing = 0
+		delete(m.busy, u.ID)
 		m.backed.Broadcast()
 		m.mu.Unlock()
 	}
@@ -520,6 +522,7 @@ func (m *manager) dropDeleted(gone map[int64]bool) {
 
 // start reopens users whose folder exists (so queued jobs resume after a restart) and keeps sweeping.
 func (m *manager) start(acc *accounts.Store) {
+	recoverImports(m.cfg.BaseDir)
 	m.sweep(acc)
 	if us, err := acc.List(); err == nil {
 		known := map[int64]bool{}

@@ -129,6 +129,9 @@ func NewHandler(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics
 	if settings.Server {
 		mux.HandleFunc("POST /settings/token-budget", a.saveTokenBudget)
 	}
+	if sm.Import != nil {
+		mux.HandleFunc("POST /settings/import", a.importArchive)
+	}
 
 	// Server edition (PRD 5.4): these stay unregistered, so the mux answers 404.
 	if !settings.Server {

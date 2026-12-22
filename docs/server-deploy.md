@@ -70,11 +70,20 @@ WantedBy=multi-user.target
 
 ```
 learn.example.com {
-	reverse_proxy 127.0.0.1:8787
+	request_body {
+		max_size 210MB # Settings → Import a local backup (200 MB ZIP + overhead)
+	}
+	reverse_proxy 127.0.0.1:8787 {
+		transport http {
+			read_timeout  5m # allow slow backup uploads and unpacking
+			write_timeout 5m
+		}
+	}
 }
 ```
 
 Caddy adds `X-Forwarded-*`; the app trusts them only from the loopback peer and sends HSTS.
+If you use nginx instead, set `client_max_body_size 210m;`, `proxy_read_timeout 300s;` and `proxy_send_timeout 300s;`.
 
 ## 4. Users
 

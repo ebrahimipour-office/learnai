@@ -26,9 +26,11 @@ type SecurityManager struct {
 	Accounts *accounts.Store
 	// Mail (server mode) sends an account email in the background: kind is a mail.* catalog entry, token the link's
 	// token for "reset" and to an address ("" = the user's current one). nil = no SMTP server configured (FR-42).
-	Mail      func(userID int64, to, kind, token string)
-	Admin     AdminSource // server mode: the numbers behind /admin (T24.4)
-	MaxUpload int64       // roadmap file size limit: config limits.max_roadmap_bytes
+	Mail        func(userID int64, to, kind, token string)
+	Admin       AdminSource // server mode: the numbers behind /admin (T24.4)
+	ImportLimit func(userID int64) int64
+	Import      func(ctx context.Context, userID int64, r io.Reader) (swapped bool, err error) // server mode: empty-account ZIP import (T24.7)
+	MaxUpload   int64                                                                          // roadmap file size limit: config limits.max_roadmap_bytes
 	// TooLarge answers a body over the limit; nil = a plain 413. Set it before serving (CR-77, CR-103).
 	TooLarge http.HandlerFunc
 }
@@ -127,6 +129,8 @@ func (sm *SecurityManager) SecurityMiddleware(next http.Handler) http.Handler {
 		maxBytes := int64(64 * 1024)
 		if strings.HasPrefix(r.URL.Path, "/roadmaps/drafts") {
 			maxBytes = sm.MaxUpload + 64<<10 // file plus multipart overhead; the service enforces the exact limit
+		} else if r.URL.Path == "/settings/import" && sm.ImportLimit != nil {
+			maxBytes = sm.ImportLimit(UserID(r)) + 64<<10 // file plus multipart overhead; ImportBackup enforces the exact limit
 		} else if strings.HasPrefix(r.URL.Path, "/topics/") && (strings.HasSuffix(r.URL.Path, "/notes") || strings.HasSuffix(r.URL.Path, "/jobs/recall")) || strings.HasPrefix(r.URL.Path, "/files/") && strings.HasSuffix(r.URL.Path, "/edit") {
 			maxBytes = 1 << 20 // CR-77: 64 KiB raw is 192 KiB URL-encoded; the rest is room for the handlers' 422, which keeps the text
 		}

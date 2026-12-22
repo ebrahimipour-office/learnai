@@ -3,11 +3,13 @@ package archive
 import (
 	"archive/zip"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path"
 	"path/filepath"
@@ -18,6 +20,20 @@ import (
 )
 
 const maxManifest = 64 << 20
+
+var (
+	// ErrTooLarge reports that a backup's declared unpacked size exceeds the allowed limit (FR-58).
+	ErrTooLarge = errors.New("backup exceeds the allowed size")
+	// ErrUnsafeDB reports that an untrusted backup database failed safety checks (FR-60).
+	ErrUnsafeDB = errors.New("backup database is not safe to import")
+)
+
+// RestoreOptions tightens Restore for an untrusted upload (server mode, FR-58..FR-61).
+type RestoreOptions struct {
+	MaxUnpacked int64 // 0 = no limit; checked against the manifest before writing anything
+	SkipSkills  bool  // ignore skills/ entries (the server installs its own)
+	Untrusted   bool  // refuse triggers/views in app.db, interrupt active jobs, drop local AI settings
+}
 
 // validName accepts only the shapes Write produces: relative, forward-slash, no "..".
 // A backslash or colon in a name is harmless except on Windows (separator, drive, stream).
@@ -44,7 +60,12 @@ func validName(n string) bool {
 // Restore unpacks a backup ZIP into dest, which must not exist or be an empty directory. Every entry is checked
 // against manifest.json (name, size, SHA-256) while it is written; any problem removes what was written and
 // returns an error. A newer schema than this build is refused; an older one is migrated at the next start.
-func Restore(zipPath, dest string) (err error) {
+func Restore(zipPath, dest string) error {
+	return RestoreWith(zipPath, dest, RestoreOptions{})
+}
+
+// RestoreWith is Restore with extra checks for untrusted uploads (server mode).
+func RestoreWith(zipPath, dest string, opts RestoreOptions) (err error) {
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil {
 		return fmt.Errorf("opening backup: %w", err)
@@ -82,6 +103,7 @@ func Restore(zipPath, dest string) (err error) {
 		return fmt.Errorf("backup schema v%d is newer than this hub (v%d); use a newer hub", m.SchemaVersion, store.SchemaVersion())
 	}
 	listed := map[string]bool{}
+	var total int64
 	for _, e := range m.Files {
 		f := byName[e.Path]
 		switch {
@@ -93,8 +115,20 @@ func Restore(zipPath, dest string) (err error) {
 			return fmt.Errorf("%s is in the manifest but not in the ZIP", e.Path)
 		case !f.Mode().IsRegular():
 			return fmt.Errorf("%s is not a regular file", e.Path)
+		case e.Size < 0:
+			return fmt.Errorf("%s has a negative size", e.Path)
 		}
 		listed[e.Path] = true
+		if opts.SkipSkills && strings.HasPrefix(e.Path, "skills/") {
+			continue
+		}
+		if e.Size > math.MaxInt64-total {
+			return ErrTooLarge
+		}
+		total += e.Size
+		if opts.MaxUnpacked > 0 && total > opts.MaxUnpacked {
+			return fmt.Errorf("%w: manifest declares more than %d bytes", ErrTooLarge, opts.MaxUnpacked)
+		}
 	}
 	for n := range byName {
 		if n != ManifestName && !listed[n] {
@@ -120,12 +154,97 @@ func Restore(zipPath, dest string) (err error) {
 	}
 	defer root.Close()
 	for _, e := range m.Files {
+		if opts.SkipSkills && strings.HasPrefix(e.Path, "skills/") {
+			continue
+		}
 		if err = extract(root, byName[e.Path], e); err != nil {
 			return err
 		}
 	}
-	if err = store.QuickCheck(filepath.Join(dest, DBName)); err != nil {
+	dbPath := filepath.Join(dest, DBName)
+	if err = store.QuickCheck(dbPath); err != nil {
 		return fmt.Errorf("restored database failed its integrity check: %w", err)
+	}
+	if opts.Untrusted {
+		if err = sanitizeDB(dbPath); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func sqliteDSN(absPath, query string) string {
+	escaped := strings.NewReplacer("%", "%25", "#", "%23", "?", "%3f").Replace(filepath.ToSlash(absPath))
+	return "file:" + escaped + "?" + query
+}
+
+// sanitizeDB inspects an untrusted app.db before any migration can run on it (FR-60):
+// refuses unexpected schema versions, triggers and views, marks active jobs interrupted,
+// and drops local-only AI settings.
+func sanitizeDB(dbPath string) error {
+	absPath, err := filepath.Abs(dbPath)
+	if err != nil {
+		return err
+	}
+	ro, err := sql.Open("sqlite", sqliteDSN(absPath, "mode=ro&_pragma=busy_timeout(5000)"))
+	if err != nil {
+		return err
+	}
+	ro.SetMaxOpenConns(1)
+	var ver int
+	if err := ro.QueryRow(`PRAGMA user_version;`).Scan(&ver); err != nil {
+		ro.Close()
+		return fmt.Errorf("%w: reading user_version: %v", ErrUnsafeDB, err)
+	}
+	if ver < 1 || ver > store.SchemaVersion() {
+		ro.Close()
+		return fmt.Errorf("%w: schema v%d is outside 1..%d", ErrUnsafeDB, ver, store.SchemaVersion())
+	}
+	var bad string
+	err = ro.QueryRow(`SELECT type FROM sqlite_master WHERE type IN ('trigger', 'view') LIMIT 1`).Scan(&bad)
+	ro.Close()
+	if err == nil {
+		return fmt.Errorf("%w: contains a %s", ErrUnsafeDB, bad)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%w: inspecting schema: %v", ErrUnsafeDB, err)
+	}
+
+	rw, err := sql.Open("sqlite", sqliteDSN(absPath, "_pragma=trusted_schema(0)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"))
+	if err != nil {
+		return err
+	}
+	defer rw.Close()
+	rw.SetMaxOpenConns(1)
+	if _, err := rw.Exec(`UPDATE jobs
+		SET status = 'failed', error_code = 'interrupted', error_message = 'interrupted on import',
+		    finished_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), commit_journal = NULL, cancel_requested = 0
+		WHERE status IN ('queued', 'running')`); err != nil {
+		return fmt.Errorf("%w: clearing active jobs: %v", ErrUnsafeDB, err)
+	}
+	var hasNotBefore bool
+	rows, err := rw.Query(`PRAGMA table_info(jobs)`)
+	if err != nil {
+		return fmt.Errorf("%w: reading jobs columns: %v", ErrUnsafeDB, err)
+	}
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, typ string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err == nil && name == "not_before" {
+			hasNotBefore = true
+		}
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return fmt.Errorf("%w: reading jobs columns: %v", ErrUnsafeDB, err)
+	}
+	if hasNotBefore {
+		if _, err := rw.Exec(`UPDATE jobs SET not_before = NULL WHERE status = 'failed' AND error_code = 'interrupted' AND not_before IS NOT NULL`); err != nil {
+			return fmt.Errorf("%w: clearing retry time: %v", ErrUnsafeDB, err)
+		}
+	}
+	if _, err := rw.Exec(`DELETE FROM meta WHERE key = 'adapter_kind' OR key LIKE 'adapter_model:%'`); err != nil {
+		return fmt.Errorf("%w: dropping local settings: %v", ErrUnsafeDB, err)
 	}
 	return nil
 }
