@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/mail"
 	"strings"
 	"time"
@@ -307,6 +308,9 @@ func (s *Store) Lookup(t string) (Session, bool) {
 	var disabled bool
 	err := s.db.QueryRow(`SELECT s.user_id, s.csrf, s.created, s.last_seen, u.disabled FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ?`, hashID(t)).
 		Scan(&sess.UserID, &sess.CSRF, &created, &seen, &disabled)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		slog.Error("session lookup", "error", err) // T23.8: a DB error, not a missing session, also sends the user to /login
+	}
 	if err != nil || disabled {
 		return Session{}, false
 	}
