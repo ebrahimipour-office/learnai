@@ -70,6 +70,8 @@ func Testing(t *testing.T) {} // not a test to go test
 		{"endless loop", map[string][]byte{"bank.go": []byte(hangs)}, 1, []string{"pass", "", ""}, "did not finish"},
 		{"forged pass line", map[string][]byte{"bank.go": []byte(forges)}, 2, []string{"pass", "fail", "pass"}, ""},
 		{"does not build", map[string][]byte{"bank.go": []byte(broken)}, 0, []string{"", "", ""}, "bank.go:3"},
+		{"extra file does not parse", map[string][]byte{"bank.go": []byte(good), "extra.go": []byte("package bank\n\nimport \"fmt\n")}, 0, []string{"", "", ""}, "extra.go: does not parse"},
+		{"empty file", map[string][]byte{"bank.go": []byte(good), "extra.go": nil}, 0, []string{"", "", ""}, "extra.go: does not parse"},
 		{"refused import", map[string][]byte{"bank.go": []byte(usesOS)}, 0, []string{"", "", ""}, `"os"`},
 	}
 	for _, c := range cases {
