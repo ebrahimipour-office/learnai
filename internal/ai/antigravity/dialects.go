@@ -32,10 +32,11 @@ var (
 		"permission-mode", "add-dir", "tools", "allowedTools", "allowed-tools", "disallowedTools",
 		"disallowed-tools", "p", "print", "output-format", "input-format", "json-schema", "model",
 		"effort", "c", "continue", "r", "resume", "session-id", "mcp-config", "settings",
-		"setting-sources", "plugin-dir", "verbose")
+		"setting-sources", "plugin-dir", "plugin-url", "chrome", "w", "worktree", "verbose")
 	codexForbidden = names("dangerously-bypass-approvals-and-sandbox", "yolo", "full-auto", "s",
 		"sandbox", "add-dir", "C", "cd", "m", "model", "c", "config", "p", "profile", "json",
-		"output-schema", "o", "output-last-message", "skip-git-repo-check")
+		"output-schema", "o", "output-last-message", "skip-git-repo-check", "approve-for-me", "trust",
+		"worktree", "remote", "enable", "disable")
 )
 
 func names(n ...string) map[string]bool {
@@ -56,6 +57,17 @@ func checkExtra(extra []string, forbidden map[string]bool) error {
 	return nil
 }
 
+// checkExtraShort also refuses a short flag with its value attached (-sdanger-full-access). Not for
+// agy: Go flag parsing reads -name as the long flag --name.
+func checkExtraShort(extra []string, forbidden map[string]bool) error {
+	for _, a := range extra {
+		if t := strings.TrimSpace(a); len(t) > 2 && t[0] == '-' && t[1] != '-' && forbidden[t[1:2]] {
+			return fmt.Errorf("%w: %q", ErrForbiddenArg, a)
+		}
+	}
+	return checkExtra(extra, forbidden)
+}
+
 func checkCommon(s argSpec) error {
 	if strings.TrimSpace(s.Prompt) == "" {
 		return errors.New("antigravity: empty prompt")
@@ -72,7 +84,7 @@ func checkCommon(s argSpec) error {
 // buildClaudeArgs: `claude -p` with stream-json, read-only tools and no user hooks/plugins/MCP.
 // Model "" leaves Claude's own default. Timeout is enforced by killing the process.
 func buildClaudeArgs(s argSpec, schema []byte) ([]string, error) {
-	if err := checkExtra(s.Extra, claudeForbidden); err != nil {
+	if err := checkExtraShort(s.Extra, claudeForbidden); err != nil {
 		return nil, err
 	}
 	if err := checkCommon(s); err != nil {
@@ -107,7 +119,7 @@ func buildClaudeArgs(s argSpec, schema []byte) ([]string, error) {
 // in strict mode, which our schemas (optional fields, min/max) don't satisfy; the prompt points at
 // output.schema.json and WatchValid validates and retries instead.
 func buildCodexArgs(s argSpec) ([]string, error) {
-	if err := checkExtra(s.Extra, codexForbidden); err != nil {
+	if err := checkExtraShort(s.Extra, codexForbidden); err != nil {
 		return nil, err
 	}
 	if err := checkCommon(s); err != nil {

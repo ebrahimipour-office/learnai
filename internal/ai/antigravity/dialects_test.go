@@ -141,15 +141,24 @@ func TestDialectArgs(t *testing.T) {
 		"--allow-dangerously-skip-permissions",
 		"--setting-sources=project",
 		"--allowedTools=Read",
+		"-rabc",
+		"-w",
+		"--worktree=x",
+		"--plugin-url=https://x",
+		"--chrome",
 	} {
 		if _, err := buildClaudeArgs(argSpec{Prompt: "go", Extra: []string{bad}}, nil); !errors.Is(err, ErrForbiddenArg) {
 			t.Errorf("claude accepted %q", bad)
 		}
 	}
-	for _, bad := range []string{"--yolo", "-s", "--sandbox=danger-full-access", "-c", "--dangerously-bypass-approvals-and-sandbox"} {
+	for _, bad := range []string{"--yolo", "-s", "--sandbox=danger-full-access", "-c", "--dangerously-bypass-approvals-and-sandbox",
+		"-sdanger-full-access", "-cmodel=x", "-C/", "--approve-for-me", "--trust", "--worktree", "--remote=ws://x", "--enable=x", "--disable=x"} {
 		if _, err := buildCodexArgs(argSpec{Prompt: "go", Extra: []string{bad}}); !errors.Is(err, ErrForbiddenArg) {
 			t.Errorf("codex accepted %q", bad)
 		}
+	}
+	if _, err := buildCodexArgs(argSpec{Prompt: "go", Extra: []string{"--ephemeral", "-i=a.png", "--color=never"}}); err != nil {
+		t.Errorf("codex refused harmless flags: %v", err)
 	}
 }
 
