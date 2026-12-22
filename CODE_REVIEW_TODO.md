@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20), CR-84 … CR-87, CR-91, CR-92 and CR-94 too. CR-95 … CR-102 too (server branch review, T23.9, 2026-12-22). **Pending:** CR-103 … CR-122 (review of both branches, 2026-12-22; T23.10 and T22.26).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20), CR-84 … CR-87, CR-91, CR-92 and CR-94 too. CR-95 … CR-102 too (server branch review, T23.9, 2026-12-22). CR-103 … CR-122 too (review of both branches, 2026-12-22; T23.10 and T22.26), CR-123 too (T22.27).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -1342,6 +1342,15 @@ Tests and vet pass on both branches, so none of these is covered by a test yet. 
   - [x] Submitting one while busy returns 409 with the message in its section. Checked once in a browser: the typed text stays.
 - **Depends on:** none.
 - **Done (2026-12-22):** test: `TestSectionFormsEnabledWhileBusy`; checked in a browser with a question and a recall: 409, message in the section, text kept.
+
+### - [x] CR-123 — P2 — `extra_args` can turn off the read-only sandbox of `codex`
+- **Branch:** both.
+- **Problem:** `checkExtra` (`internal/ai/antigravity/dialects.go`) matched a short flag only when it stood alone, so `-sdanger-full-access` or `-cKEY=VALUE` passed; `codex` 0.174.0 accepts that form. Newer flags were also missing from the lists, such as `--approve-for-me` (workspace-write sandbox). Only the owner's own config file can set these arguments.
+- **Fix:** `checkExtraShort` refuses attached short flags for `claude` and `codex` (not `agy`, where `-name` is a long flag); added `approve-for-me`, `trust`, `worktree`, `remote`, `enable`, `disable` for `codex` and `plugin-url`, `chrome`, `worktree` for `claude`.
+- **Acceptance criteria:**
+  - [x] Each of these arguments returns `ErrForbiddenArg`; harmless flags such as `--ephemeral` still pass.
+- **Depends on:** none.
+- **Done (2026-12-22):** test: `TestDialectArgs`.
 
 ---
 
