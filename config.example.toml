@@ -45,6 +45,17 @@ disk_quota_mb = 500
 # the LEARNINGHUB_MASTER_KEY environment variable wins over it.
 master_key_file = ""
 
+# Mail server for invites, "forgot password" and account notices. host = "" = no email: `hub user` prints the links.
+# Test it with `hub mail test <address>`.
+[server.smtp]
+host = ""
+# 465 = TLS from the start; any other port must offer STARTTLS. Mail is never sent without TLS.
+port = 587
+user = ""                # empty = no authentication
+sender = ""              # "hub@example.com" or "Learning Hub <hub@example.com>"
+# File with the password. Must be outside base_dir; LEARNINGHUB_SMTP_PASSWORD wins over it.
+password_file = ""
+
 [adapter]
 # Initial AI adapter: "antigravity" | "claude" | "codex" | "anthropic" (can also be switched in UI settings).
 kind = "antigravity"

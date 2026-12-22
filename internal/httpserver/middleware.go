@@ -22,8 +22,11 @@ type SecurityManager struct {
 	// PublicOrigin (https://host[:port]) switches to server mode: Host and Origin are checked against it
 	// and HSTS is sent. Empty = local mode (loopback names only).
 	PublicOrigin string
-	// Accounts (server mode) puts every route except /login, /invite/, /healthz and /static/ behind a session (T23.2).
-	Accounts  *accounts.Store
+	// Accounts (server mode) puts every route except /login, /forgot, /invite/, /healthz and /static/ behind a session (T23.2).
+	Accounts *accounts.Store
+	// Mail (server mode) sends an account email in the background: kind is a mail.* catalog entry, token the link's
+	// token for "reset" and to an address ("" = the user's current one). nil = no SMTP server configured (FR-42).
+	Mail      func(userID int64, to, kind, token string)
 	MaxUpload int64 // roadmap file size limit: config limits.max_roadmap_bytes
 	// TooLarge answers a body over the limit; nil = a plain 413. Set it before serving (CR-77, CR-103).
 	TooLarge http.HandlerFunc
@@ -233,6 +236,13 @@ func validCSRF(token, expected string) bool {
 
 const sessionCookie = "hub_session"
 
+// notify emails the user when mail is set up.
+func (sm *SecurityManager) notify(userID int64, to, kind string) {
+	if sm.Mail != nil {
+		sm.Mail(userID, to, kind, "")
+	}
+}
+
 type userKey struct{}
 
 // UserID is the signed-in user of a request (0 outside server mode).
@@ -247,7 +257,7 @@ func (sm *SecurityManager) session(r *http.Request) (accounts.Session, bool) {
 }
 
 func publicPath(p string) bool {
-	return p == "/healthz" || p == "/favicon.ico" || p == "/login" || strings.HasPrefix(p, "/static/") || strings.HasPrefix(p, "/invite/")
+	return p == "/healthz" || p == "/favicon.ico" || p == "/login" || p == "/forgot" || strings.HasPrefix(p, "/static/") || strings.HasPrefix(p, "/invite/")
 }
 
 // sessWriter hands the session's CSRF token to render, which has no request.

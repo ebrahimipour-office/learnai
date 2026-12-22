@@ -302,6 +302,13 @@ max_concurrent_jobs = 4            # AI jobs at once across all users
 disk_quota_mb       = 500          # Storage limit per user (soft; 0 = none)
 master_key_file     = ""           # Key file that encrypts users' API keys; outside base_dir
 
+[server.smtp]                      # Account emails; host = "" = none, `hub user` prints the links
+host          = ""
+port          = 587                # 465 = TLS from the start; others must offer STARTTLS
+user          = ""                 # Empty: no authentication
+sender        = ""                 # "Learning Hub <hub@example.com>"
+password_file = ""                 # Outside base_dir; LEARNINGHUB_SMTP_PASSWORD wins
+
 [adapter]
 kind             = "antigravity"   # Active AI engine: "antigravity" | "claude" | "codex" | "anthropic" (switchable in Settings)
 binary           = "agy"

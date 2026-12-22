@@ -65,8 +65,20 @@ func runUser(args []string) {
 		die(err)
 	}
 	defer st.Close()
-	link := func(t string) {
-		fmt.Printf("One-time link (valid %d days): %s/invite/%s\n", int(accounts.InviteTTL.Hours()/24), cfg.Server.PublicOrigin, t)
+	// link emails the link when SMTP is set up; without it, or when sending fails, the operator passes it on.
+	link := func(kind, t string) {
+		post, err := newPostman(cfg, st)
+		if err == nil && post != nil {
+			id, _ := st.InviteUser(t) // picks the user's language
+			if err = post.send(id, email, kind, t); err == nil {
+				fmt.Printf("Link sent to %s (valid %d days).\n", email, int(accounts.InviteTTL.Hours()/24))
+				return
+			}
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Warning: the email was not sent:", err)
+		}
+		fmt.Printf("One-time link (valid %d days): %s\n", int(accounts.InviteTTL.Hours()/24), inviteLink(cfg, t))
 	}
 	switch sub {
 	case "add":
@@ -74,13 +86,13 @@ func runUser(args []string) {
 		if err != nil {
 			die(err)
 		}
-		link(t)
+		link("invite", t)
 	case "reset-password":
 		t, err := st.ResetPassword(email)
 		if err != nil {
 			die(err)
 		}
-		link(t)
+		link("operator_reset", t)
 	case "rotate-master-key":
 		// The new key comes from the file named in `email` position: hub user rotate-master-key <new-key-file>
 		if email == "" {

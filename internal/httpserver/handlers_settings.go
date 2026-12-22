@@ -54,6 +54,7 @@ type Settings struct {
 	RunTests        bool                       // evaluation.run_tests: the only setting under which drills are built (T16.5)
 	TokenBudget     int64                      // jobs.daily_token_budget, in server mode the default of each user's own (FR-27); 0 hides «امروز X از Y توکن» (T17.2)
 	BatchMax        int                        // jobs.batch_max: most jobs one batch request queues; 0 = 20 (T17.3)
+	BackupKeep      int                        // config backup_keep: days of accounts.db copies (server mode)
 	UILanguage      string                     // config ui_language until one is picked on the settings page; "" = fa (T19.5)
 	ContentLanguage string                     // config language (AI output): direction of .md containers; "" = fa (CR-71)
 }
@@ -204,7 +205,7 @@ func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int,
 	a.render(w, status, "settings", "layout", &pageData{Title: a.t("msg.title.settings"), Error: msg, Doctor: doc, ModelChoices: choices, ModelPicked: picked, Live: live, BaseDir: a.root.BaseDir(), DBPath: filepath.Join(a.root.BaseDir(), "app.db"),
 		Backups: backups, BackupsOn: a.settings.Maintenance != nil, BackupNote: a.label("label.backup", r.URL.Query().Get("backup")),
 		Model: ai.ModelFor(a.settings.Adapter, a.settings.Model), Adapter: a.settings.Adapter.Name(), SkipPermissions: a.settings.SkipPermissions,
-		Adapters: a.adapterNames(), PrivacyAck: ack, Jalali: a.jalali.Load(), Privacy: a.t(privacyKey(a.settings.Server)), SkillUpdates: ups, Usage: usage,
+		Adapters: a.adapterNames(), PrivacyAck: ack, Jalali: a.jalali.Load(), Privacy: a.privacyText(), SkillUpdates: ups, Usage: usage,
 		TokensToday: today, TokenBudget: budget, Storage: a.storage(),
 		Profile: string(profile), ProfileSHA: profileSHA, ProfileSaved: r.URL.Query().Get("profile") == "saved",
 		NeedAck: r.URL.Query().Has("need_ack")})
@@ -707,10 +708,15 @@ func (a *app) profileBackup(cur []byte) error {
 	}
 }
 
-// privacyKey picks the notice text: the shared server stores data on the operator's machine (FR-18).
-func privacyKey(server bool) string {
-	if server {
-		return "msg.privacy.notice.server"
+// privacyText picks the notice text: the shared server stores data on the operator's machine (FR-18).
+func (a *app) privacyText() string {
+	if a.settings.Server {
+		return a.t("msg.privacy.notice.server") + " " + a.keptText()
 	}
-	return "msg.privacy.notice"
+	return a.t("msg.privacy.notice")
+}
+
+// keptText says how long server backups may still hold a closed account (FR-40).
+func (a *app) keptText() string {
+	return a.t("auth.close.kept", a.digits(strconv.Itoa(a.settings.BackupKeep)))
 }

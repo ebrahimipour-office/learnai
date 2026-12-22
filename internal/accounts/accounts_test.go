@@ -50,7 +50,7 @@ func TestInviteIsSingleUseAndExpires(t *testing.T) {
 	}
 	inv2, _ := s.ResetPassword("a@x.org")
 	*now = now.Add(InviteTTL + time.Second)
-	if s.InviteValid(inv2) || !errors.Is(s.RedeemInvite(inv2, "long-enough-pw"), ErrInvite) {
+	if _, ok := s.InviteUser(inv2); ok || !errors.Is(s.RedeemInvite(inv2, "long-enough-pw"), ErrInvite) {
 		t.Error("expired invite redeemed")
 	}
 }
@@ -233,7 +233,7 @@ func TestOnlyNewestInviteWorks(t *testing.T) {
 	if err := s.RedeemInvite(second, "long-enough-pw"); err != nil {
 		t.Fatal(err)
 	}
-	if s.InviteValid("old") {
+	if _, ok := s.InviteUser("old"); ok {
 		t.Error("another link of the user survived")
 	}
 }
@@ -332,6 +332,102 @@ func TestQuota(t *testing.T) {
 		}
 		if got := st.Quota(1, 500); got != c.want {
 			t.Errorf("after SetQuota(%d): %d, want %d", c.set, got, c.want)
+		}
+	}
+}
+
+// AC-11, FR-36, FR-37: asking changes nothing, the link works once within the hour, and requests are limited alike
+// for known and unknown addresses.
+func TestResetRequest(t *testing.T) {
+	s, now := open(t)
+	newUser(t, s, "a@x.org", "correct-horse")
+	sess, _, err := s.Login("a@x.org", "correct-horse", "ip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, first, err := s.StartReset(" A@x.org ")
+	if err != nil || id != 1 {
+		t.Fatalf("start: %d %v", id, err)
+	}
+	if _, ok := s.Lookup(sess); !ok {
+		t.Error("a request ended the session")
+	}
+	if _, _, err := s.Login("a@x.org", "correct-horse", "ip"); err != nil {
+		t.Errorf("a request broke the old password: %v", err)
+	}
+	*now = now.Add(ResetTTL + time.Second)
+	if err := s.RedeemInvite(first, "brand-new-password"); !errors.Is(err, ErrInvite) {
+		t.Errorf("expired link: %v", err)
+	}
+	_, link, _ := s.StartReset("a@x.org")
+	_, other, _ := s.StartReset("a@x.org")
+	for range emailFails + 1 { // the user who forgot the password is throttled by now
+		s.Login("a@x.org", "guess", "ip")
+	}
+	if err := s.RedeemInvite(link, "brand-new-password"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.Lookup(sess); ok {
+		t.Error("the reset left a session alive")
+	}
+	if _, _, err := s.Login("a@x.org", "brand-new-password", "ip"); err != nil {
+		t.Errorf("sign in after a reset: %v", err)
+	}
+	for _, l := range []string{link, other} {
+		if err := s.RedeemInvite(l, "another-password"); !errors.Is(err, ErrInvite) {
+			t.Errorf("link after a reset: %v", err)
+		}
+	}
+	_, link, _ = s.StartReset("a@x.org")
+	if _, _, err := s.ChangePassword(1, "brand-new-password", "changed-password"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.InviteUser(link); ok {
+		t.Error("a password change left a reset link valid")
+	}
+	s.SetDisabled("a@x.org", true)
+	for _, e := range []string{"a@x.org", "nobody@x.org", "not an address"} {
+		if _, _, err := s.StartReset(e); !errors.Is(err, ErrNoUser) {
+			t.Errorf("%s: %v", e, err)
+		}
+		for i := range emailResets + 1 {
+			if err := s.AllowReset(e, fmt.Sprint(e, i)); (i < emailResets) != (err == nil) {
+				t.Errorf("%s request %d: %v", e, i+1, err)
+			}
+		}
+	}
+	*now = now.Add(failWindow + time.Second) // a sign-in's pruning must not shorten the hour
+	s.Login("x@x.org", "x", "ip")
+	if err := s.AllowReset("a@x.org", "ip2"); !errors.Is(err, ErrThrottled) {
+		t.Errorf("after 15 minutes: %v", err)
+	}
+	*now = now.Add(time.Hour)
+	for i := range ipResets + 1 {
+		if err := s.AllowReset(fmt.Sprintf("u%d@x.org", i), "one-ip"); (i < ipResets) != (err == nil) {
+			t.Errorf("ip request %d: %v", i+1, err)
+		}
+	}
+}
+
+// FR-39: the list has only live sessions, and "everywhere else" keeps the caller's.
+func TestSessions(t *testing.T) {
+	s, now := open(t)
+	newUser(t, s, "a@x.org", "correct-horse")
+	newUser(t, s, "b@x.org", "correct-horse")
+	login := func(e string) string { tok, _, _ := s.Login(e, "correct-horse", "ip"); return tok }
+	login("a@x.org")
+	*now = now.Add(IdleExpiry + time.Second) // the first one expires
+	old, cur, other := login("a@x.org"), login("a@x.org"), login("b@x.org")
+	l, err := s.Sessions(1, cur)
+	if err != nil || len(l) != 2 || l[0].Current == l[1].Current {
+		t.Fatalf("sessions: %+v %v", l, err)
+	}
+	if err := s.LogoutOthers(1, cur); err != nil {
+		t.Fatal(err)
+	}
+	for tok, want := range map[string]bool{old: false, cur: true, other: true} {
+		if _, ok := s.Lookup(tok); ok != want {
+			t.Errorf("session alive = %v, want %v", ok, want)
 		}
 	}
 }

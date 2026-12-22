@@ -38,9 +38,13 @@ const (
 	IdleExpiry  = 14 * 24 * time.Hour
 	AbsExpiry   = 30 * 24 * time.Hour
 	InviteTTL   = 7 * 24 * time.Hour
+	ResetTTL    = time.Hour
 	failWindow  = 15 * time.Minute
+	resetWindow = time.Hour
 	emailFails  = 5
 	ipFails     = 20
+	emailResets = 3
+	ipResets    = 20
 )
 
 type Store struct {
@@ -259,18 +263,42 @@ func (s *Store) Delete(email string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	return id, s.deleteID(id)
+}
+
+func (s *Store) deleteID(id int64) error {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer tx.Rollback()
 	if _, err := tx.Exec(`DELETE FROM users WHERE id = ?`, id); err != nil {
-		return 0, err
+		return err
 	}
 	if _, err := tx.Exec(`INSERT OR IGNORE INTO deleted(user_id, at) VALUES(?, ?)`, id, s.unix()); err != nil {
-		return 0, err
+		return err
 	}
-	return id, tx.Commit()
+	return tx.Commit()
+}
+
+// CloseAccount deletes the user's own account after checking the password (FR-40) and returns its email address.
+func (s *Store) CloseAccount(userID int64, pw string) (email string, err error) {
+	if err := s.confirm(userID, pw); err != nil {
+		return "", err
+	}
+	if email, err = s.Email(userID); err != nil {
+		return "", err
+	}
+	return email, s.deleteID(userID)
+}
+
+// Email is where notices to the user go; a disabled user gets none (ErrNoUser).
+func (s *Store) Email(userID int64) (email string, err error) {
+	err = s.db.QueryRow(`SELECT email FROM users WHERE id = ? AND disabled = 0`, userID).Scan(&email)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNoUser
+	}
+	return email, err
 }
 
 // Deleted is the set of ids that were deleted and are not in use.
@@ -310,13 +338,37 @@ func (s *Store) List() ([]User, error) {
 	return out, rows.Err()
 }
 
-// InviteValid reports whether t can still be redeemed (for showing the set-password form).
-func (s *Store) InviteValid(t string) bool {
-	var n int
-	return s.db.QueryRow(`SELECT 1 FROM invites WHERE token_hash = ? AND expires > ?`, hashID(t), s.unix()).Scan(&n) == nil
+// AllowReset counts a "forgot password" request, for a known or unknown address alike (FR-37), or returns ErrThrottled.
+func (s *Store) AllowReset(email, ip string) error {
+	_, err := s.reserve(limit{"reset-ip", ip, ipResets}, limit{"reset", loginKey(email), emailResets})
+	return err
 }
 
-// RedeemInvite sets the password once; every link of the user dies and the user's other sessions end.
+// StartReset returns a link token valid for ResetTTL, redeemed like an invite. Unlike ResetPassword it leaves the
+// password, sessions and earlier links alone: anyone can ask for it (FR-36). ErrNoUser for unknown and disabled users.
+func (s *Store) StartReset(email string) (userID int64, t string, err error) {
+	err = s.db.QueryRow(`SELECT id FROM users WHERE email = ? AND disabled = 0`, loginKey(email)).Scan(&userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", ErrNoUser
+	} else if err != nil {
+		return 0, "", err
+	}
+	if _, err := s.db.Exec(`DELETE FROM invites WHERE expires <= ?`, s.unix()); err != nil {
+		return 0, "", err
+	}
+	t = token()
+	_, err = s.db.Exec(`INSERT INTO invites(token_hash, user_id, expires) VALUES(?, ?, ?)`, hashID(t), userID, s.Now().Add(ResetTTL).Unix())
+	return userID, t, err
+}
+
+// InviteUser is the user whose password t can still set; ok is false for a used, expired or unknown link.
+func (s *Store) InviteUser(t string) (id int64, ok bool) {
+	err := s.db.QueryRow(`SELECT user_id FROM invites WHERE token_hash = ? AND expires > ?`, hashID(t), s.unix()).Scan(&id)
+	return id, err == nil
+}
+
+// RedeemInvite sets the password once; every link of the user dies, the user's other sessions end and the failed
+// sign-ins that led to a reset no longer block the new password.
 func (s *Store) RedeemInvite(t, pw string) error {
 	if len(pw) < MinPassword {
 		return ErrPassword
@@ -342,6 +394,9 @@ func (s *Store) RedeemInvite(t, pw string) error {
 	if _, err := tx.Exec(`DELETE FROM sessions WHERE user_id = ?`, id); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(`DELETE FROM failures WHERE kind = 'email' AND key = (SELECT email FROM users WHERE id = ?)`, id); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -359,7 +414,7 @@ func (s *Store) reserve(limits ...limit) (rows []int64, err error) {
 	}
 	defer tx.Rollback()
 	// Writing first takes the write lock, so another process cannot change the counts in between.
-	if _, err := tx.Exec(`DELETE FROM failures WHERE at <= ?`, s.Now().Add(-failWindow).Unix()); err != nil {
+	if _, err := tx.Exec(`DELETE FROM failures WHERE at <= CASE WHEN kind LIKE 'reset%' THEN ? ELSE ? END`, s.Now().Add(-resetWindow).Unix(), s.Now().Add(-failWindow).Unix()); err != nil {
 		return nil, err
 	}
 	for _, l := range limits {
@@ -380,12 +435,17 @@ func (s *Store) reserve(limits ...limit) (rows []int64, err error) {
 	return rows, tx.Commit()
 }
 
+// loginKey is email as stored, or a best effort for input that is not an address, so it is still throttled.
+func loginKey(email string) string {
+	if e, err := normEmail(email); err == nil {
+		return e
+	}
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
 // Login checks the password and starts a session; the throttle counts per email and per IP (FR-5).
 func (s *Store) Login(email, pw, ip string) (sessionToken string, sess Session, err error) {
-	e, perr := normEmail(email)
-	if perr != nil {
-		e = strings.ToLower(strings.TrimSpace(email))
-	}
+	e := loginKey(email)
 	reserved, err := s.reserve(limit{"ip", ip, ipFails}, limit{"email", e, emailFails})
 	if err != nil {
 		return "", Session{}, err
@@ -437,29 +497,70 @@ func (s *Store) Logout(t string) {
 	_, _ = s.db.Exec(`DELETE FROM sessions WHERE id_hash = ?`, hashID(t))
 }
 
-// ChangePassword ends every session of the user (FR-3) and returns a fresh one for the caller (FR-2: rotation).
-// Wrong current passwords count like failed logins, per user (CR-101).
+// LogoutOthers ends every session of the user except the one of cookie value t (FR-39).
+func (s *Store) LogoutOthers(userID int64, t string) error {
+	_, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = ? AND id_hash != ?`, userID, hashID(t))
+	return err
+}
+
+type SessionInfo struct {
+	Created, LastSeen time.Time
+	Current           bool
+}
+
+// Sessions lists the user's live sessions, last used first; t is the caller's cookie value.
+func (s *Store) Sessions(userID int64, t string) ([]SessionInfo, error) {
+	rows, err := s.db.Query(`SELECT created, last_seen, id_hash = ? FROM sessions WHERE user_id = ? AND last_seen >= ? AND created >= ? ORDER BY last_seen DESC, created DESC`,
+		hashID(t), userID, s.Now().Add(-IdleExpiry).Unix(), s.Now().Add(-AbsExpiry).Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SessionInfo
+	for rows.Next() {
+		var i SessionInfo
+		var created, seen int64
+		if err := rows.Scan(&created, &seen, &i.Current); err != nil {
+			return nil, err
+		}
+		i.Created, i.LastSeen = time.Unix(created, 0), time.Unix(seen, 0)
+		out = append(out, i)
+	}
+	return out, rows.Err()
+}
+
+// confirm checks the signed-in user's password. Wrong ones count like failed logins, per user (CR-101).
+func (s *Store) confirm(userID int64, pw string) error {
+	uk := strconv.FormatInt(userID, 10)
+	if _, err := s.reserve(limit{"pw", uk, emailFails}); err != nil {
+		return err
+	}
+	var stored string
+	if err := s.db.QueryRow(`SELECT pw FROM users WHERE id = ?`, userID).Scan(&stored); err != nil {
+		return ErrNoUser
+	}
+	if !checkPassword(stored, pw) {
+		return ErrBadLogin
+	}
+	_, _ = s.db.Exec(`DELETE FROM failures WHERE kind = 'pw' AND key = ?`, uk)
+	return nil
+}
+
+// ChangePassword ends every session and open link of the user (FR-3) and returns a fresh session for the caller (FR-2: rotation).
 func (s *Store) ChangePassword(userID int64, current, pw string) (string, Session, error) {
 	if len(pw) < MinPassword {
 		return "", Session{}, ErrPassword
 	}
-	uk := strconv.FormatInt(userID, 10)
-	if _, err := s.reserve(limit{"pw", uk, emailFails}); err != nil {
+	if err := s.confirm(userID, current); err != nil {
 		return "", Session{}, err
 	}
-	var stored string
-	if err := s.db.QueryRow(`SELECT pw FROM users WHERE id = ?`, userID).Scan(&stored); err != nil {
-		return "", Session{}, ErrNoUser
-	}
-	if !checkPassword(stored, current) {
-		return "", Session{}, ErrBadLogin
-	}
-	_, _ = s.db.Exec(`DELETE FROM failures WHERE kind = 'pw' AND key = ?`, uk)
 	if _, err := s.db.Exec(`UPDATE users SET pw = ? WHERE id = ?`, hashPassword(pw), userID); err != nil {
 		return "", Session{}, err
 	}
-	if _, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = ?`, userID); err != nil {
-		return "", Session{}, err
+	for _, q := range []string{`DELETE FROM sessions WHERE user_id = ?`, `DELETE FROM invites WHERE user_id = ?`} {
+		if _, err := s.db.Exec(q, userID); err != nil {
+			return "", Session{}, err
+		}
 	}
 	return s.newSession(userID)
 }

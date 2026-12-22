@@ -1,0 +1,11 @@
+{{define "content"}}
+<h1>{{t "auth.forgot.title"}}</h1>
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+{{if .Notice}}<p role="status">{{.}}</p>{{else}}<form method="post" action="/forgot">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <label>{{t "auth.email"}} <input type="email" name="email" required autocomplete="username" autofocus></label>
+  <p class="hint">{{t "auth.forgot.hint"}}</p>
+  <button class="primary">{{t "auth.forgot.submit"}}</button>
+</form>{{end}}
+<p><a href="/login">{{t "auth.login.title"}}</a></p>
+{{end}}

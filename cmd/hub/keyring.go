@@ -12,6 +12,7 @@ import (
 	"learninghub/internal/ai"
 	"learninghub/internal/ai/anthropicapi"
 	"learninghub/internal/config"
+	"learninghub/internal/httpserver"
 	"learninghub/internal/jobs"
 )
 
@@ -35,19 +36,18 @@ func openAccounts(cfg config.Config, requireKey bool) (*accounts.Store, error) {
 	return st, nil
 }
 
-// checkMasterKeyPlace refuses a master key file inside the data folder: backups would carry it (PRD 5.7).
-func checkMasterKeyPlace(cfg config.Config) error {
-	f := cfg.Server.MasterKeyFile
+// checkOutsideBase refuses a secret file inside the data folder: backups would carry it (PRD 5.7). "" is fine.
+func checkOutsideBase(cfg config.Config, key, f string) error {
 	if f == "" {
 		return nil
 	}
 	base, err1 := filepath.Abs(cfg.BaseDir)
 	abs, err2 := filepath.Abs(f)
 	if err1 != nil || err2 != nil {
-		return fmt.Errorf("master key file %q: bad path", f)
+		return fmt.Errorf("%s %q: bad path", key, f)
 	}
 	if rel, err := filepath.Rel(base, abs); err == nil && !strings.HasPrefix(rel, "..") {
-		return fmt.Errorf("server.master_key_file must be outside base_dir (%s)", cfg.BaseDir)
+		return fmt.Errorf("%s must be outside base_dir (%s)", key, cfg.BaseDir)
 	}
 	return nil
 }
@@ -59,22 +59,33 @@ type keyring struct {
 	uid    int64
 	api    *anthropicapi.Adapter
 	runner *jobs.Runner
+	mail   func(userID int64, to, kind, token string) // nil = no SMTP
 }
 
 // newKeyring loads the saved key into api and wires the 401/403 handling.
-func newKeyring(acc *accounts.Store, uid int64, api *anthropicapi.Adapter, runner *jobs.Runner) *keyring {
-	k := &keyring{acc: acc, uid: uid, api: api, runner: runner}
+func newKeyring(sm *httpserver.SecurityManager, uid int64, api *anthropicapi.Adapter, runner *jobs.Runner) *keyring {
+	acc := sm.Accounts
+	k := &keyring{acc: acc, uid: uid, api: api, runner: runner, mail: sm.Mail}
 	key, err := acc.Key(uid)
 	if err != nil && err != accounts.ErrNoKey {
 		slog.Error("Loading the user's API key failed", "user", uid, "error", err)
 	}
 	api.SetKey(key) // "" when none: the host's environment key must never serve a user
 	api.OnAuthRejected(func() {
-		if err := acc.MarkKeyInvalid(uid); err != nil {
+		first, err := acc.MarkKeyInvalid(uid)
+		if err != nil {
 			slog.Error("Marking the API key invalid failed", "user", uid, "error", err)
+		} else if first {
+			k.notify("key_invalid")
 		}
 	})
 	return k
+}
+
+func (k *keyring) notify(kind string) {
+	if k.mail != nil {
+		k.mail(k.uid, "", kind, "")
+	}
 }
 
 func (k *keyring) Info() (accounts.APIKey, bool) {
@@ -102,10 +113,14 @@ func (k *keyring) Save(ctx context.Context, key string) error {
 	if _, err := probe.Probe(ctx); err != nil {
 		return err
 	}
+	_, replaced := k.Info()
 	if err := k.acc.SaveKey(k.uid, key); err != nil {
 		return err
 	}
 	k.api.SetKey(key)
+	if replaced {
+		k.notify("key_replaced")
+	}
 	return nil
 }
 

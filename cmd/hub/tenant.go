@@ -113,7 +113,7 @@ func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 	var keys httpserver.KeyStore
 	if uid > 0 {
 		api, _ := adapter.Get(anthropicapi.Name).(*anthropicapi.Adapter)
-		kr := newKeyring(sm.Accounts, uid, api, runner)
+		kr := newKeyring(sm, uid, api, runner)
 		keys = kr
 		runner.OverBudget = func(ctx context.Context) bool {
 			if kr.missing(ctx) {
@@ -174,7 +174,7 @@ func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 	topicsSvc := topics.NewService(db, root)
 	topicsSvc.Retention = cfg.Review.Retention
 	t.h = httpserver.NewHandler(sm, drafts, topicsSvc, runner, root,
-		httpserver.Settings{DB: db, Server: server, Keys: keys, Adapter: adapter, Switch: sw, Model: cfg.Adapter.Model, SkipPermissions: cfg.Adapter.SkipPermissions, Exercises: cfg.Exercises, MaxAnswerBytes: cfg.Limits.MaxAnswerBytes, Admit: admit, Storage: storage, MaxViewBytes: cfg.Limits.MaxRoadmapBytes, Editor: cfg.Editor.Command, Review: cfg.Review, Maintenance: maint, CompileCheck: cfg.Evaluation.CompileCheck || cfg.Evaluation.RunTests, RunTests: cfg.Evaluation.RunTests, TokenBudget: cfg.Jobs.DailyTokenBudget, BatchMax: cfg.Jobs.BatchMax, UILanguage: cfg.UILanguage, ContentLanguage: cfg.Language})
+		httpserver.Settings{DB: db, Server: server, Keys: keys, Adapter: adapter, Switch: sw, Model: cfg.Adapter.Model, SkipPermissions: cfg.Adapter.SkipPermissions, Exercises: cfg.Exercises, MaxAnswerBytes: cfg.Limits.MaxAnswerBytes, Admit: admit, Storage: storage, MaxViewBytes: cfg.Limits.MaxRoadmapBytes, Editor: cfg.Editor.Command, Review: cfg.Review, Maintenance: maint, CompileCheck: cfg.Evaluation.CompileCheck || cfg.Evaluation.RunTests, RunTests: cfg.Evaluation.RunTests, TokenBudget: cfg.Jobs.DailyTokenBudget, BatchMax: cfg.Jobs.BatchMax, BackupKeep: cfg.BackupKeep, UILanguage: cfg.UILanguage, ContentLanguage: cfg.Language})
 	t.touch()
 	if !run {
 		return t, nil

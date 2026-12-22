@@ -28,6 +28,24 @@ openssl rand -base64 32 > /etc/learninghub/master.key
 `LEARNINGHUB_MASTER_KEY` overrides the file. Never put the key in the repo, `config.toml` or `base_dir`;
 the server refuses to start if the file is inside `base_dir`.
 
+### Email (optional)
+
+With a mail server, users reset their own passwords, invites are emailed and users are told when their password or key
+changes. Without it `hub user` prints the links and "Forgot your password?" points to you.
+
+```toml
+[server.smtp]
+host          = "smtp.example.com"
+port          = 587                                 # 465 = TLS from the start; others must offer STARTTLS
+user          = "hub@example.com"                   # empty = no authentication
+sender        = "Learning Hub <hub@example.com>"
+password_file = "/etc/learninghub/smtp.password"    # mode 600, OUTSIDE base_dir; LEARNINGHUB_SMTP_PASSWORD wins
+```
+
+`hub mail test you@example.com --config /etc/learninghub/config.toml` sends a test message. Restart the server after a
+change. Mail is never sent without TLS. So that messages do not land in spam, the sender's domain needs an SPF record that
+allows this mail server and DKIM signing on it. A delivery that fails is logged (without the address) and not retried.
+
 ## 2. systemd
 
 ```ini
@@ -61,12 +79,15 @@ Caddy adds `X-Forwarded-*`; the app trusts them only from the loopback peer and 
 ## 4. Users
 
 ```sh
-hub user add alice@example.com --config /etc/learninghub/config.toml   # prints a one-time invite link (7 days)
+hub user add alice@example.com --config /etc/learninghub/config.toml   # emails, or prints, a one-time invite link (7 days)
 hub user list | disable | enable | reset-password | delete <email>
 hub user quota alice@example.com 2000   # this user's storage limit in MB; 0 = disk_quota_mb again
 ```
 
 A new quota takes effect at once. The app never deletes learner files, so a user at the limit needs you to raise it.
+
+Users can also close their own account (Account page), which works like `delete`. If a user's language is not known yet,
+emails use `ui_language`.
 
 Sign-up is by invite only. `delete` removes the account; the running server closes that user's jobs and
 database and then deletes `users/<id>/` within a minute.
@@ -127,7 +148,7 @@ systemctl start learninghub
 
 Stop the service, replace the `hub` binary, start it. `accounts.db` is migrated at the first start (or `hub user`
 command) of the new version; the old file is saved first as `<base_dir>/.app/backup/pre-migrate-accounts-v<old>.db`,
-which is never pruned. A hub refuses to open an `accounts.db` with a newer schema than its own: to go back to an older
+which is never pruned: delete it once the new version works, because it still holds accounts that are closed later. A hub refuses to open an `accounts.db` with a newer schema than its own: to go back to an older
 version, stop the service, put that file back as `<base_dir>/accounts.db` (remove its `-wal`/`-shm`, `chown` it as above)
 and start the old binary. Account changes made since the upgrade are lost.
 

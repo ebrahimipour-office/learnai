@@ -1,5 +1,6 @@
 {{define "content"}}
 <h1>{{t "auth.login.title"}}</h1>
+{{with .Notice}}<p role="status">{{.}}</p>{{end}}
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
 <form method="post" action="/login">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
@@ -7,4 +8,5 @@
   <label>{{t "auth.password"}} <input type="password" name="password" required autocomplete="current-password"></label>
   <button class="primary">{{t "auth.login.submit"}}</button>
 </form>
+<p><a href="/forgot">{{t "auth.forgot.link"}}</a></p>
 {{end}}

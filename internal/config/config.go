@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/mail"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -47,10 +48,20 @@ type Config struct {
 
 // ServerConfig applies only when mode = "server": the hub stays on loopback behind a TLS reverse proxy.
 type ServerConfig struct {
-	PublicOrigin      string `toml:"public_origin"`       // https://host[:port], what browsers see; Host and Origin are checked against it
-	MaxConcurrentJobs int    `toml:"max_concurrent_jobs"` // across all users (T23.6)
-	DiskQuotaMB       int64  `toml:"disk_quota_mb"`       // soft per-user quota; new roadmaps and jobs are refused above it (T23.6)
-	MasterKeyFile     string `toml:"master_key_file"`     // base64 32-byte key encrypting users' API keys; LEARNINGHUB_MASTER_KEY wins; must be outside base_dir
+	PublicOrigin      string     `toml:"public_origin"`       // https://host[:port], what browsers see; Host and Origin are checked against it
+	MaxConcurrentJobs int        `toml:"max_concurrent_jobs"` // across all users (T23.6)
+	DiskQuotaMB       int64      `toml:"disk_quota_mb"`       // soft per-user quota; new roadmaps and jobs are refused above it (T23.6)
+	MasterKeyFile     string     `toml:"master_key_file"`     // base64 32-byte key encrypting users' API keys; LEARNINGHUB_MASTER_KEY wins; must be outside base_dir
+	SMTP              SMTPConfig `toml:"smtp"`
+}
+
+// SMTPConfig is the operator's mail server for account emails (FR-34); Host "" = no email.
+type SMTPConfig struct {
+	Host         string `toml:"host"`
+	Port         int    `toml:"port"` // 465 = TLS from the start; any other port must offer STARTTLS
+	User         string `toml:"user"` // "" = no authentication
+	Sender       string `toml:"sender"`
+	PasswordFile string `toml:"password_file"` // LEARNINGHUB_SMTP_PASSWORD wins; must be outside base_dir
 }
 
 // EvalConfig: the optional go build check (T11.4) and go test run (T12.4) of Go answers before evaluation.
@@ -144,7 +155,7 @@ func DefaultConfig(defaultBaseDir string) Config {
 	return Config{
 		BaseDir:          defaultBaseDir,
 		Listen:           "127.0.0.1:8787",
-		Server:           ServerConfig{MaxConcurrentJobs: 4, DiskQuotaMB: 500},
+		Server:           ServerConfig{MaxConcurrentJobs: 4, DiskQuotaMB: 500, SMTP: SMTPConfig{Port: 587}},
 		Language:         "fa",
 		UILanguage:       "fa",
 		LogRetentionDays: 30,
@@ -319,6 +330,14 @@ func (c *Config) Validate() error {
 		}
 		// browsers send the host lowercase and without the default port (CR-100)
 		c.Server.PublicOrigin = "https://" + strings.TrimSuffix(strings.ToLower(u.Host), ":443")
+		if m := c.Server.SMTP; m.Host != "" {
+			if _, err := mail.ParseAddress(m.Sender); err != nil {
+				return fmt.Errorf("server.smtp.sender must be an email address, got %q", m.Sender)
+			}
+			if m.Port < 1 || m.Port > 65535 {
+				return fmt.Errorf("server.smtp.port must be between 1 and 65535, got %d", m.Port)
+			}
+		}
 		c.Editor.Command, c.Evaluation.CompileCheck, c.Evaluation.RunTests = "", false, false
 	default:
 		return fmt.Errorf("mode must be local or server, got %q", c.Mode)

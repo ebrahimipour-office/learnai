@@ -626,6 +626,12 @@ func TestServerMode(t *testing.T) {
 			t.Errorf("public_origin %q accepted", bad)
 		}
 	}
+	c.Server.PublicOrigin = "https://hub.example.org"
+	for _, bad := range []config.SMTPConfig{{Host: "mx", Port: 587}, {Host: "mx", Port: 587, Sender: "hub"}, {Host: "mx", Sender: "hub@x.org"}} {
+		if c.Server.SMTP = bad; c.Validate() == nil {
+			t.Errorf("smtp %+v accepted", bad)
+		}
+	}
 	c.Mode = "cloud"
 	if c.Validate() == nil {
 		t.Error("unknown mode accepted")

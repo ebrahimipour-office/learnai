@@ -70,6 +70,8 @@ func main() {
 		runRestore(args)
 	case "user":
 		runUser(args)
+	case "mail":
+		runMail(args)
 	case "version":
 		runVersion()
 	default:
@@ -78,7 +80,7 @@ func main() {
 			serve(os.Args[1:])
 			return
 		}
-		fmt.Fprintf(os.Stderr, "Unknown command: %s\nUsage: hub [serve | doctor | migrate | backup | restore | rebuild | user | version]\n", subcommand)
+		fmt.Fprintf(os.Stderr, "Unknown command: %s\nUsage: hub [serve | doctor | migrate | backup | restore | rebuild | user | mail | version]\n", subcommand)
 		os.Exit(1)
 	}
 }
@@ -481,7 +483,7 @@ func runServe(args []string) error {
 	sm.PublicOrigin = cfg.Server.PublicOrigin
 	var handler http.Handler
 	if cfg.Mode == "server" {
-		if err = checkMasterKeyPlace(cfg); err != nil {
+		if err = checkOutsideBase(cfg, "server.master_key_file", cfg.Server.MasterKeyFile); err != nil {
 			slog.Error("Bad master key location", "error", err)
 			return err
 		}
@@ -490,6 +492,14 @@ func runServe(args []string) error {
 			return err
 		}
 		defer sm.Accounts.Close()
+		post, err := newPostman(cfg, sm.Accounts)
+		if err != nil {
+			slog.Error("Bad mail settings", "error", err)
+			return err
+		}
+		if post != nil {
+			sm.Mail = post.mail
+		}
 		m, err := newManager(ctx, cfg, sm)
 		if err != nil {
 			slog.Error("Failed to open the server's data", "error", err)

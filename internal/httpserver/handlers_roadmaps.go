@@ -66,8 +66,10 @@ type pageData struct {
 	Account                              bool   // a signed-in server user: the nav shows sign-out
 	KeyBanner                            bool   // server mode: no valid API key, so AI actions are off (FR-11)
 	KeyInfo                              *accounts.APIKey
-	Anon                                 bool   // login and invite pages: no nav
+	Anon                                 bool   // login, forgot and invite pages: no nav
 	Token                                string // invite token
+	Sessions                             []accounts.SessionInfo
+	Kept                                 string // /account: how long backups outlive the account
 	Server                               bool   // mode = "server": hides sync and skill upgrades
 	CanOpen                              bool   // editor.command is set: show «باز کردن» (T6.6)
 	EditFile, EditID, EditText, EditBack string // answer editor (T23.5)
@@ -269,7 +271,7 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 			return itemData{TopicID: topicID, CSRF: csrf, Return: ret, X: x}
 		},
 	}
-	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync", "batch", "review", "insights", "jobs", "login", "invite", "account", "aikey", "editor"} {
+	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync", "batch", "review", "insights", "jobs", "login", "forgot", "invite", "account", "aikey", "editor"} {
 		a.pages[p] = template.Must(template.New(p).Funcs(funcs).ParseFS(ui.FS, "templates/layout.html", "templates/items.html", "templates/"+p+".html"))
 	}
 	var cal string

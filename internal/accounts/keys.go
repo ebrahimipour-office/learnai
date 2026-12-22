@@ -147,10 +147,14 @@ func (s *Store) Key(userID int64) (string, error) {
 	return unseal(s.master, userID, ct)
 }
 
-// MarkKeyInvalid records that the provider rejected the key (FR-12).
-func (s *Store) MarkKeyInvalid(userID int64) error {
-	_, err := s.db.Exec(`UPDATE apikeys SET invalid = 1 WHERE user_id = ?`, userID)
-	return err
+// MarkKeyInvalid records that the provider rejected the key (FR-12); first is false when that was already known.
+func (s *Store) MarkKeyInvalid(userID int64) (first bool, err error) {
+	res, err := s.db.Exec(`UPDATE apikeys SET invalid = 1 WHERE user_id = ? AND invalid = 0`, userID)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 func (s *Store) DeleteKey(userID int64) error {
