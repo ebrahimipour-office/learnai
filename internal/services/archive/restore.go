@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"learninghub/internal/store"
@@ -18,9 +19,10 @@ import (
 
 const maxManifest = 64 << 20
 
-// validName accepts only the shapes Write produces: relative, forward-slash, no "..", no drive or stream colon.
+// validName accepts only the shapes Write produces: relative, forward-slash, no "..".
+// A backslash or colon in a name is harmless except on Windows (separator, drive, stream).
 func validName(n string) bool {
-	if n == "" || n != path.Clean(n) || strings.ContainsAny(n, "\\:\x00") || strings.HasPrefix(n, "/") || n == ".." || strings.HasPrefix(n, "../") {
+	if n == "" || n != path.Clean(n) || strings.Contains(n, "\x00") || runtime.GOOS == "windows" && strings.ContainsAny(n, `\:`) || strings.HasPrefix(n, "/") || n == ".." || strings.HasPrefix(n, "../") {
 		return false
 	}
 	if n == DBName {
