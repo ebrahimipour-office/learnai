@@ -173,7 +173,7 @@ func (s *Service) List(ctx context.Context, f Filter) (tree []*Node, matched, to
 				placeholders = append(placeholders, "?")
 				args = append(args, gid)
 			}
-			match = append(match, fmt.Sprintf("t.group_id IN (%s)", strings.Join(placeholders, ",")))
+			match = append(match, fmt.Sprintf("COALESCE(t.group_id IN (%s), 0)", strings.Join(placeholders, ",")))
 		}
 		match = append(match, inLessonSQL)
 		args = append(args, lessonArg, lessonArg)

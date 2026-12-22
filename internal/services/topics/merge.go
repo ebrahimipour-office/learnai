@@ -12,7 +12,7 @@ import (
 )
 
 // emptyTopic holds for an active roadmap topic that nothing was ever generated, recorded or run for;
-// only its chapter text (source.md, written by the import itself) may exist.
+// only its chapter text (source.md, written by the import itself) may exist. A saved note counts as content (CR-116).
 // shortcut: merging two topics that both have content is out of scope (T11.2); add a real merge if renames with history on both sides show up.
 const emptyTopic = `t.origin = 'roadmap' AND t.state = 'active' AND t.status = 'created'
 	AND NOT EXISTS (SELECT 1 FROM files WHERE topic_id = t.id AND kind <> 'source')
@@ -20,7 +20,8 @@ const emptyTopic = `t.origin = 'roadmap' AND t.state = 'active' AND t.status = '
 	AND NOT EXISTS (SELECT 1 FROM exercise_sets WHERE topic_id = t.id)
 	AND NOT EXISTS (SELECT 1 FROM jobs WHERE topic_id = t.id)
 	AND NOT EXISTS (SELECT 1 FROM suggestions WHERE topic_id = t.id OR accepted_topic_id = t.id)
-	AND NOT EXISTS (SELECT 1 FROM lesson_qa WHERE topic_id = t.id)`
+	AND NOT EXISTS (SELECT 1 FROM lesson_qa WHERE topic_id = t.id)
+	AND NOT EXISTS (SELECT 1 FROM note_fts WHERE rowid = t.id AND body <> '')`
 
 // MergeCandidate is an archived topic of the same roadmap that an empty topic can hand its place to.
 type MergeCandidate struct {
@@ -94,7 +95,8 @@ func (s *Service) Merge(ctx context.Context, targetID, sourceID int64) error {
 		// delete first: (roadmap_id, stable_key) is unique and source takes target's key; the
 		// source_file_id ↔ files.topic_id cycle is cut before the chapter rows go
 		for _, q := range []string{`UPDATE topics SET source_file_id = NULL WHERE id = ?`,
-			`DELETE FROM files WHERE topic_id = ? AND kind = 'source'`, `DELETE FROM topics WHERE id = ?`} {
+			`DELETE FROM files WHERE topic_id = ? AND kind = 'source'`,
+			`DELETE FROM note_fts WHERE rowid = ?`, `DELETE FROM topics WHERE id = ?`} {
 			if _, err := tx.ExecContext(ctx, q, targetID); err != nil {
 				return err
 			}

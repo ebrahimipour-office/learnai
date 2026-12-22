@@ -469,3 +469,24 @@ func TestListTargetPace(t *testing.T) {
 		t.Errorf("missing roadmap: %v", err)
 	}
 }
+
+// CR-115: a group title matches while a topic without a group matches by its note.
+func TestListSearchUngroupedNote(t *testing.T) {
+	s, db := setup(t, "# Go\n## Basics\n### Types\n", "# Other\n## Solo\n")
+	ctx := context.Background()
+	var id int64
+	if err := db.Writer().QueryRow(`UPDATE topics SET group_id = NULL WHERE title = 'Solo' RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	n, _ := s.Note(ctx, id)
+	if err := s.SaveNote(ctx, id, "the basics", n.SHA); err != nil {
+		t.Fatal(err)
+	}
+	tree, matched, _ := list(t, s, topics.Filter{Query: "basics"})
+	if matched != 2 || strings.Join(titles(tree), "|") != "Types|Solo" {
+		t.Fatalf("matched %d: %v", matched, titles(tree))
+	}
+	if solo := tree[1].Items[0]; !solo.InLesson {
+		t.Error("the note match is not labelled")
+	}
+}
