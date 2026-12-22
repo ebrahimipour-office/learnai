@@ -677,3 +677,40 @@ func TestSavedNotesNotNew(t *testing.T) {
 		t.Errorf("new = %v, want only notes/draft.md", r.New)
 	}
 }
+
+// CR-107: versions the browser editor moved aside are neither new files nor the target of a move.
+func TestEditorHistoryIgnored(t *testing.T) {
+	for _, tc := range []struct{ rel, hist, moved string }{
+		{"topics/01-http/answers/v1/q01.go", "topics/01-http/answers/v1/history/q01.0001.go", "topics/01-http/answers/v1/first.go"},
+		{"topics/01-http/answers/v1/project/calc/calc.go", "topics/01-http/answers/v1/history/project/calc/calc.0001.go", "topics/01-http/answers/v1/project/calc/sum.go"},
+	} {
+		e := setup(t)
+		e.move(ans1Rel, tc.hist) // the template, with the same @hub header as the live answer
+		live := string(fsx.GenerateAnswerTemplate("http-key", 1, "q01", "One", ".go", "")) + "package main\n"
+		e.write(tc.rel, live)
+		e.exec(`UPDATE files SET rel_path = ? WHERE id = 3`, tc.rel)
+		e.write("topics/01-http/answers/v1/history/my-notes.md", "mine")
+		scan := func() *syncsvc.Report {
+			t.Helper()
+			run, err := e.svc.Scan(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r := run.Report; len(r.New) != 1 || r.New[0] != "topics/01-http/answers/v1/history/my-notes.md" {
+				t.Errorf("%s: new = %v, want only my-notes.md", tc.rel, r.New)
+			}
+			return &run.Report
+		}
+		scan()
+		e.move(tc.rel, tc.moved)
+		if r := scan(); len(r.Moved) != 1 || r.Moved[0].To != tc.moved {
+			t.Errorf("rename: moved = %+v, want %s", r.Moved, tc.moved)
+		}
+		if err := os.Remove(filepath.Join(e.base, filepath.FromSlash(tc.moved))); err != nil {
+			t.Fatal(err)
+		}
+		if r := scan(); len(r.Moved) != 0 || len(r.Missing) != 1 {
+			t.Errorf("deleted: moved = %+v, missing = %+v", r.Moved, r.Missing)
+		}
+	}
+}

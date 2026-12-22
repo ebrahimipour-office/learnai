@@ -20,20 +20,27 @@ import (
 
 // NewServer builds the HTTP server with every route behind SecurityMiddleware (Section 8).
 func NewServer(addr string, sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Service, runner *jobs.Runner, root *fsx.Root, settings Settings) *http.Server {
-	return Wrap(addr, sm, NewHandler(sm, drafts, topicList, runner, root, settings))
+	h := NewHandler(sm, drafts, topicList, runner, root, settings)
+	sm.TooLarge = h.TooLarge
+	return Wrap(addr, sm, h)
+}
+
+// Handler is one app instance. TooLarge is its 413 page: whoever owns the SecurityManager wires it,
+// because that is shared by all users in server mode (CR-103).
+type Handler struct {
+	http.Handler
+	TooLarge http.HandlerFunc
 }
 
 // NewHandler is the route table of one app instance, without the security middleware: server mode
 // builds one per user and puts a single SecurityMiddleware in front of them all (T23.3).
-func NewHandler(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Service, runner *jobs.Runner, root *fsx.Root, settings Settings) http.Handler {
+func NewHandler(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Service, runner *jobs.Runner, root *fsx.Root, settings Settings) *Handler {
 	a := newApp(sm, drafts, topicList, runner, root, settings)
 	static, err := fs.Sub(ui.FS, "static")
 	if err != nil {
 		panic(err) // embedded at build time; cannot fail at runtime
 	}
 	_ = mime.AddExtensionType(".woff2", "font/woff2") // not in Go's built-in table; Windows registry may lack it
-
-	sm.TooLarge = a.bodyTooLarge
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -134,7 +141,7 @@ func NewHandler(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics
 	// ReadTimeout and WriteTimeout are intentionally unset on this loopback server:
 	// WriteTimeout would prematurely cut off synchronous operations like adapter probing (~90s),
 	// while ReadHeaderTimeout (10s) and IdleTimeout (120s) protect against slowloris attacks on headers.
-	return mux
+	return &Handler{Handler: mux, TooLarge: a.bodyTooLarge}
 }
 
 // Wrap puts h behind SecurityMiddleware in an http.Server.

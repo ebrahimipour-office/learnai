@@ -132,6 +132,8 @@ func (a *app) saveNote(w http.ResponseWriter, r *http.Request) {
 	status, msg := 0, ""
 	if len(text) > topics.NoteMax || !utf8.ValidString(text) || strings.IndexByte(text, 0) >= 0 {
 		status, msg = http.StatusUnprocessableEntity, "msg.note.invalid"
+	} else if !a.admit(len(text)) {
+		status, msg = http.StatusUnprocessableEntity, "editor.err.quota"
 	} else if err := a.topics.SaveNote(r.Context(), id, text, r.FormValue("sha")); errors.Is(err, domain.ErrNotFound) {
 		http.NotFound(w, r)
 		return

@@ -43,7 +43,7 @@ type Settings struct {
 
 	Exercises       config.ExercisesConfig  // count bounds for the exercises form
 	MaxAnswerBytes  int64                   // config limits.max_answer_bytes (evaluation selection)
-	Admit           func(extra int64) error // server disk quota for editor saves (CR-97); nil = no quota
+	Admit           func(extra int64) error // server disk quota for everything the user saves (CR-97, CR-113); nil = no quota
 	MaxViewBytes    int64                   // largest Markdown file a page renders; 0 = 1 MB (T10.6)
 	Editor          string                  // config editor.command: program run as Editor <abs path>; "" hides «باز کردن»
 	Review          config.ReviewConfig     // «برای مرور» thresholds on /topics; zero = 70 and 14 days
@@ -616,6 +616,10 @@ func (a *app) saveProfile(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/settings#profile", http.StatusSeeOther)
 		return
 	}
+	if !a.admit(len(text)) {
+		a.renderSettings(w, r, http.StatusUnprocessableEntity, a.t("editor.err.quota"))
+		return
+	}
 	if cur != nil {
 		if err := a.profileBackup(cur); err != nil {
 			slog.Error("backing up profile.md", "error", err)
@@ -629,6 +633,11 @@ func (a *app) saveProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/settings?profile=saved#profile", http.StatusSeeOther)
+}
+
+// admit asks the disk quota for size more bytes.
+func (a *app) admit(size int) bool {
+	return a.settings.Admit == nil || a.settings.Admit(int64(size)) == nil
 }
 
 // profileBackup writes cur to the first free .app/profile-history/profile.NNNN.md (the skills.backup pattern).

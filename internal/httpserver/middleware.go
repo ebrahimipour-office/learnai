@@ -25,7 +25,7 @@ type SecurityManager struct {
 	// Accounts (server mode) puts every route except /login, /invite/, /healthz and /static/ behind a session (T23.2).
 	Accounts  *accounts.Store
 	MaxUpload int64 // roadmap file size limit: config limits.max_roadmap_bytes
-	// TooLarge answers a body over the limit; nil = a plain 413. NewServer sets the localized one (CR-77).
+	// TooLarge answers a body over the limit; nil = a plain 413. Set it before serving (CR-77, CR-103).
 	TooLarge http.HandlerFunc
 }
 

@@ -531,3 +531,42 @@ func TestBackupCommand(t *testing.T) {
 		t.Error("second run overwrote an existing backup")
 	}
 }
+
+// CR-108: backup, migrate and rebuild refuse server mode before they touch any file. CR-110: serve says why
+// it stops when the master key is inside base_dir.
+func TestServerModeRefusals(t *testing.T) {
+	if a := os.Getenv("HUB_TEST_SERVER_ARGS"); a != "" {
+		os.Args = append([]string{"hub"}, strings.Fields(a)...)
+		main()
+		os.Exit(0)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	ln.Close()
+	conf, base := t.TempDir(), t.TempDir()
+	cfg, out := filepath.Join(conf, "config.toml"), filepath.Join(conf, "b.zip")
+	text := "mode = 'server'\nbase_dir = '" + base + "'\nlisten = '" + addr + "'\n[server]\npublic_origin = 'https://hub.example.org'\nmaster_key_file = '" + filepath.Join(base, "master.key") + "'\n"
+	if err := os.WriteFile(cfg, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for args, want := range map[string]string{
+		"backup --out " + out: "only in local mode", "migrate": "only in local mode", "rebuild": "only in local mode",
+		"serve": "server.master_key_file",
+	} {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestServerModeRefusals$")
+		cmd.Env = append(os.Environ(), "HUB_TEST_SERVER_ARGS="+args+" --config "+cfg)
+		b, err := cmd.CombinedOutput()
+		var ee *exec.ExitError
+		if !errors.As(err, &ee) || ee.ExitCode() != 1 || !strings.Contains(string(b), want) {
+			t.Errorf("%s: %v, want exit 1 with %q: %s", args, err, want, b)
+		}
+	}
+	for _, p := range []string{out, filepath.Join(base, "app.db")} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("%s was created", p)
+		}
+	}
+}

@@ -41,8 +41,11 @@ func (a *app) login(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, accounts.ErrThrottled):
 		a.authPage(w, http.StatusTooManyRequests, "login", "auth.login.title", "auth.err.throttled", "")
-	case err != nil:
+	case errors.Is(err, accounts.ErrBadLogin):
 		a.authPage(w, http.StatusUnprocessableEntity, "login", "auth.login.title", "auth.err.bad", "")
+	case err != nil:
+		slog.Error("signing in", "error", err)
+		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 	default:
 		a.setCookie(w, tok, int(accounts.AbsExpiry.Seconds()))
 		http.Redirect(w, r, "/topics", http.StatusSeeOther)

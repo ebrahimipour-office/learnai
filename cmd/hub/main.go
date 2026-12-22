@@ -216,6 +216,15 @@ func runDoctor(args []string) {
 	}
 }
 
+// localOnly ends migrate, backup and rebuild in server mode, before they create an app.db that nobody uses (CR-108).
+func localOnly(cfg config.Config) {
+	if cfg.Mode == "server" {
+		fmt.Fprintf(os.Stderr, "Error: this command works only in local mode. In server mode each user's data is under %s (migrated when it is opened); for backups see docs/server-deploy.md, section 7.\n",
+			filepath.Join(cfg.BaseDir, "users", "<id>"))
+		os.Exit(1)
+	}
+}
+
 func runMigrate(args []string) {
 	fs := flag.NewFlagSet("migrate", flag.ExitOnError)
 	configPath := fs.String("config", "", "Path to config.toml (default: %APPDATA%\\LearningHub\\config.toml or ~/.config/learninghub/config.toml)")
@@ -226,6 +235,7 @@ func runMigrate(args []string) {
 		fmt.Fprintf(os.Stderr, "Error loading config: %v\n", err)
 		os.Exit(1)
 	}
+	localOnly(cfg)
 
 	root, err := fsx.OpenRoot(cfg.BaseDir)
 	if err != nil {
@@ -280,6 +290,7 @@ func runBackup(args []string) {
 		fmt.Fprintf(os.Stderr, "Configuration error: %v\n", err)
 		os.Exit(1)
 	}
+	localOnly(cfg)
 	if *out == "" {
 		*out = "learninghub-" + time.Now().Format("20060102-150405") + ".zip"
 	}
@@ -346,6 +357,7 @@ func runRebuild(args []string) {
 		fmt.Fprintf(os.Stderr, "Configuration error: %v\n", err)
 		os.Exit(1)
 	}
+	localOnly(cfg)
 	if *dbPath == "" {
 		*dbPath = dbFile(cfg)
 	}
@@ -470,6 +482,7 @@ func runServe(args []string) error {
 	var handler http.Handler
 	if cfg.Mode == "server" {
 		if err = checkMasterKeyPlace(cfg); err != nil {
+			slog.Error("Bad master key location", "error", err)
 			return err
 		}
 		if sm.Accounts, err = openAccounts(cfg, true); err != nil {
@@ -491,6 +504,7 @@ func runServe(args []string) error {
 			return err
 		}
 		defer t.close() // cancels running jobs, waits for the runner, then closes the database
+		sm.TooLarge = t.h.TooLarge
 		handler = t.h
 	}
 	srv := httpserver.Wrap(cfg.Listen, sm, handler)

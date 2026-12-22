@@ -28,6 +28,9 @@ func (s *Store) Backup(dir string, keep int, now time.Time) error {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("backing up accounts.db: %w", err)
 	}
+	if err := os.Chmod(tmp, 0o600); err != nil { // CR-111
+		return err
+	}
 	if err := os.Rename(tmp, final); err != nil {
 		return err
 	}

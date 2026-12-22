@@ -40,6 +40,7 @@ User=learninghub
 ExecStart=/usr/local/bin/hub serve --config /etc/learninghub/config.toml
 Restart=on-failure
 NoNewPrivileges=true
+UMask=0077
 ProtectSystem=strict
 ReadWritePaths=/var/lib/learninghub
 
@@ -105,6 +106,22 @@ systemctl start learninghub
 ```
 
 Restore accounts the same way with `accounts-YYYY-MM-DD.db` → `<base_dir>/accounts.db` (remove its `-wal`/`-shm`).
+
+The server deletes `users/<id>/` only for accounts it has recorded as deleted. Folders of users who are missing from a
+restored `accounts.db` are kept, and the log names them at each start. To reconnect one:
+
+```sh
+hub user add alice@example.com --config /etc/learninghub/config.toml   # send the new link to the user
+hub user list --config /etc/learninghub/config.toml                    # shows the new id
+systemctl stop learninghub
+cd /var/lib/learninghub/users
+ls <new-id>                                                            # must not exist, or hold nothing the user needs
+mv <old-id> <new-id>
+systemctl start learninghub
+```
+
+`hub backup`, `hub migrate` and `hub rebuild` are for local mode and refuse to run here; each user's database is migrated
+when it is opened.
 
 ### Rotate the master key
 

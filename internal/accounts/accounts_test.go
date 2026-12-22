@@ -2,7 +2,10 @@ package accounts
 
 import (
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -191,5 +194,121 @@ func TestChangePasswordThrottle(t *testing.T) {
 	*now = now.Add(failWindow + time.Second)
 	if _, _, err := s.ChangePassword(id, "right-password", "new-password-1"); err != nil {
 		t.Fatalf("after the window: %v", err)
+	}
+}
+
+// CR-104: a deletion is recorded for good and its id is never used again, even with the folder gone.
+func TestDeletedIDsAreRecorded(t *testing.T) {
+	s, _ := open(t)
+	s.AddUser("a@x.org", 0)
+	s.AddUser("b@x.org", 0)
+	id, err := s.Delete("b@x.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gone, err := s.Deleted(); err != nil || len(gone) != 1 || !gone[id] {
+		t.Errorf("deleted = %v %v, want %d", gone, err, id)
+	}
+	s.AddUser("c@x.org", 0)
+	if us, _ := s.List(); us[len(us)-1].ID != id+1 {
+		t.Errorf("new id %d, want %d", us[len(us)-1].ID, id+1)
+	}
+}
+
+// CR-105: a new link ends the earlier ones, and redeeming one ends them all.
+func TestOnlyNewestInviteWorks(t *testing.T) {
+	s, _ := open(t)
+	first, _ := s.AddUser("a@x.org", 0)
+	second, err := s.ResetPassword("a@x.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RedeemInvite(first, "long-enough-pw"); !errors.Is(err, ErrInvite) {
+		t.Errorf("older link: %v", err)
+	}
+	// Two links from before the fix.
+	if _, err := s.db.Exec(`INSERT INTO invites(token_hash, user_id, expires) SELECT ?, user_id, expires FROM invites`, hashID("old")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RedeemInvite(second, "long-enough-pw"); err != nil {
+		t.Fatal(err)
+	}
+	if s.InviteValid("old") {
+		t.Error("another link of the user survived")
+	}
+}
+
+// CR-106: parallel guesses cannot pass the limit together.
+func TestThrottleHoldsInParallel(t *testing.T) {
+	s, now := open(t)
+	newUser(t, s, "a@x.org", "correct-horse")
+	us, _ := s.List()
+	for name, try := range map[string]func(i int) error{
+		"login": func(i int) error {
+			_, _, err := s.Login("a@x.org", "wrong", fmt.Sprintf("1.1.1.%d", i))
+			return err
+		},
+		"change password": func(int) error {
+			_, _, err := s.ChangePassword(us[0].ID, "wrong", "new-long-password")
+			return err
+		},
+	} {
+		errs := make(chan error, 40)
+		for i := range cap(errs) {
+			go func() { errs <- try(i) }()
+		}
+		bad, throttled := 0, 0
+		for range cap(errs) {
+			switch err := <-errs; {
+			case errors.Is(err, ErrBadLogin):
+				bad++
+			case errors.Is(err, ErrThrottled):
+				throttled++
+			default:
+				t.Errorf("%s: %v", name, err)
+			}
+		}
+		if bad != emailFails || throttled != 40-emailFails {
+			t.Errorf("%s: %d checked, %d throttled", name, bad, throttled)
+		}
+	}
+	*now = now.Add(failWindow + time.Second)
+	if _, _, err := s.Login("a@x.org", "correct-horse", "2.2.2.2"); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := s.db.QueryRow(`SELECT count(*) FROM failures`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("failure rows after a good login: %d %v", n, err)
+	}
+}
+
+// CR-111: accounts.db and its backups are readable by the owner only.
+func TestFileModes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no Unix modes")
+	}
+	dir := t.TempDir()
+	old := filepath.Join(dir, "old.db")
+	if err := os.WriteFile(old, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{old, filepath.Join(dir, "new.db")} {
+		s, err := Open(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		if err := s.Backup(p+".backup", 7, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		files, _ := filepath.Glob(p + ".backup/*.db")
+		if len(files) != 1 {
+			t.Fatalf("backups: %v", files)
+		}
+		for _, f := range []string{p, p + "-wal", files[0]} {
+			if fi, err := os.Stat(f); err != nil || fi.Mode().Perm() != 0o600 {
+				t.Errorf("%s: %v %v", f, fi, err)
+			}
+		}
 	}
 }

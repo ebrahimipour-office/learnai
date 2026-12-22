@@ -11,8 +11,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/mail"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -64,6 +66,17 @@ type Session struct {
 }
 
 func Open(path string) (*Store, error) {
+	// Emails, password hashes and CSRF tokens: owner only (CR-111). SQLite gives -wal and -shm the mode of the main file.
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	f.Close()
+	for _, p := range []string{path, path + "-wal", path + "-shm"} { // files made before the fix
+		if err := os.Chmod(p, 0o600); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+	}
 	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)")
 	if err != nil {
 		return nil, err
@@ -74,6 +87,7 @@ CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, email TEXT NOT NULL UNI
 CREATE TABLE IF NOT EXISTS sessions(id_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, csrf TEXT NOT NULL, created INTEGER NOT NULL, last_seen INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS invites(token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS apikeys(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, provider TEXT NOT NULL, last4 TEXT NOT NULL, ct BLOB NOT NULL, saved INTEGER NOT NULL, invalid INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS deleted(user_id INTEGER PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS failures(kind TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS failures_key ON failures(kind, key, at);`)
 	if err != nil {
@@ -95,12 +109,21 @@ func token() string {
 
 func hashID(t string) string { h := sha256.Sum256([]byte(t)); return hex.EncodeToString(h[:]) }
 
+// hashSlots bounds the memory of parallel sign-ins: each hash takes 64 MiB (CR-106).
+var hashSlots = make(chan struct{}, 4)
+
+func passwordKey(pw string, salt []byte) []byte {
+	hashSlots <- struct{}{}
+	defer func() { <-hashSlots }()
+	return argon2.IDKey([]byte(pw), salt, 1, 64*1024, 4, 32)
+}
+
 func hashPassword(pw string) string {
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
 		panic(err)
 	}
-	return encode(salt, argon2.IDKey([]byte(pw), salt, 1, 64*1024, 4, 32))
+	return encode(salt, passwordKey(pw, salt))
 }
 
 func encode(salt, key []byte) string {
@@ -118,7 +141,7 @@ func checkPassword(stored, pw string) bool {
 	if err1 != nil || err2 != nil {
 		return false
 	}
-	return subtle.ConstantTimeCompare(k, argon2.IDKey([]byte(pw), s, 1, 64*1024, 4, 32)) == 1
+	return subtle.ConstantTimeCompare(k, passwordKey(pw, s)) == 1
 }
 
 var dummyHash = hashPassword("dummy") // an unknown email costs the same time as a wrong password
@@ -135,13 +158,13 @@ func (s *Store) unix() int64 { return s.Now().Unix() }
 
 // AddUser creates a user with no password and returns the invite token that sets it. The new id is
 // above both every live id and floor, the highest users/<id> folder still on disk: a deleted user's
-// id is not handed out again while their data may remain (CR-95).
+// id is not handed out again while their data may remain (CR-95), nor any id recorded in deleted (CR-104).
 func (s *Store) AddUser(email string, floor int64) (string, error) {
 	e, err := normEmail(email)
 	if err != nil {
 		return "", err
 	}
-	res, err := s.db.Exec(`INSERT INTO users(id, email, created) VALUES(MAX((SELECT COALESCE(MAX(id), 0) FROM users), ?) + 1, ?, ?)`, floor, e, s.unix())
+	res, err := s.db.Exec(`INSERT INTO users(id, email, created) VALUES(MAX((SELECT COALESCE(MAX(id), 0) FROM users), (SELECT COALESCE(MAX(user_id), 0) FROM deleted), ?) + 1, ?, ?)`, floor, e, s.unix())
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return "", ErrExists
@@ -152,10 +175,21 @@ func (s *Store) AddUser(email string, floor int64) (string, error) {
 	return s.invite(id)
 }
 
+// invite returns a new link and ends the user's earlier ones (CR-105).
 func (s *Store) invite(userID int64) (string, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM invites WHERE user_id = ?`, userID); err != nil {
+		return "", err
+	}
 	t := token()
-	_, err := s.db.Exec(`INSERT INTO invites(token_hash, user_id, expires) VALUES(?, ?, ?)`, hashID(t), userID, s.Now().Add(InviteTTL).Unix())
-	return t, err
+	if _, err := tx.Exec(`INSERT INTO invites(token_hash, user_id, expires) VALUES(?, ?, ?)`, hashID(t), userID, s.Now().Add(InviteTTL).Unix()); err != nil {
+		return "", err
+	}
+	return t, tx.Commit()
 }
 
 func (s *Store) userID(email string) (int64, error) {
@@ -200,14 +234,43 @@ func (s *Store) SetDisabled(email string, disabled bool) error {
 	return err
 }
 
-// Delete removes the account row (sessions and invites cascade) and returns its id; the caller removes the user's files.
+// Delete removes the account row (sessions and invites cascade), records the deletion for good and returns the id;
+// the server removes the user's files because of that record.
 func (s *Store) Delete(email string) (int64, error) {
 	id, err := s.userID(email)
 	if err != nil {
 		return 0, err
 	}
-	_, err = s.db.Exec(`DELETE FROM users WHERE id = ?`, id)
-	return id, err
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM users WHERE id = ?`, id); err != nil {
+		return 0, err
+	}
+	if _, err := tx.Exec(`INSERT OR IGNORE INTO deleted(user_id, at) VALUES(?, ?)`, id, s.unix()); err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
+}
+
+// Deleted is the set of ids that were deleted and are not in use.
+func (s *Store) Deleted() (map[int64]bool, error) {
+	rows, err := s.db.Query(`SELECT user_id FROM deleted WHERE user_id NOT IN (SELECT id FROM users)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) List() ([]User, error) {
@@ -235,7 +298,7 @@ func (s *Store) InviteValid(t string) bool {
 	return s.db.QueryRow(`SELECT 1 FROM invites WHERE token_hash = ? AND expires > ?`, hashID(t), s.unix()).Scan(&n) == nil
 }
 
-// RedeemInvite sets the password once; the link dies and the user's other sessions end.
+// RedeemInvite sets the password once; every link of the user dies and the user's other sessions end.
 func (s *Store) RedeemInvite(t, pw string) error {
 	if len(pw) < MinPassword {
 		return ErrPassword
@@ -252,6 +315,9 @@ func (s *Store) RedeemInvite(t, pw string) error {
 	} else if err != nil {
 		return err
 	}
+	if _, err := tx.Exec(`DELETE FROM invites WHERE user_id = ?`, id); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`UPDATE users SET pw = ? WHERE id = ?`, hashPassword(pw), id); err != nil {
 		return err
 	}
@@ -261,16 +327,39 @@ func (s *Store) RedeemInvite(t, pw string) error {
 	return tx.Commit()
 }
 
-func (s *Store) failures(kind, key string) int {
-	var n int
-	_ = s.db.QueryRow(`SELECT count(*) FROM failures WHERE kind = ? AND key = ? AND at > ?`, kind, key, s.Now().Add(-failWindow).Unix()).Scan(&n)
-	return n
+type limit struct {
+	kind, key string
+	max       int
 }
 
-func (s *Store) fail(email, ip string) {
-	now := s.unix()
-	_, _ = s.db.Exec(`DELETE FROM failures WHERE at <= ?`, s.Now().Add(-failWindow).Unix())
-	_, _ = s.db.Exec(`INSERT INTO failures(kind, key, at) VALUES('email', ?, ?), ('ip', ?, ?)`, email, now, ip, now)
+// reserve counts an attempt as failed before its password is hashed, so parallel guesses cannot all pass the
+// check (CR-106). It returns the failure rows, which a successful attempt deletes, or ErrThrottled.
+func (s *Store) reserve(limits ...limit) (rows []int64, err error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	// Writing first takes the write lock, so another process cannot change the counts in between.
+	if _, err := tx.Exec(`DELETE FROM failures WHERE at <= ?`, s.Now().Add(-failWindow).Unix()); err != nil {
+		return nil, err
+	}
+	for _, l := range limits {
+		var n int
+		if err := tx.QueryRow(`SELECT count(*) FROM failures WHERE kind = ? AND key = ?`, l.kind, l.key).Scan(&n); err != nil {
+			return nil, err
+		}
+		if n >= l.max {
+			return nil, ErrThrottled
+		}
+		res, err := tx.Exec(`INSERT INTO failures(kind, key, at) VALUES(?, ?, ?)`, l.kind, l.key, s.unix())
+		if err != nil {
+			return nil, err
+		}
+		id, _ := res.LastInsertId()
+		rows = append(rows, id)
+	}
+	return rows, tx.Commit()
 }
 
 // Login checks the password and starts a session; the throttle counts per email and per IP (FR-5).
@@ -279,8 +368,9 @@ func (s *Store) Login(email, pw, ip string) (sessionToken string, sess Session, 
 	if perr != nil {
 		e = strings.ToLower(strings.TrimSpace(email))
 	}
-	if s.failures("email", e) >= emailFails || s.failures("ip", ip) >= ipFails {
-		return "", Session{}, ErrThrottled
+	reserved, err := s.reserve(limit{"ip", ip, ipFails}, limit{"email", e, emailFails})
+	if err != nil {
+		return "", Session{}, err
 	}
 	var id int64
 	var stored string
@@ -291,10 +381,9 @@ func (s *Store) Login(email, pw, ip string) (sessionToken string, sess Session, 
 	}
 	ok := checkPassword(stored, pw)
 	if qerr != nil || !ok || disabled {
-		s.fail(e, ip)
 		return "", Session{}, ErrBadLogin
 	}
-	_, _ = s.db.Exec(`DELETE FROM failures WHERE kind = 'email' AND key = ?`, e)
+	_, _ = s.db.Exec(`DELETE FROM failures WHERE rowid = ? OR kind = 'email' AND key = ?`, reserved[0], e)
 	return s.newSession(id)
 }
 
@@ -337,15 +426,14 @@ func (s *Store) ChangePassword(userID int64, current, pw string) (string, Sessio
 		return "", Session{}, ErrPassword
 	}
 	uk := strconv.FormatInt(userID, 10)
-	if s.failures("pw", uk) >= emailFails {
-		return "", Session{}, ErrThrottled
+	if _, err := s.reserve(limit{"pw", uk, emailFails}); err != nil {
+		return "", Session{}, err
 	}
 	var stored string
 	if err := s.db.QueryRow(`SELECT pw FROM users WHERE id = ?`, userID).Scan(&stored); err != nil {
 		return "", Session{}, ErrNoUser
 	}
 	if !checkPassword(stored, current) {
-		_, _ = s.db.Exec(`INSERT INTO failures(kind, key, at) VALUES('pw', ?, ?)`, uk, s.unix())
 		return "", Session{}, ErrBadLogin
 	}
 	_, _ = s.db.Exec(`DELETE FROM failures WHERE kind = 'pw' AND key = ?`, uk)

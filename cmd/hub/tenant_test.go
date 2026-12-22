@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"learninghub/internal/accounts"
 	"learninghub/internal/config"
@@ -81,11 +84,7 @@ func TestTenantsAreIsolated(t *testing.T) {
 	// Deleting account A: the sweep closes the tenant, then removes the folder; B stays.
 	idA, _ := acc.Delete("a@x.org")
 	us, _ := acc.List()
-	live := map[int64]bool{}
-	for _, u := range us {
-		live[u.ID] = true
-	}
-	m.dropDeleted(live)
+	m.sweep(acc)
 	if _, err := os.Stat(m.dir(idA)); !os.IsNotExist(err) {
 		t.Fatalf("folder of deleted user still there: %v", err)
 	}
@@ -165,5 +164,194 @@ func TestServerRunning(t *testing.T) {
 	l.Close()
 	if serverRunning(addr) {
 		t.Error("closed port reported as running")
+	}
+}
+
+// serverManager is a manager over an empty base dir with accounts.db.
+func serverManager(t *testing.T) (*manager, *accounts.Store) {
+	t.Helper()
+	cfg := config.DefaultConfig(t.TempDir())
+	cfg.Mode, cfg.Server.PublicOrigin = "server", "https://hub.example.org"
+	acc, err := accounts.Open(filepath.Join(cfg.BaseDir, "accounts.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { acc.Close() })
+	sm, _ := httpserver.NewSecurityManager("127.0.0.1:8787")
+	sm.Accounts, sm.PublicOrigin = acc, cfg.Server.PublicOrigin
+	ctx, cancel := context.WithCancel(context.Background())
+	m, err := newManager(ctx, cfg, sm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cancel(); m.close() })
+	return m, acc
+}
+
+func addUser(t *testing.T, acc *accounts.Store, email string) int64 {
+	t.Helper()
+	if _, err := acc.AddUser(email, 0); err != nil {
+		t.Fatal(err)
+	}
+	us, _ := acc.List()
+	for _, u := range us {
+		if u.Email == email {
+			return u.ID
+		}
+	}
+	t.Fatalf("%s not added", email)
+	return 0
+}
+
+func seedTopic(t *testing.T, tn *tenant, title string) {
+	t.Helper()
+	for _, q := range []string{
+		`INSERT INTO roadmaps (id, slug, title, select_rule) VALUES (1, 'go', 'Go', '{}')`,
+		`INSERT INTO topics (id, roadmap_id, stable_key, title, title_norm, ord, slug, dir_name) VALUES (1, 1, 'a', '` + title + `', 'x', 1, 'x', '01-x')`,
+	} {
+		if _, err := tn.db.Writer().Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// CR-103: the 413 page is built from the sender's own data, whoever's tenant was opened last.
+func TestTooLargePageIsTheSenders(t *testing.T) {
+	m, acc := serverManager(t)
+	h := httpserver.Wrap("", m.sm, m).Handler
+	a, b := addUser(t, acc, "a@x.org"), addUser(t, acc, "b@x.org")
+	inv, _ := acc.ResetPassword("a@x.org")
+	if err := acc.RedeemInvite(inv, "correct-horse"); err != nil {
+		t.Fatal(err)
+	}
+	cookie, _, err := acc.Login("a@x.org", "correct-horse", "1.2.3.4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ta, err := m.get(a, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tb, err := m.get(b, false) // opened last
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedTopic(t, tb, "secret of B")
+	post := func(htmx bool) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/topics/1/notes", strings.NewReader("note="+strings.Repeat("x", 2<<20)))
+		r.Host = "hub.example.org"
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Origin", "https://hub.example.org")
+		if htmx {
+			r.Header.Set("HX-Request", "true")
+		}
+		r.AddCookie(&http.Cookie{Name: "hub_session", Value: cookie})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	for _, htmx := range []bool{false, true} {
+		if w := post(htmx); strings.Contains(w.Body.String(), "secret of B") {
+			t.Errorf("htmx=%v: A sees B's topic", htmx)
+		}
+	}
+	seedTopic(t, ta, "topic of A")
+	if w := post(false); w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(w.Body.String(), "topic of A") {
+		t.Errorf("A's own topic: %d, want 413 with the topic page", w.Code)
+	}
+	if n := ta.inflight.Load(); n != 0 {
+		t.Errorf("inflight = %d after the requests", n)
+	}
+}
+
+// CR-104: only a recorded deletion removes a folder; a missing account row (older or empty accounts.db) does not.
+func TestStartKeepsFoldersWithoutAccount(t *testing.T) {
+	m, acc := serverManager(t)
+	keep := filepath.Join(m.dir(7), "topics", "mine.md")
+	if err := os.MkdirAll(filepath.Dir(keep), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keep, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gone := addUser(t, acc, "gone@x.org")
+	if err := os.MkdirAll(m.dir(gone), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := acc.Delete("gone@x.org"); err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	m.start(acc)
+	slog.SetDefault(old)
+	if _, err := os.Stat(keep); err != nil {
+		t.Errorf("file of a user without an account row: %v", err)
+	}
+	if !strings.Contains(log.String(), "User folder without an account is kept") || !strings.Contains(log.String(), "user=7") {
+		t.Errorf("no warning: %s", log.String())
+	}
+	if _, err := os.Stat(m.dir(gone)); !os.IsNotExist(err) {
+		t.Errorf("folder of the deleted user: %v", err)
+	}
+}
+
+func queueJob(t *testing.T, tn *tenant) {
+	t.Helper()
+	due := time.Now().Add(2 * time.Minute).UTC().Format("2006-01-02T15:04:05.000Z")
+	if _, err := tn.db.Writer().Exec(`INSERT INTO jobs (kind, scope_key, status, not_before) VALUES ('lesson', 'topic:1', 'queued', ?)`, due); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// CR-109: a retry that is not due yet keeps the tenant open.
+func TestSweepKeepsTenantWithWaitingRetry(t *testing.T) {
+	m, acc := serverManager(t)
+	m.idle = 0
+	id := addUser(t, acc, "a@x.org")
+	tn, err := m.get(id, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queueJob(t, tn)
+	m.sweep(acc)
+	if m.ts[id] == nil {
+		t.Fatal("tenant closed with a waiting retry")
+	}
+	if _, err := tn.db.Writer().Exec(`UPDATE jobs SET status = 'canceled'`); err != nil {
+		t.Fatal(err)
+	}
+	m.sweep(acc)
+	if m.ts[id] != nil {
+		t.Error("idle tenant not closed after the job ended")
+	}
+}
+
+// CR-112: disabling a user closes their tenant and leaves the queue for later.
+func TestSweepClosesDisabledUser(t *testing.T) {
+	m, acc := serverManager(t)
+	id := addUser(t, acc, "a@x.org")
+	tn, err := m.get(id, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queueJob(t, tn)
+	if err := acc.SetDisabled("a@x.org", true); err != nil {
+		t.Fatal(err)
+	}
+	m.sweep(acc)
+	if m.ts[id] != nil {
+		t.Fatal("tenant of a disabled user still open")
+	}
+	if err := acc.SetDisabled("a@x.org", false); err != nil {
+		t.Fatal(err)
+	}
+	if tn, err = m.get(id, false); err != nil {
+		t.Fatal(err)
+	}
+	var st string
+	if err := tn.db.Writer().QueryRow(`SELECT status FROM jobs`).Scan(&st); err != nil || st != "queued" {
+		t.Errorf("job after enabling: %q %v", st, err)
 	}
 }

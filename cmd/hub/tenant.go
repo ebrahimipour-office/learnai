@@ -43,7 +43,7 @@ type tenant struct {
 	db       *store.DB
 	root     *fsx.Root
 	runner   *jobs.Runner
-	h        http.Handler
+	h        *httpserver.Handler
 	last     atomic.Int64 // unix nanos of the last request
 	inflight atomic.Int64 // requests using the tenant; the idle sweep leaves it open while > 0 (CR-99)
 	cancel   context.CancelFunc
@@ -276,7 +276,12 @@ func newManager(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 	if err != nil {
 		return nil, err
 	}
-	return &manager{cfg: cfg, sm: sm, ctx: ctx, guest: g, idle: 30 * time.Minute, ts: map[int64]*tenant{}}, nil
+	m := &manager{cfg: cfg, sm: sm, ctx: ctx, guest: g, idle: 30 * time.Minute, ts: map[int64]*tenant{}}
+	// Set once, before serving: the 413 page comes from the sender's own data (CR-103).
+	sm.TooLarge = func(w http.ResponseWriter, r *http.Request) {
+		m.serve(w, r, func(h *httpserver.Handler) http.Handler { return h.TooLarge })
+	}
+	return m, nil
 }
 
 var errInUse = errors.New("tenant in use")
@@ -288,11 +293,8 @@ func (m *manager) dir(id int64) string {
 // highestUserDir is the largest id with a folder under <base>/users; 0 when there is none.
 func highestUserDir(base string) int64 {
 	var hi int64
-	ents, _ := os.ReadDir(filepath.Join(base, "users"))
-	for _, e := range ents {
-		if id, err := strconv.ParseInt(e.Name(), 10, 64); err == nil && id > hi {
-			hi = id
-		}
+	for _, id := range userDirs(base) {
+		hi = max(hi, id)
 	}
 	return hi
 }
@@ -326,9 +328,14 @@ func (m *manager) get(id int64, hold bool) (*tenant, error) {
 }
 
 func (m *manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	m.serve(w, r, func(h *httpserver.Handler) http.Handler { return h.Handler })
+}
+
+// serve answers r with the handler that pick takes from the signed-in user's tenant, or from the guest's.
+func (m *manager) serve(w http.ResponseWriter, r *http.Request, pick func(*httpserver.Handler) http.Handler) {
 	id := httpserver.UserID(r)
 	if id == 0 { // the gate lets only public pages through without a session
-		m.guest.h.ServeHTTP(w, r)
+		pick(m.guest.h).ServeHTTP(w, r)
 		return
 	}
 	t, err := m.get(id, true)
@@ -339,18 +346,24 @@ func (m *manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer t.inflight.Add(-1)
 	t.touch()
-	t.h.ServeHTTP(w, r)
+	pick(t.h).ServeHTTP(w, r)
 }
 
-// sweep closes tenants idle for m.idle (only when they have no running or due job, so nothing can be
-// enqueued between the check and the close) and, given the accounts, removes the folder of a deleted user.
+// sweep removes the folders of deleted users, closes the tenants of disabled ones, and closes tenants idle
+// for m.idle (only when they have no running or queued job, so nothing can be enqueued between the check
+// and the close).
 func (m *manager) sweep(acc *accounts.Store) {
+	if gone, err := acc.Deleted(); err == nil {
+		m.dropDeleted(gone)
+	} else {
+		slog.Error("Listing deleted accounts failed", "error", err)
+	}
 	if us, err := acc.List(); err == nil {
-		live := map[int64]bool{}
 		for _, u := range us {
-			live[u.ID] = true
+			if u.Disabled {
+				m.closeDisabled(u.ID)
+			}
 		}
-		m.dropDeleted(live)
 	} else {
 		slog.Error("Listing accounts failed", "error", err)
 	}
@@ -370,6 +383,14 @@ func (m *manager) sweep(acc *accounts.Store) {
 			continue
 		}
 		err := t.runner.WithIdle(m.ctx, func() error {
+			// WithIdle ignores a retry that is not due yet; closing now would drop it until the next visit (CR-109).
+			var queued bool
+			if err := t.db.Reader().QueryRowContext(m.ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status = 'queued')`).Scan(&queued); err != nil {
+				return err
+			}
+			if queued {
+				return errInUse
+			}
 			m.mu.Lock()
 			defer m.mu.Unlock()
 			if t.inflight.Load() > 0 || time.Since(time.Unix(0, t.last.Load())) <= m.idle {
@@ -384,12 +405,36 @@ func (m *manager) sweep(acc *accounts.Store) {
 	}
 }
 
-// dropDeleted closes and deletes the folder of every user missing from live: runner and database first.
-func (m *manager) dropDeleted(live map[int64]bool) {
-	ents, _ := os.ReadDir(filepath.Join(m.cfg.BaseDir, "users"))
+// closeDisabled stops a disabled user's jobs (CR-112): running ones are recorded as interrupted, queued ones
+// wait until the user is enabled and comes back.
+func (m *manager) closeDisabled(id int64) {
+	m.mu.Lock()
+	t := m.ts[id]
+	if t == nil || t.inflight.Load() > 0 {
+		m.mu.Unlock()
+		return
+	}
+	delete(m.ts, id)
+	m.mu.Unlock()
+	t.close()
+}
+
+// userDirs lists the ids that have a folder under <base>/users.
+func userDirs(base string) (ids []int64) {
+	ents, _ := os.ReadDir(filepath.Join(base, "users"))
 	for _, e := range ents {
-		id, err := strconv.ParseInt(e.Name(), 10, 64)
-		if err != nil || live[id] {
+		if id, err := strconv.ParseInt(e.Name(), 10, 64); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// dropDeleted closes and deletes the folder of every user in gone: runner and database first. Only the
+// accounts' record of a deletion counts: a missing account row may just mean an older accounts.db (CR-104).
+func (m *manager) dropDeleted(gone map[int64]bool) {
+	for _, id := range userDirs(m.cfg.BaseDir) {
+		if !gone[id] {
 			continue
 		}
 		m.mu.Lock()
@@ -411,6 +456,15 @@ func (m *manager) dropDeleted(live map[int64]bool) {
 func (m *manager) start(acc *accounts.Store) {
 	m.sweep(acc)
 	if us, err := acc.List(); err == nil {
+		known := map[int64]bool{}
+		for _, u := range us {
+			known[u.ID] = true
+		}
+		for _, id := range userDirs(m.cfg.BaseDir) { // the sweep has removed the deleted ones
+			if !known[id] {
+				slog.Warn("User folder without an account is kept; see docs/server-deploy.md section 7", "user", id)
+			}
+		}
 		for _, u := range us {
 			if _, err := os.Stat(m.dir(u.ID)); err == nil && !u.Disabled {
 				if _, err := m.get(u.ID, false); err != nil {
