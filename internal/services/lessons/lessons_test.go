@@ -3,6 +3,7 @@ package lessons_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -635,4 +636,73 @@ func TestKnownLearner(t *testing.T) {
 	if _, ok := in("previous_lesson.md"); ok {
 		t.Error("no note: previous_lesson.md must not be sent")
 	}
+}
+
+// CR-114: the learner's edit of a lesson survives a crash while the lesson is regenerated.
+func TestCrashKeepsEditedLesson(t *testing.T) {
+	const regen = `{"confirm_regenerate":true}`
+	edited := func(t *testing.T) *env {
+		e := setup(t)
+		e.run(output("# v1 lesson", "a"), `{}`)
+		if err := e.root.WriteAtomic(lessonRel, []byte("my edit"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	notes := func(e *env) int { return e.count(`SELECT COUNT(*) FROM jobs WHERE error_message LIKE '%lesson/%'`) }
+
+	t.Run("restored", func(t *testing.T) {
+		e := edited(t)
+		e.crash(output("# lost v2 lesson", "b"), regen)
+		e.restart()
+		if got := e.read(lessonRel); got != "my edit" {
+			t.Errorf("lesson.md = %q", got)
+		}
+		if e.root.Exists(histRel) || notes(e) != 0 {
+			t.Error("history copy or a note left behind")
+		}
+	})
+	t.Run("changed again", func(t *testing.T) {
+		e := edited(t)
+		e.crash(output("# lost v2 lesson", "b"), regen)
+		if err := e.root.WriteAtomic(lessonRel, []byte("second edit"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		id := e.count(`SELECT MAX(id) FROM jobs`)
+		e.restart()
+		recovered := strings.TrimSuffix(histRel, ".md") + fmt.Sprintf(".recovered-%d.md", id)
+		if e.read(lessonRel) != "second edit" || e.read(recovered) != "my edit" || e.root.Exists(histRel) {
+			t.Error("an edit was lost or the history name is still taken")
+		}
+		if n := e.count(`SELECT COUNT(*) FROM jobs WHERE error_message LIKE ?`, "%"+recovered+"%"); n != 1 {
+			t.Error("recovered file not named on the job")
+		}
+		if st, code := e.run(output("# v2 lesson", "b"), regen); st != "succeeded" {
+			t.Fatalf("next regeneration: %s (%s)", st, code)
+		}
+	})
+	t.Run("before the overwrite", func(t *testing.T) {
+		e := edited(t)
+		e.crash(output("# lost v2 lesson", "b"), regen)
+		// Put lesson.md back: the state after the history copy and before WriteAtomic.
+		if err := e.root.WriteAtomic(lessonRel, []byte("my edit"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		e.restart()
+		if e.read(lessonRel) != "my edit" || e.root.Exists(histRel) || notes(e) != 0 {
+			t.Error("want the edit kept, no history copy and no note")
+		}
+	})
+	t.Run("two crashes, edited between", func(t *testing.T) {
+		e := edited(t)
+		e.crash(output("# lost v2 lesson", "b"), regen)
+		if err := errors.Join(e.root.Remove(histRel), e.root.WriteAtomic(lessonRel, []byte("newer edit"), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+		e.crash(output("# lost v3 lesson", "b"), regen)
+		e.restart()
+		if got := e.read(lessonRel); got != "newer edit" {
+			t.Errorf("lesson.md = %q", got)
+		}
+	})
 }
