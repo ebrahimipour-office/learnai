@@ -82,20 +82,12 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	_, err = db.Exec(`
-CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, pw TEXT NOT NULL DEFAULT '', disabled INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS sessions(id_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, csrf TEXT NOT NULL, created INTEGER NOT NULL, last_seen INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS invites(token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS apikeys(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, provider TEXT NOT NULL, last4 TEXT NOT NULL, ct BLOB NOT NULL, saved INTEGER NOT NULL, invalid INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS deleted(user_id INTEGER PRIMARY KEY, at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS quotas(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, mb INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS failures(kind TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS failures_key ON failures(kind, key, at);`)
-	if err != nil {
+	s := &Store{db: db, path: path, Now: time.Now}
+	if err := s.migrate(); err != nil {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db: db, path: path, Now: time.Now}, nil
+	return s, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }

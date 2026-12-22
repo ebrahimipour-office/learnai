@@ -123,6 +123,14 @@ mv <old-id> <new-id>
 systemctl start learninghub
 ```
 
+### Upgrade and roll back
+
+Stop the service, replace the `hub` binary, start it. `accounts.db` is migrated at the first start (or `hub user`
+command) of the new version; the old file is saved first as `<base_dir>/.app/backup/pre-migrate-accounts-v<old>.db`,
+which is never pruned. A hub refuses to open an `accounts.db` with a newer schema than its own: to go back to an older
+version, stop the service, put that file back as `<base_dir>/accounts.db` (remove its `-wal`/`-shm`, `chown` it as above)
+and start the old binary. Account changes made since the upgrade are lost.
+
 `hub backup`, `hub migrate` and `hub rebuild` are for local mode and refuse to run here; each user's database is migrated
 when it is opened.
 
