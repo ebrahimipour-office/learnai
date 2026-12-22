@@ -91,3 +91,23 @@ func TestNotes(t *testing.T) {
 		t.Fatalf("IndexNotes: %d %v", k, err)
 	}
 }
+
+// CR-116: IndexNotes drops rows whose topic was deleted by an earlier merge.
+func TestIndexNotesDropsOrphans(t *testing.T) {
+	_, db := setup(t, md)
+	if _, err := db.Writer().Exec(`INSERT INTO note_fts (rowid, body) VALUES (999, 'old')`); err != nil {
+		t.Fatal(err)
+	}
+	root, err := fsx.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if _, err := topics.IndexNotes(context.Background(), db, root); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.Writer().QueryRow(`SELECT COUNT(*) FROM note_fts`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("orphan rows: %d %v", n, err)
+	}
+}

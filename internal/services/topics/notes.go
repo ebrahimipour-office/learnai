@@ -116,8 +116,11 @@ func indexNote(ctx context.Context, tx *sql.Tx, topicID int64, text string) erro
 }
 
 // IndexNotes indexes the notes of topics that have none in note_fts: after a rebuild, or notes
-// written before the index existed. Run at startup.
+// written before the index existed. It first drops the notes of topics that are gone (CR-116). Run at startup.
 func IndexNotes(ctx context.Context, db *store.DB, root *fsx.Root) (int, error) {
+	if _, err := db.Writer().ExecContext(ctx, `DELETE FROM note_fts WHERE rowid NOT IN (SELECT id FROM topics)`); err != nil {
+		return 0, err
+	}
 	rows, err := db.Writer().QueryContext(ctx, `SELECT id, dir_name FROM topics WHERE id NOT IN (SELECT rowid FROM note_fts)`)
 	if err != nil {
 		return 0, err
