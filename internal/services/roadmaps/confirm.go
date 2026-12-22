@@ -143,7 +143,7 @@ func (s *Service) ConfirmLinked(ctx context.Context, id string, links map[string
 				return err
 			}
 		}
-		choice, err := json.Marshal(Choice{Rule: d.Choice.Rule, Excluded: d.Choice.Excluded})
+		choice, err := json.Marshal(Choice{Rule: d.Choice.Rule, Excluded: d.Choice.Excluded, Links: links})
 		if err != nil {
 			return err
 		}

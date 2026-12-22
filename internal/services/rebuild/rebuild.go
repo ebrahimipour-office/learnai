@@ -14,8 +14,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 
@@ -37,6 +39,8 @@ var ErrNotEmpty = errors.New("rebuild: the database is not empty")
 var NotRecovered = []string{
 	"roadmap titles (set to the folder name) and target dates",
 	"topics archived by hand",
+	"renames linked in a re-import before links were saved (the old folder comes back as an archived topic)",
+	"topics merged by hand",
 	"lesson keywords",
 	"suggestions",
 	"lesson questions",
@@ -67,7 +71,9 @@ type candidate struct {
 	roadmapID, revID int64
 	sel              *roadmap.Selection
 	t                roadmap.Topic
-	parentKey        string // stable key of the kept topic above t (tree rule); "" = top level
+	keys             []string // every key its files may carry: current first, then legacy and earlier ones (CR-118)
+	slugs            []string // slugs its folder may have: a rename keeps the folder
+	parentKey        string   // stable key of the kept topic above t (tree rule); "" = top level
 	ord              int
 	active           bool // in the latest revision
 	used             bool
@@ -156,6 +162,7 @@ func (r *run) roadmaps() (map[string][]*candidate, error) {
 			continue
 		}
 		slug := path.Base(dir)
+		byKey := map[string]*candidate{} // this roadmap's topics; a later revision replaces an earlier entry
 		var rid int64
 		if err := r.tx.QueryRowContext(r.ctx, `INSERT INTO roadmaps (slug, title, select_rule) VALUES (?, ?, ?) RETURNING id`,
 			slug, slug, defaultRule).Scan(&rid); err != nil {
@@ -191,32 +198,51 @@ func (r *run) roadmaps() (map[string][]*candidate, error) {
 				continue
 			}
 			kept := roadmaps.KeptTopics(sel, choice.Excluded)
+			own := map[string]bool{}
+			for _, t := range kept {
+				own[t.StableKey] = true
+			}
+			next := maps.Clone(byKey) // links refer to the revision before
 			for i, t := range kept {
-				c := &candidate{roadmapID: rid, revID: revID, sel: sel, t: t, ord: i + 1, active: latest}
+				topicSlug, _ := roadmaps.TopicDir(1, t.Title)
+				c := &candidate{roadmapID: rid, revID: revID, sel: sel, t: t, ord: i + 1, active: latest,
+					keys: []string{t.StableKey}, slugs: []string{topicSlug}}
 				if t.Parent >= 0 {
 					c.parentKey = kept[t.Parent].StableKey
 				}
-				// A later revision replaces the same key's entry from an earlier one of this roadmap.
-				list := cands[t.StableKey]
-				if k := len(list) - 1; k >= 0 && list[k].roadmapID == rid {
-					list[k] = c
-				} else {
-					list = append(list, c)
-				}
-				cands[t.StableKey] = list
 				if t.LegacyKey != "" && t.LegacyKey != t.StableKey {
-					listLegacy := cands[t.LegacyKey]
-					if k := len(listLegacy) - 1; k >= 0 && listLegacy[k].roadmapID == rid {
-						listLegacy[k] = c
-					} else {
-						listLegacy = append(listLegacy, c)
-					}
-					cands[t.LegacyKey] = listLegacy
+					c.keys = append(c.keys, t.LegacyKey)
+				}
+				// The same topic in an earlier revision, under this key or the one it was renamed from (CR-118).
+				if o := byKey[t.StableKey]; o != nil && o.t.StableKey == t.StableKey {
+					c.inherit(o)
+				}
+				if o := byKey[choice.Links[t.StableKey]]; o != nil {
+					c.inherit(o)
+				}
+				// An earlier key that is again a topic of its own belongs to that one.
+				c.keys = slices.DeleteFunc(c.keys, func(k string) bool { return k != t.StableKey && own[k] })
+				for _, k := range c.keys {
+					next[k] = c
 				}
 			}
+			byKey = next
+		}
+		for k, c := range byKey {
+			cands[k] = append(cands[k], c)
 		}
 	}
 	return cands, nil
+}
+
+// inherit adds the keys and folder slugs of o, the same topic in an earlier revision.
+func (c *candidate) inherit(o *candidate) {
+	for _, k := range o.keys {
+		if !slices.Contains(c.keys, k) {
+			c.keys = append(c.keys, k)
+		}
+	}
+	c.slugs = append(c.slugs, o.slugs...)
 }
 
 // choice reads the Choice confirmed with revision rel; without a readable one (an import older than
@@ -278,7 +304,6 @@ func (r *run) topics(cands map[string][]*candidate) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	slugOf := func(c *candidate) string { s, _ := roadmaps.TopicDir(1, c.t.Title); return s }
 	maxSeq := 0
 	var fallbackRoadmap int64
 	for _, e := range entries {
@@ -302,7 +327,7 @@ func (r *run) topics(cands map[string][]*candidate) error {
 		var match *candidate
 		pick := func(list []*candidate, need func(*candidate) bool) {
 			for _, c := range list {
-				if !c.used && need(c) && (match == nil || (slugOf(c) == m[2] && slugOf(match) != m[2])) {
+				if !c.used && need(c) && (match == nil || (slices.Contains(c.slugs, m[2]) && !slices.Contains(match.slugs, m[2]))) {
 					match = c
 				}
 			}
@@ -311,13 +336,15 @@ func (r *run) topics(cands map[string][]*candidate) error {
 			pick(cands[key], func(*candidate) bool { return true })
 		} else {
 			for _, list := range cands {
-				pick(list, func(c *candidate) bool { return slugOf(c) == m[2] })
+				pick(list, func(c *candidate) bool { return slices.Contains(c.slugs, m[2]) })
 			}
 		}
 
 		var topicID int64
+		keys := []string{key}
 		if match != nil {
 			match.used = true
+			keys = match.keys
 			if topicID, err = r.insertTopic(match, m[2], dir); err != nil {
 				return err
 			}
@@ -352,7 +379,7 @@ func (r *run) topics(cands map[string][]*candidate) error {
 			}
 			r.rep.Topics++
 		}
-		if err := r.contents(topicID, dir, key); err != nil {
+		if err := r.contents(topicID, dir, keys); err != nil {
 			return err
 		}
 	}
@@ -362,6 +389,7 @@ func (r *run) topics(cands map[string][]*candidate) error {
 	for _, list := range cands {
 		for _, c := range list {
 			if !c.used && c.active {
+				c.used = true // it may be listed under several keys
 				rest = append(rest, c)
 			}
 		}
@@ -461,7 +489,7 @@ func (r *run) own(fileID, ownerID int64) error {
 }
 
 // contents records the chapter text, lesson versions, exercise sets and attempts found in topics/<dir>.
-func (r *run) contents(topicID int64, dir, key string) error {
+func (r *run) contents(topicID int64, dir string, keys []string) error {
 	if err := r.sources(topicID, dir); err != nil {
 		return err
 	}
@@ -473,7 +501,7 @@ func (r *run) contents(topicID int64, dir, key string) error {
 		return err
 	}
 	for i, p := range manifests {
-		if err := r.set(topicID, dir, key, num[p], p, i == len(manifests)-1); err != nil {
+		if err := r.set(topicID, dir, keys, num[p], p, i == len(manifests)-1); err != nil {
 			return err
 		}
 	}
@@ -551,7 +579,7 @@ func (r *run) lessons(topicID int64, dir string) error {
 
 // set records exercises/v<v> with its exercises and attempts. A manifest that is invalid or
 // belongs to another topic is skipped with a warning (its attempts cannot be tied to exercises).
-func (r *run) set(topicID int64, dir, key string, v int, manifestRel string, current bool) error {
+func (r *run) set(topicID int64, dir string, keys []string, v int, manifestRel string, current bool) error {
 	b, err := r.root.ReadFile(manifestRel)
 	if err != nil {
 		return err
@@ -564,7 +592,7 @@ func (r *run) set(topicID int64, dir, key string, v int, manifestRel string, cur
 	if err := json.Unmarshal(b, &m); err != nil {
 		return err
 	}
-	if m.Topic.StableKey != key || m.Set.Version != v {
+	if !slices.Contains(keys, m.Topic.StableKey) || m.Set.Version != v {
 		r.warn("%s: belongs to topic %s set v%d, skipped", manifestRel, m.Topic.StableKey, m.Set.Version)
 		return nil
 	}
@@ -600,7 +628,7 @@ func (r *run) set(topicID int64, dir, key string, v int, manifestRel string, cur
 		}
 		// The template's starter code exists only in the database: this is exact for exercises
 		// without one; otherwise a still-untouched answer will show as answered.
-		tpl := string(fsx.GenerateAnswerTemplate(key, v, ex.ID, ex.Title, ex.Answer.Ext, ""))
+		tpl := string(fsx.GenerateAnswerTemplate(m.Topic.StableKey, v, ex.ID, ex.Title, ex.Answer.Ext, ""))
 		deps, _ := json.Marshal(ex.ExternalKnowledge)
 		if ex.ExternalKnowledge == nil {
 			deps = []byte("[]")
@@ -616,10 +644,10 @@ func (r *run) set(topicID int64, dir, key string, v int, manifestRel string, cur
 			return err
 		}
 	}
-	return r.attempts(topicID, dir, key, v, setID, exIDs)
+	return r.attempts(topicID, dir, keys, v, setID, exIDs)
 }
 
-func (r *run) attempts(topicID int64, dir, key string, v int, setID int64, exIDs map[string]int64) error {
+func (r *run) attempts(topicID int64, dir string, keys []string, v int, setID int64, exIDs map[string]int64) error {
 	results, num, err := r.numbered(path.Join("topics", dir, "reports", fmt.Sprintf("v%d", v), "attempt-*", "result.json"), dirBase, "attempt-%d")
 	if err != nil {
 		return err
@@ -641,7 +669,7 @@ func (r *run) attempts(topicID int64, dir, key string, v int, setID int64, exIDs
 			return err
 		}
 		k := num[p]
-		if res.Topic.StableKey != key || res.SetVersion != v || res.AttemptNo != k {
+		if !slices.Contains(keys, res.Topic.StableKey) || res.SetVersion != v || res.AttemptNo != k {
 			r.warn("%s: belongs to topic %s v%d attempt-%d, skipped", p, res.Topic.StableKey, res.SetVersion, res.AttemptNo)
 			continue
 		}

@@ -168,3 +168,119 @@ func TestRebuildKeepsTreeParents(t *testing.T) {
 		t.Errorf("after rebuild:\n%s\n%s\nwant:\n%s\n%s", gotTopics, gotRule, wantTopics, wantRule)
 	}
 }
+
+// CR-118: a topic renamed twice through links stays one topic in its old folder, with the sets of every key.
+func TestRebuildKeepsLinkedRenames(t *testing.T) {
+	base := t.TempDir()
+	dbPath := filepath.Join(base, "app.db")
+	db, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := fsx.OpenRoot(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	ctx := context.Background()
+	s := roadmaps.NewService(db, root)
+	src := func(names ...string) []byte {
+		return []byte("# Go\n\n## Basics\n\n### " + strings.Join(names, "\n\n### ") + "\n")
+	}
+	id, err := s.CreateDraft(ctx, "go.md", src("Types", "Loops", "Maps"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rid, _, err := s.Confirm(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rename := func(content []byte, links map[string]string) { // links: new title -> old title
+		t.Helper()
+		id, err := s.CreateReimport(ctx, rid, "go.md", content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := s.Draft(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		diff, err := s.Diff(ctx, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys := map[string]string{}
+		for _, n := range diff.New {
+			for _, g := range diff.Gone {
+				if links[n.Title] == g.Title {
+					keys[n.Key] = g.Key
+				}
+			}
+		}
+		if len(keys) != len(links) {
+			t.Fatalf("setup: links %v of %+v", keys, diff)
+		}
+		if _, _, err := s.ConfirmLinked(ctx, id, keys); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addSet := func(v int) { // a set under the key the topic has now
+		t.Helper()
+		var key string
+		if err := db.Writer().QueryRow(`SELECT stable_key FROM topics WHERE dir_name = '02-loops'`).Scan(&key); err != nil {
+			t.Fatal(err)
+		}
+		m := fmt.Sprintf(`{"schema_version":1,"topic":{"stable_key":%q,"title":"x"},
+			"set":{"version":%d,"rubric_version":1,"created_at":"2026-11-01T10:00:00Z","generator":{"adapter":"agy","model":"m1","skill":"exercises","skill_version":"1"}},
+			"exercises":[{"id":"q01","order":1,"title":"One","type":"coding","difficulty":"easy","weight":1,"answer":{"slug":"one","ext":".go","file_name":"q01-one.go"}}]}`, key, v)
+		res := fmt.Sprintf(`{"schema_version":1,"topic":{"stable_key":%q,"title":"x"},"set_version":%d,"attempt_no":1,"mode":"full",
+			"rubric_version":1,"started_at":"2026-11-02T10:00:00Z","finished_at":"2026-11-02T10:05:00Z",
+			"evaluator":{"adapter":"agy","model":"m1","skill":"evaluate","skill_version":"2"},
+			"items":[{"exercise_id":"q01","weight":1,"status":"unanswered","score":0}],
+			"aggregate":{"weighted_score":0,"answered_count":0,"total_count":1,"partial":true,
+			 "formula":"sum(weight_i*score_i)/sum(weight_i); unanswered=0","computed_by":"app"}}`, key, v)
+		for rel, body := range map[string]string{
+			fmt.Sprintf("topics/02-loops/exercises/v%d/manifest.json", v):       m,
+			fmt.Sprintf("topics/02-loops/reports/v%d/attempt-1/result.json", v): res,
+		} {
+			if err := root.WriteNew(rel, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := root.WriteNew("topics/01-types/lesson/lesson.md", []byte("# Types\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	addSet(1)
+	// Types has only a lesson: its folder is found by the old title's slug. Maps gets no files at all.
+	rename(src("Type", "Loop", "Map"), map[string]string{"Type": "Types", "Loop": "Loops", "Map": "Maps"})
+	addSet(2)
+	rename(src("Type", "Looping", "Map"), map[string]string{"Looping": "Loop"})
+	addSet(3)
+
+	wantTopics, _ := topicRows(t, db)
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	os.RemoveAll(filepath.Join(base, "topics", "03-maps"))
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		os.Remove(dbPath + suffix)
+	}
+	db, err = store.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	rep, err := rebuild.Run(ctx, db, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := topicRows(t, db)
+	// Without its folder, Map is inserted once, under a folder named after its new title.
+	if want := strings.Replace(wantTopics, "03-maps", "03-map", 1); got != want {
+		t.Errorf("after rebuild:\n%s\nwant:\n%s", got, want)
+	}
+	if rep.Sets != 3 || rep.Attempts != 3 {
+		t.Errorf("sets %d attempts %d, want 3 and 3; warnings: %v", rep.Sets, rep.Attempts, rep.Warnings)
+	}
+}
