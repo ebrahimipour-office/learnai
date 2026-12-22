@@ -43,6 +43,9 @@ func TestAIKeyGateAndPage(t *testing.T) {
 		t.Errorf("reading without a key: %d", rec.Code)
 	}
 
+	if rec := e.post("/settings/ai", url.Values{"key": {"   "}}, false); rec.Code != http.StatusUnprocessableEntity || k.ok {
+		t.Errorf("key of spaces: %d, stored=%v", rec.Code, k.ok) // CR-96: rejected before Save
+	}
 	k.saveErr = ai.ErrAuthRequired
 	rec = e.post("/settings/ai", url.Values{"key": {"sk-ant-REJECTED9999"}}, false)
 	if rec.Code != http.StatusUnprocessableEntity || strings.Contains(rec.Body.String(), "REJECTED9999") || k.ok {

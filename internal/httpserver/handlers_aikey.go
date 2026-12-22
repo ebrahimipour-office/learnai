@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"learninghub/internal/accounts"
 	"learninghub/internal/ai"
@@ -44,7 +45,7 @@ func (a *app) aiKeyPage(w http.ResponseWriter, status int, errMsg string) {
 func (a *app) showAIKey(w http.ResponseWriter, r *http.Request) { a.aiKeyPage(w, http.StatusOK, "") }
 
 func (a *app) saveAIKey(w http.ResponseWriter, r *http.Request) {
-	key := r.FormValue("key")
+	key := strings.TrimSpace(r.FormValue("key")) // spaces only must not reach the probe (CR-96)
 	if key == "" || len(key) > 512 {
 		a.aiKeyPage(w, http.StatusUnprocessableEntity, a.t("aikey.err.empty"))
 		return

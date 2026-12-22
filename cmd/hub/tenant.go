@@ -45,6 +45,7 @@ type tenant struct {
 	runner   *jobs.Runner
 	h        http.Handler
 	last     atomic.Int64 // unix nanos of the last request
+	inflight atomic.Int64 // requests using the tenant; the idle sweep leaves it open while > 0 (CR-99)
 	cancel   context.CancelFunc
 	bg       sync.WaitGroup
 	closeOne sync.Once
@@ -98,11 +99,13 @@ func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 		runner.Log = slog.With("user", uid)
 	}
 	runner.Files = root
+	var admit func(int64) error
 	if uid > 0 {
 		runner.Global = globalSlots(cfg.Server.MaxConcurrentJobs)
 		if q := cfg.Server.DiskQuotaMB << 20; q > 0 {
-			admit := quota(cfg.BaseDir, q)
-			runner.Admit, drafts.Admit = admit, admit
+			admit = quota(cfg.BaseDir, q)
+			job := func() error { return admit(0) }
+			runner.Admit, drafts.Admit = job, job
 		}
 	}
 	runner.AutoRetry, runner.RetryDelay = cfg.Jobs.AutoRetry, cfg.Jobs.RetryDelay
@@ -166,7 +169,7 @@ func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 	topicsSvc := topics.NewService(db, root)
 	topicsSvc.Retention = cfg.Review.Retention
 	t.h = httpserver.NewHandler(sm, drafts, topicsSvc, runner, root,
-		httpserver.Settings{DB: db, Server: server, Keys: keys, Adapter: adapter, Switch: sw, Model: cfg.Adapter.Model, SkipPermissions: cfg.Adapter.SkipPermissions, Exercises: cfg.Exercises, MaxAnswerBytes: cfg.Limits.MaxAnswerBytes, MaxViewBytes: cfg.Limits.MaxRoadmapBytes, Editor: cfg.Editor.Command, Review: cfg.Review, Maintenance: maint, CompileCheck: cfg.Evaluation.CompileCheck || cfg.Evaluation.RunTests, RunTests: cfg.Evaluation.RunTests, TokenBudget: cfg.Jobs.DailyTokenBudget, BatchMax: cfg.Jobs.BatchMax, UILanguage: cfg.UILanguage, ContentLanguage: cfg.Language})
+		httpserver.Settings{DB: db, Server: server, Keys: keys, Adapter: adapter, Switch: sw, Model: cfg.Adapter.Model, SkipPermissions: cfg.Adapter.SkipPermissions, Exercises: cfg.Exercises, MaxAnswerBytes: cfg.Limits.MaxAnswerBytes, Admit: admit, MaxViewBytes: cfg.Limits.MaxRoadmapBytes, Editor: cfg.Editor.Command, Review: cfg.Review, Maintenance: maint, CompileCheck: cfg.Evaluation.CompileCheck || cfg.Evaluation.RunTests, RunTests: cfg.Evaluation.RunTests, TokenBudget: cfg.Jobs.DailyTokenBudget, BatchMax: cfg.Jobs.BatchMax, UILanguage: cfg.UILanguage, ContentLanguage: cfg.Language})
 	t.touch()
 	if !run {
 		return t, nil
@@ -276,15 +279,34 @@ func newManager(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 	return &manager{cfg: cfg, sm: sm, ctx: ctx, guest: g, idle: 30 * time.Minute, ts: map[int64]*tenant{}}, nil
 }
 
+var errInUse = errors.New("tenant in use")
+
 func (m *manager) dir(id int64) string {
 	return filepath.Join(m.cfg.BaseDir, "users", strconv.FormatInt(id, 10))
 }
 
+// highestUserDir is the largest id with a folder under <base>/users; 0 when there is none.
+func highestUserDir(base string) int64 {
+	var hi int64
+	ents, _ := os.ReadDir(filepath.Join(base, "users"))
+	for _, e := range ents {
+		if id, err := strconv.ParseInt(e.Name(), 10, 64); err == nil && id > hi {
+			hi = id
+		}
+	}
+	return hi
+}
+
 // get opens the user's tenant on first use; its runner then picks up whatever is queued in that folder.
-func (m *manager) get(id int64) (*tenant, error) {
+// hold counts a request in flight (under m.mu, so the sweep cannot close the tenant in between); the
+// caller then decrements t.inflight when done.
+func (m *manager) get(id int64, hold bool) (*tenant, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if t := m.ts[id]; t != nil {
+		if hold {
+			t.inflight.Add(1)
+		}
 		return t, nil
 	}
 	if err := os.MkdirAll(m.dir(id), 0o700); err != nil {
@@ -297,6 +319,9 @@ func (m *manager) get(id int64) (*tenant, error) {
 		return nil, fmt.Errorf("opening data of user %d: %w", id, err)
 	}
 	m.ts[id] = t
+	if hold {
+		t.inflight.Add(1)
+	}
 	return t, nil
 }
 
@@ -306,12 +331,13 @@ func (m *manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.guest.h.ServeHTTP(w, r)
 		return
 	}
-	t, err := m.get(id)
+	t, err := m.get(id, true)
 	if err != nil {
 		slog.Error("Opening user data failed", "error", err)
 		http.Error(w, "Service unavailable", http.StatusServiceUnavailable)
 		return
 	}
+	defer t.inflight.Add(-1)
 	t.touch()
 	t.h.ServeHTTP(w, r)
 }
@@ -345,8 +371,11 @@ func (m *manager) sweep(acc *accounts.Store) {
 		}
 		err := t.runner.WithIdle(m.ctx, func() error {
 			m.mu.Lock()
+			defer m.mu.Unlock()
+			if t.inflight.Load() > 0 || time.Since(time.Unix(0, t.last.Load())) <= m.idle {
+				return errInUse // a request arrived since the scan
+			}
 			delete(m.ts, id)
-			m.mu.Unlock()
 			return nil
 		})
 		if err == nil {
@@ -384,7 +413,7 @@ func (m *manager) start(acc *accounts.Store) {
 	if us, err := acc.List(); err == nil {
 		for _, u := range us {
 			if _, err := os.Stat(m.dir(u.ID)); err == nil && !u.Disabled {
-				if _, err := m.get(u.ID); err != nil {
+				if _, err := m.get(u.ID, false); err != nil {
 					slog.Error("Reopening user data failed", "user", u.ID, "error", err)
 				}
 			}

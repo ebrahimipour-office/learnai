@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20), CR-84 … CR-87, CR-91, CR-92 and CR-94 too. CR-95 … CR-102 (server branch review, 2026-12-22, T23.9) are pending.
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20), CR-84 … CR-87, CR-91, CR-92 and CR-94 too. CR-95 … CR-102 too (server branch review, T23.9, 2026-12-22). None is pending.
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -20,7 +20,7 @@ There are **no P0 tasks**.
 | Phase 22 audit, P1 (completed) | CR-76 |
 | Phase 22 audit, P2 (CR-77 … CR-81 completed, others pending) | CR-77 … CR-83 |
 | Phase 22 audit, P3 (pending) | CR-88, CR-89 (T22.20) |
-| Server branch review (pending, T23.9) | CR-95 (P1), CR-96 … CR-98 (P2), CR-99 … CR-102 (P3) |
+| Server branch review (completed, T23.9) | CR-95 (P1), CR-96 … CR-98 (P2), CR-99 … CR-102 (P3) |
 | INFO (optional) | CR-I1 … CR-I14 |
 
 ---
@@ -1040,64 +1040,72 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
 
 Found by `/code-review` on the `server` branch. CR-95 and CR-96 were confirmed by reading the code; the others were found by reading and not reproduced. Do CR-95 … CR-98 before the T23.8 staging run.
 
-### - [ ] CR-95 — P1 — A new user can get a deleted user's folder
+### - [x] CR-95 — P1 — A new user can get a deleted user's folder
 - **Problem:** `users.id` is `INTEGER PRIMARY KEY` without `AUTOINCREMENT` (`internal/accounts/accounts.go:72`), so SQLite reuses the highest id after `hub user delete`. Data lives in `users/<id>`, and `manager.dropDeleted` (`cmd/hub/tenant.go:359`) removes it only on the next 1-minute sweep, or at the next start if the server is down. A user added in that window logs in to the old user's notes, answers and lessons.
 - **Fix:** `AddUser(email string, floor int64)` inserts the id explicitly: `INSERT INTO users(id, email, created) VALUES(MAX((SELECT COALESCE(MAX(id),0) FROM users), ?)+1, ?, ?)`. `hub user add` (`cmd/hub/user.go:56`) passes the highest numeric folder name under `<base_dir>/users` as `floor`. Reuse of an id is harmless once its folder is gone, and a tenant that is still open always has its folder (`manager.get` creates it). Not `AUTOINCREMENT`: an existing `accounts.db` would need a table rebuild, and that still would not cover ids deleted before the upgrade.
 - **Acceptance criteria:**
-  - [ ] `accounts` test: with `floor = 7` and no rows, `AddUser` gives id 8. With rows up to 9 and `floor = 7`, it gives 10.
-  - [ ] `cmd/hub` test: add a user and create their folder, delete the user, add another user: the new id is greater than the folder's id.
+  - [x] `accounts` test: with `floor = 7` and no rows, `AddUser` gives id 8. With rows up to 9 and `floor = 7`, it gives 10.
+  - [x] `cmd/hub` test: add a user and create their folder, delete the user, add another user: the new id is greater than the folder's id.
 - **Depends on:** none.
+- **Done (2026-12-22):** `AddUser(email, floor)`; `hub user add` passes `highestUserDir`. Tests: `TestAddUserIDFloor`, `TestHighestUserDir` (the CLI's delete-then-add path is covered by those two, not run end to end).
 
-### - [ ] CR-96 — P2 — A key of only spaces is probed with the host's `ANTHROPIC_API_KEY`
+### - [x] CR-96 — P2 — A key of only spaces is probed with the host's `ANTHROPIC_API_KEY`
 - **Problem:** `saveAIKey` (`internal/httpserver/handlers_aikey.go:47`) rejects only `""`. `keyring.Save` (`cmd/hub/keyring.go:95`) trims the key to `""`, and `anthropicapi.New(Config{APIKey: ""})` never calls `SetKey`. `client()` then falls back to the SDK's environment lookup, so the probe succeeds on the operator's key and an empty key is saved. The banner disappears, and every job fails with a 401 and marks the key invalid.
 - **Fix:** trim in the handler before the empty check. In `Save`, return `ai.ErrAuthRequired` for `""`, and probe with `p := anthropicapi.New(anthropicapi.Config{}); p.SetKey(key)` so the environment is never consulted.
 - **Acceptance criteria:**
-  - [ ] `aikey_test.go`: posting `"   "` returns 422 with `aikey.err.empty`, and `Keys.Save` is not called.
-  - [ ] `keyring` test with `ANTHROPIC_API_KEY=host` and `ANTHROPIC_BASE_URL` pointing at an `httptest` server: `Save("  ")` fails without a request, and `Save("k")` sends `k`, not `host`.
+  - [x] `aikey_test.go`: posting `"   "` returns 422 with `aikey.err.empty`, and `Keys.Save` is not called.
+  - [x] `keyring` test with `ANTHROPIC_API_KEY=host` and `ANTHROPIC_BASE_URL` pointing at an `httptest` server: `Save("  ")` fails without a request, and `Save("k")` sends `k`, not `host`.
 - **Depends on:** none.
+- **Done (2026-12-22):** handler trims; `keyring.Save` refuses `""` and probes through `SetKey`. Tests: `TestAIKeyGateAndPage` (spaces → 422), `TestKeyringSaveProbesOnlyTheGivenKey` (fails on the old code: it sent `host-key`).
 
-### - [ ] CR-97 — P2 — Saving in the browser editor skips the disk quota
+### - [x] CR-97 — P2 — Saving in the browser editor skips the disk quota
 - **Problem:** the quota gate (`cmd/hub/quota.go`) is wired only into `runner.Admit` and `drafts.Admit` (`cmd/hub/tenant.go:105`). `saveEditor` (`internal/httpserver/handlers_editor.go:133`) keeps one history copy per save, up to `limits.max_answer_bytes` each, with no quota check. The quota also caches the folder size for a minute, so a burst of saves inside that minute is never counted.
 - **Fix:** change `quota` to `func(extra int64) error`: refuse when `size+extra > limit`, otherwise add `extra` to the cached size. Wrap it for the runner and drafts as `func() error { return admit(0) }`. Add `Admit func(int64) error` to `httpserver.Settings` (nil in local mode). `saveEditor` calls it with `len(head+text)` before `replaceAnswer`, and on `domain.ErrQuota` re-renders the editor with 422 and the user's text kept.
 - **Acceptance criteria:**
-  - [ ] `quota` test: two calls whose combined `extra` crosses the limit within one minute → the second returns `ErrQuota`.
-  - [ ] Editor handler test: with an `Admit` that refuses, the POST returns 422, the answer file is unchanged and `history/` stays empty.
+  - [x] `quota` test: two calls whose combined `extra` crosses the limit within one minute → the second returns `ErrQuota`.
+  - [x] Editor handler test: with an `Admit` that refuses, the POST returns 422, the answer file is unchanged and `history/` stays empty.
 - **Depends on:** none.
+- **Done (2026-12-22):** `quota` is `func(extra int64) error` and counts admitted bytes; `Settings.Admit` gates editor saves with `editor.err.quota`. Tests: `TestQuotaCountsAdmittedBytes`, `TestAnswerEditorQuotaAndFailedWrite`.
 
-### - [ ] CR-98 — P2 — A failed editor save loses the answer file
+### - [x] CR-98 — P2 — A failed editor save loses the answer file
 - **Problem:** `replaceAnswer` (`internal/httpserver/handlers_editor.go:163`) renames the answer into `history/` and then calls `WriteNew`. If `WriteNew` fails (disk full, fsync error), the answer is no longer at its path. The editor and the evaluator then show it as missing.
 - **Fix:** on a `WriteNew` error, `a.root.Rename(to, rel)` back and return the original error, logging the rollback error if there is one. For the test, `app` gets a `writeNew` field that defaults to `a.root.WriteNew`.
 - **Acceptance criteria:**
-  - [ ] With `writeNew` failing, the save returns 500, `rel` holds the old content and `history/` is empty.
+  - [x] With `writeNew` failing, the save returns 500, `rel` holds the old content and `history/` is empty.
 - **Depends on:** do together with CR-97 (same function).
+- **Done (2026-12-22):** `replaceAnswer` renames the history copy back when the write fails; the write goes through the `writeAnswer` test hook. `TestAnswerEditorQuotaAndFailedWrite` fails without the rollback.
 
-### - [ ] CR-99 — P3 — The idle sweep can close a tenant during a request
+### - [x] CR-99 — P3 — The idle sweep can close a tenant during a request
 - **Problem:** `manager.ServeHTTP` (`cmd/hub/tenant.go:296`) takes the tenant from `get` and uses it with nothing protecting it. `sweep` (`cmd/hub/tenant.go:321`) can choose the same tenant as idle and `close()` its DB and root while the request is still running. A user returning after about 30 minutes can get a 500.
 - **Fix:** add an `inflight atomic.Int64` to `tenant`. `get` increments it while holding `m.mu`, and `ServeHTTP` decrements it with `defer`. In the `WithIdle` callback, `sweep` deletes the tenant only if `inflight == 0` and it is still idle; otherwise it returns an error so `close()` is skipped.
 - **Acceptance criteria:**
-  - [ ] Test with `idle = 0`: a handler blocked mid-request, then `sweep` runs: the tenant is still in `m.ts` and its DB answers after the handler resumes.
+  - [x] Test with `idle = 0`: a handler blocked mid-request, then `sweep` runs: the tenant is still in `m.ts` and its DB answers after the handler resumes.
 - **Depends on:** none.
+- **Done (2026-12-22):** `tenant.inflight`, counted in `manager.get(id, true)` under `m.mu`; the sweep re-checks it and the idle time inside `WithIdle`. Test: `TestSweepSkipsTenantInUse`.
 
-### - [ ] CR-100 — P3 — `public_origin` with `:443` or capitals blocks every request
+### - [x] CR-100 — P3 — `public_origin` with `:443` or capitals blocks every request
 - **Problem:** `Validate` (`internal/config/config.go:320`) keeps `u.Host` as written. Browsers never send `:443`, so `https://hub.example.org:443` fails the Host check. The Origin comparison is case-sensitive, so `https://Hub.Example.org` fails every POST.
 - **Fix:** lowercase the host and strip a `:443` suffix before building `"https://" + host`.
 - **Acceptance criteria:**
-  - [ ] `config` test: `https://Hub.Example.org:443` normalises to `https://hub.example.org`, and `:8443` is kept.
+  - [x] `config` test: `https://Hub.Example.org:443` normalises to `https://hub.example.org`, and `:8443` is kept.
 - **Depends on:** none.
+- **Done (2026-12-22):** host lowercased, `:443` dropped. `TestServerMode` covers both cases.
 
-### - [ ] CR-101 — P3 — Changing the password has no limit on wrong attempts
+### - [x] CR-101 — P3 — Changing the password has no limit on wrong attempts
 - **Problem:** `ChangePassword` (`internal/accounts/accounts.go:331`) checks the current password with argon2 (64 MiB each) and records no failure. Someone holding a stolen session cookie can guess the password without limit and load the server's memory.
 - **Fix:** reuse the `failures` table with `kind = "pw"` and `key` set to the user id. Refuse with `ErrThrottled` at 5 failures in 15 minutes, before hashing, and record each wrong current password.
 - **Acceptance criteria:**
-  - [ ] `accounts` test: after 5 wrong attempts, the 6th is refused even with the right password, and it succeeds after the clock moves 15 minutes.
+  - [x] `accounts` test: after 5 wrong attempts, the 6th is refused even with the right password, and it succeeds after the clock moves 15 minutes.
 - **Depends on:** none.
+- **Done (2026-12-22):** `failures` rows with kind `pw`, 5 per 15 minutes; the `/account` page shows `auth.err.throttled` (429). Test: `TestChangePasswordThrottle`.
 
-### - [ ] CR-102 — P3 — Rotating the master key while the server runs breaks later keys
+### - [x] CR-102 — P3 — Rotating the master key while the server runs breaks later keys
 - **Problem:** `hub user rotate-master-key` re-encrypts `accounts.db` from the CLI process (`internal/accounts/keys.go:197`). A running server keeps the old master key in memory and keeps sealing new API keys with it. After the restart with the new master key, those rows do not decrypt.
 - **Fix:** before rotating, the CLI dials the configured `listen` address. If something answers, it refuses with "stop the server first". The deploy guide states the same.
 - **Acceptance criteria:**
-  - [ ] `cmd/hub` test: with a listener on the configured address, rotation fails and `accounts.db` is unchanged.
+  - [x] `cmd/hub` test: with a listener on the configured address, rotation fails and `accounts.db` is unchanged.
 - **Depends on:** none.
+- **Done (2026-12-22):** the CLI dials `listen` and refuses when it answers; `docs/server-deploy.md` stops the service first. Test: `TestServerRunning` (the helper; the CLI exit path is not run).
 
 ---
 

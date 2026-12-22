@@ -21,7 +21,7 @@ func open(t *testing.T) (*Store, *time.Time) {
 
 func newUser(t *testing.T, s *Store, email, pw string) {
 	t.Helper()
-	inv, err := s.AddUser(email)
+	inv, err := s.AddUser(email, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,8 +32,8 @@ func newUser(t *testing.T, s *Store, email, pw string) {
 
 func TestInviteIsSingleUseAndExpires(t *testing.T) {
 	s, now := open(t)
-	inv, _ := s.AddUser("A@x.org")
-	if _, err := s.AddUser("a@x.org"); !errors.Is(err, ErrExists) {
+	inv, _ := s.AddUser("A@x.org", 0)
+	if _, err := s.AddUser("a@x.org", 0); !errors.Is(err, ErrExists) {
 		t.Errorf("duplicate email (case): %v", err)
 	}
 	if err := s.RedeemInvite(inv, "short"); !errors.Is(err, ErrPassword) {
@@ -140,5 +140,56 @@ func TestSessionExpiryDisableAndPasswordChange(t *testing.T) {
 	}
 	if l, _ := s.List(); len(l) != 0 {
 		t.Errorf("after delete: %v", l)
+	}
+}
+
+// CR-95: a new id is above every live id and above floor (the highest user folder on disk).
+func TestAddUserIDFloor(t *testing.T) {
+	s, _ := open(t)
+	id := func(email string) int64 {
+		t.Helper()
+		us, _ := s.List()
+		for _, u := range us {
+			if u.Email == email {
+				return u.ID
+			}
+		}
+		t.Fatalf("%s not found", email)
+		return 0
+	}
+	if _, err := s.AddUser("a@x.org", 7); err != nil {
+		t.Fatal(err)
+	}
+	if got := id("a@x.org"); got != 8 {
+		t.Errorf("first id with floor 7: %d, want 8", got)
+	}
+	s.AddUser("b@x.org", 0)
+	if got := id("b@x.org"); got != 9 {
+		t.Errorf("id after 8 with floor 0: %d, want 9", got)
+	}
+	s.Delete("b@x.org")
+	s.AddUser("c@x.org", 9) // b's folder still on disk
+	if got := id("c@x.org"); got != 10 {
+		t.Errorf("deleted user's id reused: %d, want 10", got)
+	}
+}
+
+// CR-101: wrong current passwords are throttled per user, like failed logins.
+func TestChangePasswordThrottle(t *testing.T) {
+	s, now := open(t)
+	newUser(t, s, "a@x.org", "right-password")
+	us, _ := s.List()
+	id := us[0].ID
+	for i := 0; i < 5; i++ {
+		if _, _, err := s.ChangePassword(id, "wrong-password", "new-password-1"); !errors.Is(err, ErrBadLogin) {
+			t.Fatalf("attempt %d: %v", i+1, err)
+		}
+	}
+	if _, _, err := s.ChangePassword(id, "right-password", "new-password-1"); !errors.Is(err, ErrThrottled) {
+		t.Fatalf("6th attempt with the right password: %v, want ErrThrottled", err)
+	}
+	*now = now.Add(failWindow + time.Second)
+	if _, _, err := s.ChangePassword(id, "right-password", "new-password-1"); err != nil {
+		t.Fatalf("after the window: %v", err)
 	}
 }

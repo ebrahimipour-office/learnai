@@ -860,6 +860,7 @@ var en = map[string]string{
 	"editor.hint":                     "Saving keeps your previous version in the history folder of the answers.",
 	"editor.err.text":                 "The answer must be plain UTF-8 text.",
 	"editor.err.size":                 "The answer is larger than %d bytes.",
+	"editor.err.quota":                "Your disk space is full. Delete something first, then save again.",
 	"aikey.title":                     "AI service",
 	"aikey.banner":                    "Add your Anthropic API key to use AI features.",
 	"aikey.need":                      "Add a valid API key first.",

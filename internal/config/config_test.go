@@ -611,6 +611,15 @@ func TestServerMode(t *testing.T) {
 	if c.Server.PublicOrigin != "https://hub.example.org" || c.Editor.Command != "" || c.Evaluation.RunTests || c.Evaluation.CompileCheck {
 		t.Errorf("server mode not normalised: %+v", c)
 	}
+	for in, want := range map[string]string{ // CR-100
+		"https://Hub.Example.org:443":  "https://hub.example.org",
+		"https://hub.example.org:8443": "https://hub.example.org:8443",
+	} {
+		c.Server.PublicOrigin = in
+		if err := c.Validate(); err != nil || c.Server.PublicOrigin != want {
+			t.Errorf("public_origin %q → %q (%v), want %q", in, c.Server.PublicOrigin, err, want)
+		}
+	}
 	for _, bad := range []string{"", "http://hub.example.org", "https://hub.example.org/app", "hub.example.org"} {
 		c.Server.PublicOrigin = bad
 		if c.Validate() == nil {

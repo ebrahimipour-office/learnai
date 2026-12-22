@@ -317,7 +317,8 @@ func (c *Config) Validate() error {
 		if err != nil || u.Scheme != "https" || u.Host == "" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" {
 			return fmt.Errorf("server.public_origin must be https://host[:port], got %q", c.Server.PublicOrigin)
 		}
-		c.Server.PublicOrigin = "https://" + u.Host
+		// browsers send the host lowercase and without the default port (CR-100)
+		c.Server.PublicOrigin = "https://" + strings.TrimSuffix(strings.ToLower(u.Host), ":443")
 		c.Editor.Command, c.Evaluation.CompileCheck, c.Evaluation.RunTests = "", false, false
 	default:
 		return fmt.Errorf("mode must be local or server, got %q", c.Mode)

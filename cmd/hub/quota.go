@@ -9,13 +9,14 @@ import (
 	"learninghub/internal/domain"
 )
 
-// quota refuses new work once dir holds more than limit bytes. The size is cached for a minute.
-// shortcut: soft limit, a burst inside the cache window can overshoot; not shown in settings yet.
-func quota(dir string, limit int64) func() error {
+// quota refuses new work once dir would hold more than limit bytes with extra more. The size is cached for
+// a minute and each admitted extra is added to it, so a burst of editor saves is counted (CR-97).
+// shortcut: soft limit, jobs pass extra 0 (their output size is unknown) and can overshoot; not shown in settings yet.
+func quota(dir string, limit int64) func(extra int64) error {
 	var mu sync.Mutex
 	var at time.Time
 	var size int64
-	return func() error {
+	return func(extra int64) error {
 		mu.Lock()
 		defer mu.Unlock()
 		if time.Since(at) > time.Minute {
@@ -30,9 +31,10 @@ func quota(dir string, limit int64) func() error {
 			})
 			at = time.Now()
 		}
-		if size > limit {
+		if size+extra > limit {
 			return domain.ErrQuota
 		}
+		size += extra
 		return nil
 	}
 }

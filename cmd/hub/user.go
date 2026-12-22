@@ -4,13 +4,25 @@ import (
 	"bufio"
 	"flag"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"learninghub/internal/accounts"
 	"learninghub/internal/config"
 )
+
+// serverRunning reports whether something answers on the configured listen address.
+func serverRunning(listen string) bool {
+	c, err := net.DialTimeout("tcp", listen, time.Second)
+	if err != nil {
+		return false
+	}
+	c.Close()
+	return true
+}
 
 func accountsFile(cfg config.Config) string { return filepath.Join(cfg.BaseDir, "accounts.db") }
 
@@ -53,7 +65,7 @@ func runUser(args []string) {
 	}
 	switch sub {
 	case "add":
-		t, err := st.AddUser(email)
+		t, err := st.AddUser(email, highestUserDir(cfg.BaseDir))
 		if err != nil {
 			die(err)
 		}
@@ -68,6 +80,9 @@ func runUser(args []string) {
 		// The new key comes from the file named in `email` position: hub user rotate-master-key <new-key-file>
 		if email == "" {
 			die(fmt.Errorf("usage: hub user rotate-master-key <new-key-file> (current key from %s or server.master_key_file); afterwards point both at the new key", masterKeyEnv))
+		}
+		if serverRunning(cfg.Listen) { // it keeps the old key in memory and would seal new keys with it (CR-102)
+			die(fmt.Errorf("hub is running on %s: stop the server first, then rotate the key", cfg.Listen))
 		}
 		raw, err := os.ReadFile(email)
 		if err != nil {

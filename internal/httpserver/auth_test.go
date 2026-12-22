@@ -23,7 +23,7 @@ func signedInEnv(t *testing.T) (*env, *accounts.Store) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { acc.Close() })
-	inv, _ := acc.AddUser("a@x.org")
+	inv, _ := acc.AddUser("a@x.org", 0)
 	if err := acc.RedeemInvite(inv, "correct-horse"); err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestServerModeLoginFlow(t *testing.T) {
 	if e.getc("/topics", c2).Code != 303 {
 		t.Error("disable left a session alive")
 	}
-	inv, _ := acc.AddUser("b@x.org")
+	inv, _ := acc.AddUser("b@x.org", 0)
 	if rec := e.getc("/invite/"+inv, ""); rec.Code != 200 {
 		t.Fatalf("invite page: %d", rec.Code)
 	}

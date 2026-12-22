@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/mail"
+	"strconv"
 	"strings"
 	"time"
 
@@ -132,13 +133,15 @@ func normEmail(e string) (string, error) {
 
 func (s *Store) unix() int64 { return s.Now().Unix() }
 
-// AddUser creates a user with no password and returns the invite token that sets it.
-func (s *Store) AddUser(email string) (string, error) {
+// AddUser creates a user with no password and returns the invite token that sets it. The new id is
+// above both every live id and floor, the highest users/<id> folder still on disk: a deleted user's
+// id is not handed out again while their data may remain (CR-95).
+func (s *Store) AddUser(email string, floor int64) (string, error) {
 	e, err := normEmail(email)
 	if err != nil {
 		return "", err
 	}
-	res, err := s.db.Exec(`INSERT INTO users(email, created) VALUES(?, ?)`, e, s.unix())
+	res, err := s.db.Exec(`INSERT INTO users(id, email, created) VALUES(MAX((SELECT COALESCE(MAX(id), 0) FROM users), ?) + 1, ?, ?)`, floor, e, s.unix())
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return "", ErrExists
@@ -328,17 +331,24 @@ func (s *Store) Logout(t string) {
 }
 
 // ChangePassword ends every session of the user (FR-3) and returns a fresh one for the caller (FR-2: rotation).
+// Wrong current passwords count like failed logins, per user (CR-101).
 func (s *Store) ChangePassword(userID int64, current, pw string) (string, Session, error) {
 	if len(pw) < MinPassword {
 		return "", Session{}, ErrPassword
+	}
+	uk := strconv.FormatInt(userID, 10)
+	if s.failures("pw", uk) >= emailFails {
+		return "", Session{}, ErrThrottled
 	}
 	var stored string
 	if err := s.db.QueryRow(`SELECT pw FROM users WHERE id = ?`, userID).Scan(&stored); err != nil {
 		return "", Session{}, ErrNoUser
 	}
 	if !checkPassword(stored, current) {
+		_, _ = s.db.Exec(`INSERT INTO failures(kind, key, at) VALUES('pw', ?, ?)`, uk, s.unix())
 		return "", Session{}, ErrBadLogin
 	}
+	_, _ = s.db.Exec(`DELETE FROM failures WHERE kind = 'pw' AND key = ?`, uk)
 	if _, err := s.db.Exec(`UPDATE users SET pw = ? WHERE id = ?`, hashPassword(pw), userID); err != nil {
 		return "", Session{}, err
 	}

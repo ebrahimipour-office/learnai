@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"learninghub/internal/accounts"
+	"learninghub/internal/ai"
 	"learninghub/internal/ai/anthropicapi"
 	"learninghub/internal/config"
 	"learninghub/internal/jobs"
@@ -93,7 +94,12 @@ func (k *keyring) missing(context.Context) bool {
 
 func (k *keyring) Save(ctx context.Context, key string) error {
 	key = strings.TrimSpace(key)
-	if _, err := anthropicapi.New(anthropicapi.Config{APIKey: key}).Probe(ctx); err != nil {
+	if key == "" {
+		return ai.ErrAuthRequired
+	}
+	probe := anthropicapi.New(anthropicapi.Config{})
+	probe.SetKey(key) // never the host's ANTHROPIC_API_KEY (CR-96)
+	if _, err := probe.Probe(ctx); err != nil {
 		return err
 	}
 	if err := k.acc.SaveKey(k.uid, key); err != nil {

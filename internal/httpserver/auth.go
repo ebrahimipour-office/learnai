@@ -88,6 +88,8 @@ func (a *app) showAccount(w http.ResponseWriter, r *http.Request) {
 func (a *app) changePassword(w http.ResponseWriter, r *http.Request) {
 	tok, _, err := a.sm.Accounts.ChangePassword(UserID(r), r.FormValue("current"), r.FormValue("password"))
 	switch {
+	case errors.Is(err, accounts.ErrThrottled):
+		a.authPage(w, http.StatusTooManyRequests, "account", "auth.account.title", "auth.err.throttled", "")
 	case errors.Is(err, accounts.ErrPassword):
 		a.authPage(w, http.StatusUnprocessableEntity, "account", "auth.account.title", "auth.err.password", "")
 	case errors.Is(err, accounts.ErrBadLogin):

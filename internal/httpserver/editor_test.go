@@ -1,12 +1,17 @@
 package httpserver_test
 
 import (
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+
+	"learninghub/internal/domain"
+	"learninghub/internal/fsx"
+	"learninghub/internal/httpserver"
 )
 
 // T23.5 / AC-6: saving twice keeps the first version in history/; the header stays; limits hold.
@@ -95,4 +100,41 @@ func TestProjectEditor(t *testing.T) {
 	if body := e.get("/files/901/edit").Body.String(); !strings.Contains(body, `href="/topics/1/project"`) {
 		t.Error("editor lacks the link back to the project tab")
 	}
+}
+
+// CR-97: an editor save over the disk quota is refused and changes nothing.
+// CR-98: a save whose write fails puts the old answer back.
+func TestAnswerEditorQuotaAndFailedWrite(t *testing.T) {
+	full := false
+	e := newEnv(t, func(s *httpserver.Settings) {
+		s.Admit = func(int64) error {
+			if full {
+				return domain.ErrQuota
+			}
+			return nil
+		}
+	})
+	e.exerciseSet()
+	id, abs := e.answerID("q01")
+	hist := filepath.Join(filepath.Dir(abs), "history")
+	before, _ := os.ReadFile(abs)
+	check := func(what string, want int) {
+		t.Helper()
+		if c := e.post("/files/"+id+"/edit", url.Values{"content": {"new text"}}, false).Code; c != want {
+			t.Errorf("%s: %d, want %d", what, c, want)
+		}
+		if cur, _ := os.ReadFile(abs); string(cur) != string(before) {
+			t.Errorf("%s: answer changed to %q", what, cur)
+		}
+		if es, _ := os.ReadDir(hist); len(es) != 0 {
+			t.Errorf("%s: history has %d entries", what, len(es))
+		}
+	}
+	full = true
+	check("over quota", 422)
+	full = false
+	orig := *httpserver.WriteAnswer
+	*httpserver.WriteAnswer = func(*fsx.Root, string, []byte, os.FileMode) error { return errors.New("disk full") }
+	defer func() { *httpserver.WriteAnswer = orig }()
+	check("failed write", 500)
 }

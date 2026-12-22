@@ -108,9 +108,12 @@ Restore accounts the same way with `accounts-YYYY-MM-DD.db` → `<base_dir>/acco
 
 ### Rotate the master key
 
+The server must be stopped: a running hub keeps the old key in memory, and `rotate-master-key` refuses while anything answers on `listen`.
+
 ```sh
 openssl rand -base64 32 > /root/new.key
+systemctl stop learninghub
 hub user rotate-master-key /root/new.key --config /etc/learninghub/config.toml   # old key still configured
 install -m 600 -o learninghub /root/new.key /etc/learninghub/master.key
-systemctl restart learninghub
+systemctl start learninghub
 ```

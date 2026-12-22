@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -37,7 +38,7 @@ func TestTenantsAreIsolated(t *testing.T) {
 	h := httpserver.Wrap("", sm, m).Handler
 
 	login := func(email string) (cookie, csrf string) {
-		inv, _ := acc.AddUser(email)
+		inv, _ := acc.AddUser(email, 0)
 		if err := acc.RedeemInvite(inv, "correct-horse"); err != nil {
 			t.Fatal(err)
 		}
@@ -93,5 +94,76 @@ func TestTenantsAreIsolated(t *testing.T) {
 	}
 	if _, err := os.Stat(m.dir(us[0].ID)); err != nil {
 		t.Fatalf("B's folder gone: %v", err)
+	}
+}
+
+// CR-95: while a deleted user's folder is on disk, a new user never gets that id.
+func TestHighestUserDir(t *testing.T) {
+	base := t.TempDir()
+	if got := highestUserDir(base); got != 0 {
+		t.Fatalf("no users folder: %d", got)
+	}
+	for _, d := range []string{"3", "12", "notes"} {
+		os.MkdirAll(filepath.Join(base, "users", d), 0o700)
+	}
+	if got := highestUserDir(base); got != 12 {
+		t.Fatalf("highest: %d, want 12", got)
+	}
+}
+
+// CR-99: the idle sweep never closes a tenant while a request is using it.
+func TestSweepSkipsTenantInUse(t *testing.T) {
+	cfg := config.DefaultConfig(t.TempDir())
+	cfg.Mode, cfg.Server.PublicOrigin = "server", "https://hub.example.org"
+	acc, err := accounts.Open(filepath.Join(cfg.BaseDir, "accounts.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer acc.Close()
+	sm, _ := httpserver.NewSecurityManager("127.0.0.1:8787")
+	sm.Accounts = acc
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	m, err := newManager(ctx, cfg, sm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.close()
+	m.idle = 0
+	acc.AddUser("a@x.org", 0)
+	us, _ := acc.List()
+	id := us[0].ID
+
+	tn, err := m.get(id, true) // a request in flight
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.sweep(acc)
+	if m.ts[id] != tn {
+		t.Fatal("sweep closed a tenant in use")
+	}
+	if err := tn.db.Reader().Ping(); err != nil {
+		t.Fatalf("database closed under a request: %v", err)
+	}
+	tn.inflight.Add(-1)
+	m.sweep(acc)
+	if m.ts[id] != nil {
+		t.Fatal("idle tenant not closed once the request ended")
+	}
+}
+
+// CR-102: master-key rotation refuses to run while something listens on the configured address.
+func TestServerRunning(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	if !serverRunning(addr) {
+		t.Error("listener not detected")
+	}
+	l.Close()
+	if serverRunning(addr) {
+		t.Error("closed port reported as running")
 	}
 }

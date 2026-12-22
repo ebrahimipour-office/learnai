@@ -131,6 +131,12 @@ func (a *app) saveEditor(w http.ResponseWriter, r *http.Request) {
 	}
 	head, prev := editable(old)
 	if prev != text {
+		if a.settings.Admit != nil { // the old version stays in history/, so the whole new file is growth
+			if err := a.settings.Admit(int64(len(head) + len(text))); err != nil {
+				a.editorPage(w, r, f, http.StatusUnprocessableEntity, a.t("editor.err.quota"), &text)
+				return
+			}
+		}
 		if err := a.replaceAnswer(f.Rel, f.histDir(), head+text); err != nil {
 			slog.Error("saving answer file", "path", f.Rel, "error", err)
 			http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
@@ -139,6 +145,9 @@ func (a *app) saveEditor(w http.ResponseWriter, r *http.Request) {
 	}
 	http.Redirect(w, r, f.back(), http.StatusSeeOther)
 }
+
+// writeAnswer is fsx.Root.WriteNew; tests replace it to make a save fail.
+var writeAnswer = (*fsx.Root).WriteNew
 
 // replaceAnswer moves rel to the next free <hist>/<name>.NNNN.<ext> and writes data in its place.
 func (a *app) replaceAnswer(rel, hist, data string) error {
@@ -164,6 +173,12 @@ func (a *app) replaceAnswer(rel, hist, data string) error {
 		if err := a.root.Rename(rel, to); err != nil {
 			return err
 		}
-		return a.root.WriteNew(rel, []byte(data), 0o644)
+		if err := writeAnswer(a.root, rel, []byte(data), 0o644); err != nil {
+			if e := a.root.Rename(to, rel); e != nil { // put the answer back so it is not lost (CR-98)
+				slog.Error("restoring answer after failed save", "path", rel, "error", e)
+			}
+			return err
+		}
+		return nil
 	}
 }
