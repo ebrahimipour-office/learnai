@@ -34,6 +34,12 @@ func sse(text, stop string) string {
 		ev("message_stop", `{"type":"message_stop"}`)
 }
 
+// cutStream starts like sse and ends with an error event of type typ.
+func cutStream(typ string) string {
+	start, _, _ := strings.Cut(sse("half", "end_turn"), "event: content_block_stop")
+	return start + "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"" + typ + "\",\"message\":\"nope\"}}\n\n"
+}
+
 type seen struct {
 	body   map[string]any // last request
 	all    []map[string]any
@@ -147,13 +153,17 @@ func TestRunErrors(t *testing.T) {
 		h    func(http.ResponseWriter, *http.Request)
 		want error
 	}{
-		"401":        {apiError(401, "authentication_error"), ai.ErrAuthRequired},
-		"403":        {apiError(403, "permission_error"), ai.ErrAuthRequired},
-		"429":        {apiError(429, "rate_limit_error"), ai.ErrRateLimited},
-		"529":        {apiError(529, "overloaded_error"), ai.ErrRateLimited},
-		"400":        {apiError(400, "invalid_request_error"), ai.ErrToolFailed},
-		"refusal":    {stream(sse("", "refusal")), ai.ErrToolFailed},
-		"max_tokens": {stream(sse(`{"answer_markdown":"cut`, "max_tokens")), ai.ErrOutputCut},
+		"401": {apiError(401, "authentication_error"), ai.ErrAuthRequired},
+		"403": {apiError(403, "permission_error"), ai.ErrAuthRequired},
+		"429": {apiError(429, "rate_limit_error"), ai.ErrRateLimited},
+		"529": {apiError(529, "overloaded_error"), ai.ErrRateLimited},
+		"400": {apiError(400, "invalid_request_error"), ai.ErrToolFailed},
+		// CR-120: an error event after the stream has started, status 200
+		"mid-stream rate limit": {stream(cutStream("rate_limit_error")), ai.ErrRateLimited},
+		"mid-stream overload":   {stream(cutStream("overloaded_error")), ai.ErrRateLimited},
+		"mid-stream api error":  {stream(cutStream("api_error")), ai.ErrToolFailed},
+		"refusal":               {stream(sse("", "refusal")), ai.ErrToolFailed},
+		"max_tokens":            {stream(sse(`{"answer_markdown":"cut`, "max_tokens")), ai.ErrOutputCut},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a, _ := server(t, c.h)

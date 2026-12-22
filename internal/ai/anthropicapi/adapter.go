@@ -181,6 +181,10 @@ func mapErr(ctx, runCtx context.Context, err error) error {
 		case 429, 529:
 			return fmt.Errorf("%w: %s", ai.ErrRateLimited, apiErr.Error())
 		}
+		switch apiErr.Type() { // an error event after the stream has started comes with status 200 (CR-120)
+		case anthropic.ErrorTypeRateLimitError, anthropic.ErrorTypeOverloadedError:
+			return fmt.Errorf("%w: %s", ai.ErrRateLimited, apiErr.Error())
+		}
 	}
 	return fmt.Errorf("%w: %v", ai.ErrToolFailed, err)
 }

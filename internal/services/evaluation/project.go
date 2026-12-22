@@ -64,7 +64,9 @@ func ProjectTests(ctx context.Context, root *fsx.Root, name string, goMod []byte
 		}
 		f, err := parser.ParseFile(fset, p, learner[p], parser.ImportsOnly|parser.ParseComments)
 		if err != nil {
-			continue // a syntax error is left to go test, which reports it as a build failure
+			// Its imports could not be checked, so go test must not see it; leaving it out would hide the broken build (CR-119).
+			r.Output = fmt.Sprintf("%s: does not parse: %v", p, err)
+			return r
 		}
 		if gosrc.HasDirective(f) {
 			r.Output = p + ": carries a compiler directive or build constraint; the tests are not run"
