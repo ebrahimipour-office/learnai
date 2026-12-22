@@ -480,7 +480,7 @@ func TestTopicListPage(t *testing.T) {
 	}
 }
 
-// T10.14: the tree shows a mini stepper (label for screen readers) instead of the status badge, groups carry
+// T10.14: the tree shows a mini stepper (with the status in words) instead of the status badge, groups carry
 // a key, and app.js remembers closed groups in localStorage and opens/closes all of them from one button.
 func TestTopicListDensity(t *testing.T) {
 	e := newEnv(t)
@@ -490,8 +490,11 @@ func TestTopicListDensity(t *testing.T) {
 	}
 	body := e.do(httptest.NewRequest(http.MethodGet, "/topics", nil)).Body.String()
 	_, tree, _ := strings.Cut(body, `<ul class="tree">`)
-	if strings.Contains(tree, "badge status-") || strings.Count(tree, `<span class="mini-steps" title="ایجادشده"><i></i><i></i><i></i><i></i><span class="sr-only">ایجادشده</span></span>`) != 2 {
-		t.Errorf("tree must show an empty mini stepper with an sr-only label, no status badge:\n%s", tree)
+	if strings.Contains(tree, "badge status-") || strings.Count(tree, `<span class="mini-steps"><i></i><i></i><i></i><i></i><span>ایجادشده</span></span>`) != 2 {
+		t.Errorf("tree must show an empty mini stepper with a visible status label, no status badge:\n%s", tree)
+	}
+	if strings.Count(tree, `<span class="score"></span>`) != 2 || strings.Count(tree, `<span class="badges">`) != 2 {
+		t.Errorf("T22.25: empty score and badge cells must keep their columns:\n%s", tree)
 	}
 	if !strings.Contains(tree, `<details open data-group="`) || !strings.Contains(body, `data-toggle-groups>`) || strings.Contains(body, "data-filtered") {
 		t.Errorf("groups need data-group and the page an open/close-all button:\n%s", body)
@@ -516,7 +519,7 @@ function run(stored, blocked, openRoadmaps, filtered) {
     addEventListener(evt, fn) { listeners[evt] = fn; },
     querySelector: (s) => (s === "#topic-results[data-filtered]" && filtered ? {} : null),
     querySelectorAll: (s) => ({ "details[data-group]": groups, "details[data-roadmap]": roadmaps,
-      "#topic-results details": [...groups, ...roadmaps], "#topic-results > .roadmap > details": roadmaps })[s] ?? [],
+      "#topic-results > .roadmap > details, #topic-results details[data-group]": [...groups, ...roadmaps], "#topic-results > .roadmap > details": roadmaps })[s] ?? [],
     body: { addEventListener() {} },
   };
   const localStorage = blocked ? { getItem() { throw 1; }, setItem() { throw 1; } }

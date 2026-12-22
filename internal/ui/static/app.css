@@ -84,7 +84,7 @@ main > .empty { border: 1px dashed var(--line); }
 
 /* forms */
 label { display: block; margin: .75rem 0; }
-input[type=text], input[type=number], input[type=search], select, textarea {
+input[type=text], input[type=number], input[type=search], input[type=date], select, textarea {
   font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-bottom-color: var(--muted); border-radius: var(--radius);
   padding: .35rem .6rem; margin-inline-start: .5rem; max-width: 100%;
 }
@@ -153,12 +153,11 @@ button.small { padding: .1rem .6rem; font-size: .85em; font-weight: 600; margin:
 .hints ol { margin: .25rem 0; padding-inline-start: 1.5rem; }
 .hints li { padding: .3rem .5rem; margin-bottom: .25rem; background: var(--surface-2); border-radius: 4px; }
 
-/* topic tree = the book's table of contents: title, dotted leader, status and mark */
+/* topic tree = the book's table of contents; the columns of /topics are under T22.25 below */
 .tree, .tree ul { list-style: none; margin: 0; padding-inline-start: 1.5rem; }
 .tree { padding: 0; }
 .tree .topic { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .6rem; padding: .3rem 0; }
-.tree .topic > a:first-child { flex: 1 1 12rem; display: flex; align-items: baseline; color: var(--fg); text-decoration: none; }
-.tree .topic > a:first-child::after { content: ""; flex: 1; min-width: 1.5rem; margin-inline-start: .6rem; border-bottom: 2px dotted var(--line); transform: translateY(-.3em); }
+.tree .topic > a:first-child { color: var(--fg); text-decoration: none; }
 .tree .topic > a:first-child:hover bdi { color: var(--accent); text-decoration: underline; }
 .tree > .topic > a:first-child, .tree > .group > details > ul > .topic > a:first-child { font-weight: 600; }
 .tree .topic > label { margin: 0; }
@@ -167,8 +166,9 @@ button.small { padding: .1rem .6rem; font-size: .85em; font-weight: 600; margin:
 summary { cursor: pointer; }
 summary.group-title { padding: .35rem 0; }
 /* T10.14: per-topic mini stepper */
-.mini-steps { display: inline-flex; gap: 2px; vertical-align: middle; }
-.mini-steps i { width: .6em; height: .6em; border: 1.5px solid var(--line); }
+.mini-steps { display: inline-flex; align-items: baseline; gap: 3px; white-space: nowrap; }
+.mini-steps i { flex: none; width: .8rem; height: .8rem; border: 1.5px solid var(--muted); }
+.mini-steps span { margin-inline-start: .4rem; font-size: .82em; color: var(--muted); }
 .mini-steps i.on { background: var(--ok); border-color: var(--ok); }
 /* T15.1: roadmaps side by side as short cards; an opened card takes the whole row for its contents */
 #topic-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); column-gap: 2rem; align-items: start; }
@@ -179,7 +179,23 @@ summary.group-title { padding: .35rem 0; }
 ol.chapters { padding-inline-start: 1.5rem; }
 ol.chapters .topic { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; padding: .4rem 0; border-bottom: 1px solid var(--line); }
 ol.chapters .topic label { margin: 0; }
-.tree .topic > ul { flex-basis: 100%; padding-inline-start: 1.5rem; }
+.tree .topic > ul { flex-basis: 100%; }
+/* T22.25: title, steps, score, badges. The last three have fixed widths, so they line up at every depth;
+   on a narrow screen the title, then steps and score, then any badges take a line each. */
+#topic-results .topic { border-top: 1px solid var(--line); }
+#topic-results .tree > .topic:first-child, #topic-results .group > details > ul > .topic:first-child { border-top: 0; }
+#topic-results .topic > a:first-child { flex-basis: 100%; }
+#topic-results .topic > .mini-steps { flex: 0 0 10.5rem; }
+#topic-results .topic > .score { flex: 0 0 3.5rem; }
+.badges { display: flex; flex-wrap: wrap; gap: 0 .6rem; flex-basis: 100%; }
+#topic-results .topic > ul { margin-top: .3rem; }
+#topic-results .group { margin-top: 1rem; }
+#topic-results .group-title { border-bottom: 1.5px solid var(--muted); font-size: 1.05rem; }
+@media (min-width: 48rem) {
+  #topic-results .topic { display: grid; grid-template-columns: minmax(0, 1fr) 10.5rem 3.5rem 11rem; }
+  #topic-results .topic > ul { grid-column: 1 / -1; padding-inline-start: 2rem; }
+}
+@media (max-width: 40rem) { #topic-results .tree ul { padding-inline-start: 1rem; } }
 ol.tree-rows { list-style: none; padding: 0; }
 ol.tree-rows .topic input[type=text] { flex: 1 1 10rem; min-width: 0; }
 ol.tree-rows .depth-1 { padding-inline-start: 1rem; } ol.tree-rows .depth-2 { padding-inline-start: 2rem; }
@@ -189,6 +205,15 @@ ol.tree-rows .depth-5 { padding-inline-start: 5rem; }
 /* roadmap progress (T9.8) */
 .roadmap-progress { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin: -.25rem 0 .75rem; }
 .roadmap-progress progress { flex: 0 1 12rem; }
+/* T22.25: a roadmap card stacks bar, numbers and next topic the same way at any width */
+.roadmap .roadmap-progress { display: grid; justify-items: start; }
+.roadmap progress { width: 100%; height: .7rem; border: 1px solid var(--muted); }
+.roadmap .button { margin: 0; }
+.roadmap > div { margin: .5rem 0; }
+.roadmap > div > p { margin: 0; }
+.roadmap > div .badge { white-space: normal; } /* the overdue line is a sentence */
+form.target { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .25rem 0; }
+form.target input { margin: 0; }
 /* T17.3: batch form on an open roadmap card */
 form.batch { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin: .25rem 0 .75rem; }
 form.batch label { margin: 0; }

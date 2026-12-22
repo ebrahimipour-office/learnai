@@ -12,7 +12,7 @@ const t = (key) => msg[key] ?? key;
 document.addEventListener("click", async (ev) => {
   if (ev.target.closest("button[data-print]")) return window.print();
   if (ev.target.closest("button[data-toggle-groups]")) {
-    const all = [...document.querySelectorAll("#topic-results details")]; // groups and roadmap cards (T15.1)
+    const all = [...document.querySelectorAll("#topic-results > .roadmap > details, #topic-results details[data-group]")]; // roadmap cards (T15.1) and groups, not the date form
     const open = all.some((d) => !d.open);
     // CR-64: close only the cards, so closedGroups keeps the groups the user left open
     const targets = open ? all : document.querySelectorAll("#topic-results > .roadmap > details");
