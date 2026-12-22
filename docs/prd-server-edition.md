@@ -171,4 +171,6 @@ These are the choices this PRD assumes. Items marked **⚠ confirm** are in §11
 
 ## 12. Later phases (not in Phase 1)
 
+Phase 2 is specified in [prd-server-edition-phase-2.md](prd-server-edition-phase-2.md). The original list:
+
 Email verification and reset, OAuth sign-in, more providers, sandboxed code execution for `run_tests`/drills, a code editor component, admin web UI, usage dashboard, sharing roadmaps between users, Postgres/multi-node if scale needs it.
