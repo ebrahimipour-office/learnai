@@ -81,10 +81,17 @@ Caddy adds `X-Forwarded-*`; the app trusts them only from the loopback peer and 
 ```sh
 hub user add alice@example.com --config /etc/learninghub/config.toml   # emails, or prints, a one-time invite link (7 days)
 hub user list | disable | enable | reset-password | delete <email>
+hub user admin alice@example.com [--remove]   # may use /admin (below); --remove takes it away at once
 hub user quota alice@example.com 2000   # this user's storage limit in MB; 0 = disk_quota_mb again
 ```
 
 A new quota takes effect at once. The app never deletes learner files, so a user at the limit needs you to raise it.
+
+An admin manages users in the browser at `/admin`: invite, resend an invite, send a reset link (1 hour; the old password
+works until it is used), disable, enable. The page shows account data and numbers (storage, key state, job and token
+counts), never topics, answers or key digits. Without SMTP the admin sees each link once and must pass it on. Every action
+is kept for a year on `/admin/audit` with user IDs, so a deleted account leaves no address there. Granting the flag,
+quotas and deleting accounts stay in the CLI, and CLI commands are not audited.
 
 Users can also close their own account (Account page), which works like `delete`. If a user's language is not known yet,
 emails use `ui_language`.

@@ -1,0 +1,57 @@
+{{define "content"}}
+<h1>{{t "admin.title"}}</h1>
+{{with .Notice}}<p role="status">{{.}}</p>{{end}}
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+{{$csrf := .CSRF}}{{with .Admin}}
+{{if .Link}}<section id="link" role="status">
+<p>{{t "admin.link"}} <bdi>{{.LinkFor}}</bdi></p>
+<p><code dir="ltr">{{.Link}}</code></p>
+</section>{{end}}
+
+<section id="invite">
+<h2>{{t "admin.invite"}}</h2>
+<form method="post" action="/admin/invite">
+  <input type="hidden" name="csrf_token" value="{{$csrf}}">
+  <label>{{t "auth.email"}} <input type="email" name="email" required autocomplete="off"></label>
+  <button class="primary">{{t "admin.invite.submit"}}</button>
+</form>
+<p class="hint">{{if .Mail}}{{t "admin.invite.mail"}}{{else}}{{t "admin.invite.nomail"}}{{end}}</p>
+</section>
+
+<section id="users">
+<h2>{{t "admin.users"}}</h2>
+<table class="grid"><thead><tr><th>{{t "auth.email"}}</th><th>{{t "admin.status"}}</th><th>{{t "admin.created"}}</th><th>{{t "admin.seen"}}</th><th>{{t "settings.storage"}}</th><th>{{t "admin.key"}}</th><th>{{t "admin.jobs"}}</th><th>{{t "admin.tokens"}}</th><th>{{t "admin.actions"}}</th></tr></thead>
+  <tbody>{{range .Users}}<tr>
+    <td data-label="{{t "auth.email"}}"><bdi>{{.Email}}</bdi></td>
+    <td data-label="{{t "admin.status"}}">{{accountStatus .Status}}{{if .Admin}} · {{t "admin.flag"}}{{end}}</td>
+    <td data-label="{{t "admin.created"}}"><bdi>{{localTime (.Created.UTC.Format "2006-01-02T15:04:05Z07:00")}}</bdi></td>
+    <td data-label="{{t "admin.seen"}}">{{if .Seen.IsZero}}–{{else}}<bdi>{{localTime (.Seen.UTC.Format "2006-01-02T15:04:05Z07:00")}}</bdi>{{end}}</td>
+    <td data-label="{{t "settings.storage"}}">{{if .Limit}}{{t "settings.storage.used" (size .Used) (size .Limit)}}{{else}}{{size .Used}}{{end}}</td>
+    <td data-label="{{t "admin.key"}}">{{keyState .Key}}</td>
+    <td data-label="{{t "admin.jobs"}}">{{fa .Recent}}</td>
+    <td data-label="{{t "admin.tokens"}}">{{fa .Tokens}}</td>
+    <td data-label="{{t "admin.actions"}}"><form method="post" class="inline">
+      <input type="hidden" name="csrf_token" value="{{$csrf}}">
+      {{if eq .Status "invited"}}<button formaction="/admin/users/{{.ID}}/reinvite" aria-label="{{t "admin.do.reinvite"}}: {{.Email}}">{{t "admin.do.reinvite"}}</button>{{end}}
+      {{if eq .Status "active"}}<button formaction="/admin/users/{{.ID}}/reset" aria-label="{{t "admin.do.reset"}}: {{.Email}}">{{t "admin.do.reset"}}</button>{{end}}
+      {{if .Disabled}}<button formaction="/admin/users/{{.ID}}/enable" aria-label="{{t "admin.do.enable"}}: {{.Email}}">{{t "admin.do.enable"}}</button>{{else if not .Self}}<button formaction="/admin/users/{{.ID}}/disable" aria-label="{{t "admin.do.disable"}}: {{.Email}}">{{t "admin.do.disable"}}</button>{{end}}
+    </form></td>
+  </tr>{{end}}</tbody>
+</table>
+<p class="hint">{{t "admin.users.hint"}} <a href="/admin/audit">{{t "admin.audit"}}</a></p>
+</section>
+
+<section id="server">
+<h2>{{t "admin.server"}}</h2>
+<table class="grid"><tbody>
+  <tr><th scope="row">{{t "admin.server.disk"}}</th><td>{{size .FreeDisk}}</td></tr>
+  <tr><th scope="row">{{t "admin.server.open"}}</th><td>{{fa .OpenUsers}}</td></tr>
+  <tr><th scope="row">{{t "label.job_status.running"}}</th><td>{{fa .Running}}</td></tr>
+  <tr><th scope="row">{{t "label.job_status.queued"}}</th><td>{{fa .Queued}}</td></tr>
+  <tr><th scope="row">{{t "admin.server.backup"}}</th><td>{{if .LastBackup.IsZero}}{{t "settings.backups.none"}}{{else}}<bdi>{{localTime (.LastBackup.UTC.Format "2006-01-02T15:04:05Z07:00")}}</bdi>{{end}}</td></tr>
+  <tr><th scope="row">{{t "admin.server.mail"}}</th><td>{{if .Mail}}{{t "admin.on"}}{{else}}{{t "admin.off"}}{{end}}</td></tr>
+  <tr><th scope="row">{{t "admin.server.sandbox"}}</th><td>{{t "admin.off"}}</td></tr>{{/* until T24.6 */}}
+</tbody></table>
+</section>
+{{end}}
+{{end}}

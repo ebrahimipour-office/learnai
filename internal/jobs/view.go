@@ -179,6 +179,21 @@ func TokensSince(ctx context.Context, db *sql.DB, since time.Time) (int64, error
 	return n, err
 }
 
+// Load is one user's job numbers for the admin page (FR-44, FR-48).
+type Load struct {
+	Recent, Running, Queued int   // Recent: enqueued in the last 7 days
+	Tokens                  int64 // input and output, last 30 days
+}
+
+func LoadOf(ctx context.Context, db *sql.DB, now time.Time) (l Load, err error) {
+	err = db.QueryRowContext(ctx, `SELECT COUNT(CASE WHEN enqueued_at >= ? THEN 1 END), COUNT(CASE status WHEN 'running' THEN 1 END),
+		COUNT(CASE status WHEN 'queued' THEN 1 END) FROM jobs`, now.AddDate(0, 0, -7).UTC().Format(sqlTime)).Scan(&l.Recent, &l.Running, &l.Queued)
+	if err == nil {
+		l.Tokens, err = TokensSince(ctx, db, now.AddDate(0, 0, -30))
+	}
+	return l, err
+}
+
 // AvgTokens is the mean input+output tokens of the last 10 succeeded kind jobs that reported usage;
 // ok is false when none did (T17.3 batch estimate).
 func AvgTokens(ctx context.Context, db *sql.DB, kind domain.JobKind) (avg int64, ok bool, err error) {

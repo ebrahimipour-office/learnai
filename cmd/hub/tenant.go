@@ -285,6 +285,7 @@ func newManager(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 	}
 	m := &manager{cfg: cfg, sm: sm, ctx: ctx, guest: g, idle: 30 * time.Minute, ts: map[int64]*tenant{}}
 	m.backed = sync.NewCond(&m.mu)
+	sm.Admin = m
 	// Set once, before serving: the 413 page comes from the sender's own data (CR-103).
 	sm.TooLarge = func(w http.ResponseWriter, r *http.Request) {
 		m.serve(w, r, func(h *httpserver.Handler) http.Handler { return h.TooLarge })

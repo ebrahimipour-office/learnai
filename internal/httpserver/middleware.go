@@ -27,7 +27,8 @@ type SecurityManager struct {
 	// Mail (server mode) sends an account email in the background: kind is a mail.* catalog entry, token the link's
 	// token for "reset" and to an address ("" = the user's current one). nil = no SMTP server configured (FR-42).
 	Mail      func(userID int64, to, kind, token string)
-	MaxUpload int64 // roadmap file size limit: config limits.max_roadmap_bytes
+	Admin     AdminSource // server mode: the numbers behind /admin (T24.4)
+	MaxUpload int64       // roadmap file size limit: config limits.max_roadmap_bytes
 	// TooLarge answers a body over the limit; nil = a plain 413. Set it before serving (CR-77, CR-103).
 	TooLarge http.HandlerFunc
 }
@@ -103,7 +104,7 @@ func (sm *SecurityManager) SecurityMiddleware(next http.Handler) http.Handler {
 		if sm.Accounts != nil {
 			if sess, ok := sm.session(r); ok {
 				expected = sess.CSRF
-				w = &sessWriter{ResponseWriter: w, csrf: sess.CSRF}
+				w = &sessWriter{ResponseWriter: w, csrf: sess.CSRF, admin: sess.Admin}
 				r = r.WithContext(context.WithValue(r.Context(), userKey{}, sess.UserID))
 			} else if !publicPath(r.URL.Path) {
 				if r.Header.Get("HX-Request") != "" || strings.Contains(r.Header.Get("Accept"), "json") {
@@ -260,10 +261,11 @@ func publicPath(p string) bool {
 	return p == "/healthz" || p == "/favicon.ico" || p == "/login" || p == "/forgot" || strings.HasPrefix(p, "/static/") || strings.HasPrefix(p, "/invite/")
 }
 
-// sessWriter hands the session's CSRF token to render, which has no request.
+// sessWriter hands the session's CSRF token and admin flag to render, which has no request.
 type sessWriter struct {
 	http.ResponseWriter
-	csrf string
+	csrf  string
+	admin bool
 }
 
 func (w *sessWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -275,6 +277,9 @@ func (sm *SecurityManager) csrfFor(w http.ResponseWriter) (string, bool) {
 	}
 	return sm.csrfToken, false
 }
+
+// isAdmin reports whether w answers a signed-in admin.
+func isAdmin(w http.ResponseWriter) bool { sw, ok := w.(*sessWriter); return ok && sw.admin }
 
 // clientIP is the peer, or the last X-Forwarded-For entry (the proxy's) when the peer is loopback.
 func clientIP(r *http.Request) string {

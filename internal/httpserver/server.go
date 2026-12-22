@@ -121,6 +121,7 @@ func NewHandler(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics
 
 	if sm.Accounts != nil {
 		a.authRoutes(mux)
+		a.adminRoutes(mux)
 	}
 	if settings.Keys != nil {
 		a.aiKeyRoutes(mux)

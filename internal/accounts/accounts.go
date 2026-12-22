@@ -60,13 +60,28 @@ type User struct {
 	Email       string
 	Disabled    bool
 	HasPassword bool
+	Admin       bool
 	Created     time.Time
+	Seen        time.Time // last signed-in request; zero = never
+	Key         string    // state of the saved API key: none, valid or invalid
+}
+
+// Status is active, invited (no password yet) or disabled.
+func (u User) Status() string {
+	switch {
+	case u.Disabled:
+		return "disabled"
+	case !u.HasPassword:
+		return "invited"
+	}
+	return "active"
 }
 
 // Session is what a valid cookie resolves to; CSRF is bound to the session (FR-7).
 type Session struct {
 	UserID int64
 	CSRF   string
+	Admin  bool
 }
 
 func Open(path string) (*Store, error) {
@@ -153,40 +168,59 @@ func normEmail(e string) (string, error) {
 
 func (s *Store) unix() int64 { return s.Now().Unix() }
 
+func (s *Store) inTx(fn func(*sql.Tx) error) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // AddUser creates a user with no password and returns the invite token that sets it. The new id is
 // above both every live id and floor, the highest users/<id> folder still on disk: a deleted user's
 // id is not handed out again while their data may remain (CR-95), nor any id recorded in deleted (CR-104).
-func (s *Store) AddUser(email string, floor int64) (string, error) {
+func (s *Store) AddUser(email string, floor int64) (t string, err error) {
+	err = s.inTx(func(tx *sql.Tx) error {
+		_, t, err = s.addUser(tx, email, floor)
+		return err
+	})
+	return t, err
+}
+
+func (s *Store) addUser(tx *sql.Tx, email string, floor int64) (id int64, t string, err error) {
 	e, err := normEmail(email)
 	if err != nil {
-		return "", err
+		return 0, "", err
 	}
-	res, err := s.db.Exec(`INSERT INTO users(id, email, created) VALUES(MAX((SELECT COALESCE(MAX(id), 0) FROM users), (SELECT COALESCE(MAX(user_id), 0) FROM deleted), ?) + 1, ?, ?)`, floor, e, s.unix())
+	res, err := tx.Exec(`INSERT INTO users(id, email, created) VALUES(MAX((SELECT COALESCE(MAX(id), 0) FROM users), (SELECT COALESCE(MAX(user_id), 0) FROM deleted), ?) + 1, ?, ?)`, floor, e, s.unix())
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
-			return "", ErrExists
+			return 0, "", ErrExists
 		}
-		return "", err
+		return 0, "", err
 	}
-	id, _ := res.LastInsertId()
-	return s.invite(id)
+	id, _ = res.LastInsertId()
+	t, err = s.invite(tx, id)
+	return id, t, err
 }
 
 // invite returns a new link and ends the user's earlier ones (CR-105).
-func (s *Store) invite(userID int64) (string, error) {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return "", err
-	}
-	defer tx.Rollback()
+func (s *Store) invite(tx *sql.Tx, userID int64) (string, error) {
 	if _, err := tx.Exec(`DELETE FROM invites WHERE user_id = ?`, userID); err != nil {
 		return "", err
 	}
+	return s.link(tx, userID, InviteTTL)
+}
+
+// link stores a new one-time link that sets the user's password.
+func (s *Store) link(tx *sql.Tx, userID int64, ttl time.Duration) (string, error) {
 	t := token()
-	if _, err := tx.Exec(`INSERT INTO invites(token_hash, user_id, expires) VALUES(?, ?, ?)`, hashID(t), userID, s.Now().Add(InviteTTL).Unix()); err != nil {
-		return "", err
-	}
-	return t, tx.Commit()
+	_, err := tx.Exec(`INSERT INTO invites(token_hash, user_id, expires) VALUES(?, ?, ?)`, hashID(t), userID, s.Now().Add(ttl).Unix())
+	return t, err
 }
 
 func (s *Store) userID(email string) (int64, error) {
@@ -204,18 +238,22 @@ func (s *Store) userID(email string) (int64, error) {
 }
 
 // ResetPassword clears the password, ends every session and returns a fresh invite token.
-func (s *Store) ResetPassword(email string) (string, error) {
+func (s *Store) ResetPassword(email string) (t string, err error) {
 	id, err := s.userID(email)
 	if err != nil {
 		return "", err
 	}
-	if _, err := s.db.Exec(`UPDATE users SET pw = '' WHERE id = ?`, id); err != nil {
-		return "", err
-	}
-	if _, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = ?`, id); err != nil {
-		return "", err
-	}
-	return s.invite(id)
+	err = s.inTx(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`UPDATE users SET pw = '' WHERE id = ?`, id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM sessions WHERE user_id = ?`, id); err != nil {
+			return err
+		}
+		t, err = s.invite(tx, id)
+		return err
+	})
+	return t, err
 }
 
 // SetDisabled ends all of the user's sessions when disabling.
@@ -224,10 +262,17 @@ func (s *Store) SetDisabled(email string, disabled bool) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.db.Exec(`UPDATE users SET disabled = ? WHERE id = ?`, disabled, id); err != nil {
+	return s.inTx(func(tx *sql.Tx) error { return setDisabled(tx, id, disabled) })
+}
+
+func setDisabled(tx *sql.Tx, id int64, disabled bool) error {
+	if _, err := tx.Exec(`UPDATE users SET disabled = ? WHERE id = ?`, disabled, id); err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`DELETE FROM sessions WHERE user_id = ?`, id)
+	if !disabled {
+		return nil
+	}
+	_, err := tx.Exec(`DELETE FROM sessions WHERE user_id = ?`, id)
 	return err
 }
 
@@ -320,7 +365,9 @@ func (s *Store) Deleted() (map[int64]bool, error) {
 }
 
 func (s *Store) List() ([]User, error) {
-	rows, err := s.db.Query(`SELECT id, email, disabled, pw != '', created FROM users ORDER BY id`)
+	rows, err := s.db.Query(`SELECT id, email, disabled, pw != '', admin, created, seen,
+		CASE k.invalid WHEN 0 THEN 'valid' WHEN 1 THEN 'invalid' ELSE 'none' END
+		FROM users LEFT JOIN apikeys k ON k.user_id = users.id ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -328,11 +375,14 @@ func (s *Store) List() ([]User, error) {
 	var out []User
 	for rows.Next() {
 		var u User
-		var c int64
-		if err := rows.Scan(&u.ID, &u.Email, &u.Disabled, &u.HasPassword, &c); err != nil {
+		var c, seen int64
+		if err := rows.Scan(&u.ID, &u.Email, &u.Disabled, &u.HasPassword, &u.Admin, &c, &seen, &u.Key); err != nil {
 			return nil, err
 		}
 		u.Created = time.Unix(c, 0)
+		if seen > 0 {
+			u.Seen = time.Unix(seen, 0)
+		}
 		out = append(out, u)
 	}
 	return out, rows.Err()
@@ -356,8 +406,10 @@ func (s *Store) StartReset(email string) (userID int64, t string, err error) {
 	if _, err := s.db.Exec(`DELETE FROM invites WHERE expires <= ?`, s.unix()); err != nil {
 		return 0, "", err
 	}
-	t = token()
-	_, err = s.db.Exec(`INSERT INTO invites(token_hash, user_id, expires) VALUES(?, ?, ?)`, hashID(t), userID, s.Now().Add(ResetTTL).Unix())
+	err = s.inTx(func(tx *sql.Tx) error {
+		t, err = s.link(tx, userID, ResetTTL)
+		return err
+	})
 	return userID, t, err
 }
 
@@ -476,8 +528,8 @@ func (s *Store) Lookup(t string) (Session, bool) {
 	var sess Session
 	var created, seen int64
 	var disabled bool
-	err := s.db.QueryRow(`SELECT s.user_id, s.csrf, s.created, s.last_seen, u.disabled FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ?`, hashID(t)).
-		Scan(&sess.UserID, &sess.CSRF, &created, &seen, &disabled)
+	err := s.db.QueryRow(`SELECT s.user_id, s.csrf, s.created, s.last_seen, u.disabled, u.admin FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ?`, hashID(t)).
+		Scan(&sess.UserID, &sess.CSRF, &created, &seen, &disabled, &sess.Admin)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		slog.Error("session lookup", "error", err) // T23.8: a DB error, not a missing session, also sends the user to /login
 	}
@@ -490,6 +542,7 @@ func (s *Store) Lookup(t string) (Session, bool) {
 		return Session{}, false
 	}
 	_, _ = s.db.Exec(`UPDATE sessions SET last_seen = ? WHERE id_hash = ?`, now.Unix(), hashID(t))
+	_, _ = s.db.Exec(`UPDATE users SET seen = ? WHERE id = ? AND seen < ?`, now.Unix(), sess.UserID, now.Unix()) // outlives the session (FR-44)
 	return sess, true
 }
 

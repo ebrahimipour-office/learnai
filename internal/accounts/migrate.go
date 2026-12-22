@@ -21,6 +21,12 @@ CREATE TABLE IF NOT EXISTS deleted(user_id INTEGER PRIMARY KEY, at INTEGER NOT N
 CREATE TABLE IF NOT EXISTS quotas(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, mb INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS failures(kind TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS failures_key ON failures(kind, key, at);`,
+
+	// audit holds ids, not addresses: it outlives the accounts it names (T24.4).
+	`ALTER TABLE users ADD COLUMN admin INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN seen INTEGER NOT NULL DEFAULT 0;
+UPDATE users SET seen = COALESCE((SELECT MAX(last_seen) FROM sessions WHERE user_id = users.id), 0);
+CREATE TABLE audit(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, actor INTEGER NOT NULL, action TEXT NOT NULL, target INTEGER NOT NULL, link_shown INTEGER NOT NULL);`,
 }
 
 // migrate brings accounts.db to the newest version, all pending steps in one transaction, after

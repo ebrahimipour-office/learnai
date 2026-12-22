@@ -65,6 +65,9 @@ type pageData struct {
 	Page                                 string // template set name; marks the current nav link
 	Account                              bool   // a signed-in server user: the nav shows sign-out
 	KeyBanner                            bool   // server mode: no valid API key, so AI actions are off (FR-11)
+	IsAdmin                              bool   // the nav links to /admin
+	Admin                                *adminView
+	Audit                                []accounts.AuditRow
 	KeyInfo                              *accounts.APIKey
 	Anon                                 bool   // login, forgot and invite pages: no nav
 	Token                                string // invite token
@@ -216,28 +219,31 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 		sync: &syncsvc.Service{DB: settings.DB, Root: root},
 		md:   &mdCache{root: root, max: cmp.Or(settings.MaxViewBytes, 1<<20), entries: map[mdKey]rendered{}}}
 	funcs := template.FuncMap{
-		"statusLabel": func(s string) string { return a.label("label.status", s) },
-		"jobStatus":   func(s string) string { return a.label("label.job_status", s) },
-		"jobPhase":    func(s string) string { return cmp.Or(a.label("label.job_phase", s), s) }, // unknown: shown as stored
-		"stepStatus":  func(s string) string { return cmp.Or(a.label("label.step_status", s), s) },
-		"prev":        func(n int) int { return n - 1 },
-		"nextp":       func(n int) int { return n + 1 },
-		"jobKind":     func(s string) string { return a.label("label.job_kind", s) },
-		"aiMessage":   func(code string) string { return ai.Message(a.uiLang(), code) },
-		"jobText":     a.jobText,
-		"jobWait":     a.jobWait,
-		"uploadLimit": func() string { return faSize(a.uiLang(), a.drafts.MaxBytes) },
-		"size":        func(n int64) string { return faSize(a.uiLang(), int(n)) },
-		"base":        path.Base,
-		"answerLabel": func(s string) string { return a.label("label.answer", s) },
-		"exType":      func(s string) string { return a.label("label.extype", s) },
-		"difficulty":  func(s string) string { return a.label("label.difficulty", s) },
-		"itemStatus":  func(s string) string { return a.label("label.item", s) },
-		"evalMode":    func(s string) string { return a.label("label.mode", s) },
-		"num":         func(f float64) string { return a.digits(strconv.FormatFloat(f, 'f', 2, 64)) },
-		"pct":         func(n, d int) string { return a.digits(fmt.Sprintf("%d%%", (n*100+d/2)/d)) }, // d > 0: only called with Reviews > 0
-		"fa":          func(v any) string { return a.digits(fmt.Sprint(v)) },                         // display counts only; ids, paths and attribute values stay Latin
-		"localTime":   func(s string) string { return localTime(a.uiLang(), s, a.jalali.Load()) },
+		"statusLabel":   func(s string) string { return a.label("label.status", s) },
+		"jobStatus":     func(s string) string { return a.label("label.job_status", s) },
+		"jobPhase":      func(s string) string { return cmp.Or(a.label("label.job_phase", s), s) }, // unknown: shown as stored
+		"stepStatus":    func(s string) string { return cmp.Or(a.label("label.step_status", s), s) },
+		"prev":          func(n int) int { return n - 1 },
+		"nextp":         func(n int) int { return n + 1 },
+		"jobKind":       func(s string) string { return a.label("label.job_kind", s) },
+		"aiMessage":     func(code string) string { return ai.Message(a.uiLang(), code) },
+		"accountStatus": func(s string) string { return a.label("label.account", s) },
+		"keyState":      func(s string) string { return a.label("label.key", s) },
+		"auditAction":   func(s string) string { return a.label("admin.do", s) },
+		"jobText":       a.jobText,
+		"jobWait":       a.jobWait,
+		"uploadLimit":   func() string { return faSize(a.uiLang(), a.drafts.MaxBytes) },
+		"size":          func(n int64) string { return faSize(a.uiLang(), int(n)) },
+		"base":          path.Base,
+		"answerLabel":   func(s string) string { return a.label("label.answer", s) },
+		"exType":        func(s string) string { return a.label("label.extype", s) },
+		"difficulty":    func(s string) string { return a.label("label.difficulty", s) },
+		"itemStatus":    func(s string) string { return a.label("label.item", s) },
+		"evalMode":      func(s string) string { return a.label("label.mode", s) },
+		"num":           func(f float64) string { return a.digits(strconv.FormatFloat(f, 'f', 2, 64)) },
+		"pct":           func(n, d int) string { return a.digits(fmt.Sprintf("%d%%", (n*100+d/2)/d)) }, // d > 0: only called with Reviews > 0
+		"fa":            func(v any) string { return a.digits(fmt.Sprint(v)) },                         // display counts only; ids, paths and attribute values stay Latin
+		"localTime":     func(s string) string { return localTime(a.uiLang(), s, a.jalali.Load()) },
 		"localDate": func(s string) string { // a stored YYYY-MM-DD (T21.9); unparsable is shown as is
 			if d, err := time.Parse(time.DateOnly, s); err == nil {
 				return localDate(a.uiLang(), d, a.jalali.Load())
@@ -271,7 +277,7 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 			return itemData{TopicID: topicID, CSRF: csrf, Return: ret, X: x}
 		},
 	}
-	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync", "batch", "review", "insights", "jobs", "login", "forgot", "invite", "account", "aikey", "editor"} {
+	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync", "batch", "review", "insights", "jobs", "login", "forgot", "invite", "account", "aikey", "editor", "admin", "audit"} {
 		a.pages[p] = template.Must(template.New(p).Funcs(funcs).ParseFS(ui.FS, "templates/layout.html", "templates/items.html", "templates/"+p+".html"))
 	}
 	var cal string
@@ -312,6 +318,7 @@ func (a *app) digits(s string) string { return digits(a.uiLang(), s) }
 // render executes into a buffer first so a template error never sends a half page.
 func (a *app) render(w http.ResponseWriter, status int, page, name string, d *pageData) {
 	d.CSRF, d.Account = a.sm.csrfFor(w)
+	d.IsAdmin = isAdmin(w)
 	d.Page, d.Server = page, a.settings.Server
 	d.KeyBanner = a.keyMissing()
 	var buf bytes.Buffer

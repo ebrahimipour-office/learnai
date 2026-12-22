@@ -1,0 +1,12 @@
+{{define "content"}}
+<h1>{{t "admin.audit"}}</h1>
+<p><a href="/admin">{{t "admin.title"}}</a> · <span class="hint">{{t "admin.audit.hint"}}</span></p>
+{{if .Audit}}<table class="grid"><thead><tr><th>{{t "admin.audit.at"}}</th><th>{{t "admin.audit.who"}}</th><th>{{t "admin.audit.what"}}</th><th>{{t "admin.audit.whom"}}</th></tr></thead>
+  <tbody>{{range .Audit}}<tr>
+    <td data-label="{{t "admin.audit.at"}}"><bdi>{{localTime (.At.UTC.Format "2006-01-02T15:04:05Z07:00")}}</bdi></td>
+    <td data-label="{{t "admin.audit.who"}}">{{if .ActorMail}}<bdi>{{.ActorMail}}</bdi>{{else}}{{t "admin.audit.gone" (fa .Actor)}}{{end}}</td>
+    <td data-label="{{t "admin.audit.what"}}">{{auditAction .Action}}{{if .LinkShown}} · {{t "admin.audit.shown"}}{{end}}</td>
+    <td data-label="{{t "admin.audit.whom"}}">{{if .TargetMail}}<bdi>{{.TargetMail}}</bdi>{{else}}{{t "admin.audit.gone" (fa .Target)}}{{end}}</td>
+  </tr>{{end}}</tbody>
+</table>{{else}}<p>{{t "admin.audit.none"}}</p>{{end}}
+{{end}}

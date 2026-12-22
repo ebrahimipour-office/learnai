@@ -27,11 +27,12 @@ func serverRunning(listen string) bool {
 
 func accountsFile(cfg config.Config) string { return filepath.Join(cfg.BaseDir, "accounts.db") }
 
-// runUser is the operator CLI of the server edition (T23.2, FR-6): hub user add|disable|enable|reset-password|quota|list|delete.
+// runUser is the operator CLI of the server edition (T23.2, FR-6): hub user add|disable|enable|reset-password|admin|quota|list|delete.
 func runUser(args []string) {
 	fs := flag.NewFlagSet("user", flag.ExitOnError)
 	configPath := fs.String("config", "", "Path to config.toml")
 	yes := fs.Bool("yes", false, "delete without asking")
+	remove := fs.Bool("remove", false, "admin: take the flag away")
 	// The subcommand comes first, flags may follow it: hub user add a@x.org --config c.toml
 	sub, rest := "", args
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
@@ -58,7 +59,7 @@ func runUser(args []string) {
 		die(fmt.Errorf("accounts exist only in server mode (mode = \"server\" in config.toml)"))
 	}
 	if sub != "list" && sub != "rotate-master-key" && email == "" {
-		die(fmt.Errorf("usage: hub user add|disable|enable|reset-password|delete <email> | hub user quota <email> <MB> | hub user list"))
+		die(fmt.Errorf("usage: hub user add|disable|enable|reset-password|delete <email> | hub user admin <email> [--remove] | hub user quota <email> <MB> | hub user list"))
 	}
 	st, err := openAccounts(cfg, sub == "rotate-master-key")
 	if err != nil {
@@ -118,6 +119,10 @@ func runUser(args []string) {
 		if err := st.SetDisabled(email, sub == "disable"); err != nil {
 			die(err)
 		}
+	case "admin":
+		if err := st.SetAdmin(email, !*remove); err != nil {
+			die(err)
+		}
 	case "quota":
 		n, err := strconv.ParseInt(mb, 10, 64)
 		if err != nil || n < 0 || n > 1<<30 {
@@ -144,16 +149,13 @@ func runUser(args []string) {
 			die(err)
 		}
 		for _, u := range us {
-			state := "active"
-			switch {
-			case u.Disabled:
-				state = "disabled"
-			case !u.HasPassword:
-				state = "invited"
+			admin := ""
+			if u.Admin {
+				admin = "\tadmin"
 			}
-			fmt.Printf("%d\t%s\t%s\t%s\n", u.ID, u.Email, state, u.Created.Format("2006-01-02"))
+			fmt.Printf("%d\t%s\t%s\t%s%s\n", u.ID, u.Email, u.Status(), u.Created.Format("2006-01-02"), admin)
 		}
 	default:
-		die(fmt.Errorf("usage: hub user add|disable|enable|reset-password|quota|list|delete"))
+		die(fmt.Errorf("usage: hub user add|disable|enable|reset-password|admin|quota|list|delete"))
 	}
 }

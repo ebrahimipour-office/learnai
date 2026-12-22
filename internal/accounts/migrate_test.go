@@ -24,7 +24,7 @@ func phase1(t *testing.T) (path, session string) {
 	if err := s.SaveKey(1, "sk-ant-SECRET1234"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(`DROP TABLE quotas; PRAGMA user_version = 0`); err != nil {
+	if _, err := s.db.Exec(`DROP TABLE quotas; DROP TABLE audit; ALTER TABLE users DROP COLUMN admin; ALTER TABLE users DROP COLUMN seen; PRAGMA user_version = 0`); err != nil {
 		t.Fatal(err)
 	}
 	return path, session
@@ -67,6 +67,9 @@ func TestMigratePhase1(t *testing.T) {
 		checkIntact(t, s, session)
 		if err := s.SetQuota("a@x.org", 5); err != nil {
 			t.Errorf("quotas table missing: %v", err)
+		}
+		if us, err := s.List(); err != nil || len(us) != 1 || us[0].Admin || us[0].Seen.IsZero() || us[0].Key != "valid" {
+			t.Errorf("list: %+v %v", us, err)
 		}
 		s.Close()
 	}
