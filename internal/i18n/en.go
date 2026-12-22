@@ -976,4 +976,6 @@ var en = map[string]string{
 	"settings.import.no_space":        "The server does not have enough free disk space for this import.",
 	"settings.import.invalid":         "The backup is not valid or safe (damaged, edited, newer schema or disallowed database objects). Your account was not changed.",
 	"settings.import.failed":          "Could not replace the account folder; your previous data was kept.",
+	"admin.server.running":            "Running jobs",
+	"admin.server.queued":             "Queued jobs",
 }

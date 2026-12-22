@@ -136,6 +136,7 @@ a.badge { text-decoration: underline; }
 /* tables: ruled lines, no fills */
 main table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: .95em; }
 main th, main td { text-align: start; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+main td .date { white-space: nowrap; }
 main th:first-child, main td:first-child { padding-inline-start: 0; }
 main thead th { color: var(--muted); font-weight: 600; font-size: .9em; border-bottom: 2px solid var(--fg); }
 main tbody tr:hover { background: var(--surface-2); }

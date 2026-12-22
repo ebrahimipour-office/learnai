@@ -24,8 +24,8 @@
   <tbody>{{range .Users}}<tr>
     <td data-label="{{t "auth.email"}}"><bdi>{{.Email}}</bdi></td>
     <td data-label="{{t "admin.status"}}">{{accountStatus .Status}}{{if .Admin}} · {{t "admin.flag"}}{{end}}</td>
-    <td data-label="{{t "admin.created"}}"><bdi>{{localTime (.Created.UTC.Format "2006-01-02T15:04:05Z07:00")}}</bdi></td>
-    <td data-label="{{t "admin.seen"}}">{{if .Seen.IsZero}}–{{else}}<bdi>{{localTime (.Seen.UTC.Format "2006-01-02T15:04:05Z07:00")}}</bdi>{{end}}</td>
+    <td data-label="{{t "admin.created"}}"><bdi class="date">{{localDate (.Created.Local.Format "2006-01-02")}}</bdi></td>
+    <td data-label="{{t "admin.seen"}}">{{if .Seen.IsZero}}–{{else}}<bdi class="date">{{localDate (.Seen.Local.Format "2006-01-02")}}</bdi>{{end}}</td>
     <td data-label="{{t "settings.storage"}}">{{if .Limit}}{{t "settings.storage.used" (size .Used) (size .Limit)}}{{else}}{{size .Used}}{{end}}</td>
     <td data-label="{{t "admin.key"}}">{{keyState .Key}}</td>
     <td data-label="{{t "admin.jobs"}}">{{fa .Recent}}</td>
@@ -46,8 +46,8 @@
 <table class="grid"><tbody>
   <tr><th scope="row">{{t "admin.server.disk"}}</th><td>{{size .FreeDisk}}</td></tr>
   <tr><th scope="row">{{t "admin.server.open"}}</th><td>{{fa .OpenUsers}}</td></tr>
-  <tr><th scope="row">{{t "label.job_status.running"}}</th><td>{{fa .Running}}</td></tr>
-  <tr><th scope="row">{{t "label.job_status.queued"}}</th><td>{{fa .Queued}}</td></tr>
+  <tr><th scope="row">{{t "admin.server.running"}}</th><td>{{fa .Running}}</td></tr>
+  <tr><th scope="row">{{t "admin.server.queued"}}</th><td>{{fa .Queued}}</td></tr>
   <tr><th scope="row">{{t "admin.server.backup"}}</th><td>{{if .LastBackup.IsZero}}{{t "settings.backups.none"}}{{else}}<bdi>{{localTime (.LastBackup.UTC.Format "2006-01-02T15:04:05Z07:00")}}</bdi>{{end}}</td></tr>
   <tr><th scope="row">{{t "admin.server.mail"}}</th><td>{{if .Mail}}{{t "admin.on"}}{{else}}{{t "admin.off"}}{{end}}</td></tr>
   <tr><th scope="row">{{t "admin.server.sandbox"}}</th><td>{{t "admin.off"}}</td></tr>{{/* until T24.6 */}}
