@@ -71,17 +71,21 @@
     {{if .Total}}<p class="roadmap-progress">
       <progress max="{{.Total}}" value="{{.Done}}" aria-label="{{t "topics.progress" .Title}}"></progress>
       <span class="note">{{t "topics.evaluated" (fa .Done) (fa .Total)}} · {{t "topics.mastered" (fa .MasteredN) (fa .Total)}}{{if .Avg.Valid}} · {{t "topics.avg"}} <span class="score">{{num .Avg.Float64}}</span>{{end}}</span>
-      {{if .NextID}}<a href="/topics/{{.NextID}}">{{t "topics.continue"}} <bdi>{{.NextTitle}}</bdi></a>{{end}}
+      {{if .NextID}}<a class="button" href="/topics/{{.NextID}}">{{t "topics.continue"}} <bdi>{{.NextTitle}}</bdi></a>{{end}}
     </p>{{end}}
     {{/* T21.9: pace toward an optional target date; no date ⇒ only the form */}}
+    <div>{{/* T22.25: keeps this details out of ".roadmap > details", the topic list */}}
     {{if .Target}}<p class="note">{{if .Overdue}}<span class="badge warn">{{t "roadmap.target.overdue" (localDate .Target) (fa .Left) (num .RecentPerWeek)}}</span>
       {{else if eq .Left 0}}{{t "roadmap.target.done" (localDate .Target)}}
       {{else}}{{t "roadmap.target.pace" (localDate .Target) (fa .Left) (num .NeedPerWeek) (num .RecentPerWeek)}}{{end}}</p>{{end}}
-    <form method="post" action="/roadmaps/{{.ID}}/target" class="inline">
-      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-      <label>{{t "roadmap.target.label"}} <input type="date" name="target" value="{{.Target}}"></label>
-      <button type="submit" class="small">{{t "roadmap.target.save"}}</button>
-    </form>
+    <details><summary>{{t "roadmap.target.label"}}<span class="sr-only"> <bdi>{{.Title}}</bdi></span></summary>
+      <form method="post" action="/roadmaps/{{.ID}}/target" class="target">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="date" name="target" value="{{.Target}}" aria-label="{{t "roadmap.target.label"}}">
+        <button type="submit" class="small">{{t "roadmap.target.save"}}</button>
+      </form>
+    </details>
+    </div>
     <details{{if $open}} open{{else}} data-roadmap="{{.ID}}"{{end}}><summary>{{t "topics.list"}}<span class="sr-only"> <bdi>{{.Title}}</bdi></span></summary>
       {{/* T17.3: one lesson or exercises job per eligible topic; the button opens a preview, nothing is queued yet */}}
       <form method="post" action="/roadmaps/{{.ID}}/jobs/batch" class="batch">
@@ -105,16 +109,18 @@
 <li class="topic{{if eq .State "archived"}} archived{{end}}">
   <a href="/topics/{{.ID}}{{with .Query}}?q={{.}}{{end}}"><bdi>{{.Title}}</bdi></a>
   {{template "mini-steps" .Status}}
-  {{if .Score.Valid}}<span class="score">{{num .Score.Float64}}</span>{{if .Partial}} <span class="badge warn">{{t "topics.partial"}}</span>{{end}}{{if .Mastered}} <span class="badge">{{t "status.mastered"}}</span>{{end}}{{end}}
+  {{/* T22.25: score and badges keep their column when empty */}}
+  <span class="score">{{if .Score.Valid}}{{num .Score.Float64}}{{end}}</span>
+  <span class="badges">{{if .Score.Valid}}{{if .Partial}} <span class="badge warn">{{t "topics.partial"}}</span>{{end}}{{if .Mastered}} <span class="badge">{{t "status.mastered"}}</span>{{end}}{{end}}
   {{if eq .Origin "suggested"}}<span class="badge suggested">{{t "common.suggested"}}</span>{{end}}
   {{if eq .State "archived"}}<span class="badge">{{t "common.archived"}}</span>{{end}}
   {{if .InLesson}}<span class="badge">{{t "topics.inlesson"}}</span>{{end}}
   {{if .Busy}}<span class="badge busy">{{t "topics.busy"}}</span>{{end}}
-  {{if .Missing}}<a class="badge warn" href="/sync">{{t "topics.missing" .Missing}}</a>{{end}}
+  {{if .Missing}}<a class="badge warn" href="/sync">{{t "topics.missing" .Missing}}</a>{{end}}</span>
   {{with .Items}}<ul>{{range .}}{{template "tnode" .}}{{end}}</ul>{{end}}
 </li>{{end}}{{end}}
 
-{{/* mini-steps (T10.14): the topic stepper as four boxes, filled per finished step; the status label is for screen readers and hover. */}}
+{{/* mini-steps (T10.14): the topic stepper as four boxes, filled per finished step, next to the status in words (T22.25). */}}
 {{define "mini-steps"}}{{$n := 4}}{{if eq . "created"}}{{$n = 0}}{{else if eq . "content_ready"}}{{$n = 1}}{{else if eq . "exercises_ready"}}{{$n = 2}}{{else if eq . "answered"}}{{$n = 3}}{{end}}
-<span class="mini-steps" title="{{statusLabel .}}"><i{{if gt $n 0}} class="on"{{end}}></i><i{{if gt $n 1}} class="on"{{end}}></i><i{{if gt $n 2}} class="on"{{end}}></i><i{{if gt $n 3}} class="on"{{end}}></i><span class="sr-only">{{statusLabel .}}</span></span>
+<span class="mini-steps"><i{{if gt $n 0}} class="on"{{end}}></i><i{{if gt $n 1}} class="on"{{end}}></i><i{{if gt $n 2}} class="on"{{end}}></i><i{{if gt $n 3}} class="on"{{end}}></i><span>{{statusLabel .}}</span></span>
 {{- end}}
