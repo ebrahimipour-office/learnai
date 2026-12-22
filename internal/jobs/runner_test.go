@@ -526,6 +526,7 @@ func TestGlobalCapAcrossRunners(t *testing.T) {
 		ids []int64
 	}
 	var us []u
+	var rs []*jobs.Runner
 	for range 3 {
 		r, db := newRunner(t)
 		r.Global = global
@@ -534,8 +535,12 @@ func TestGlobalCapAcrossRunners(t *testing.T) {
 		for _, s := range []string{"topic:1", "topic:2"} {
 			x.ids = append(x.ids, enqueue(t, r, s))
 		}
-		start(t, r)
+		rs = append(rs, r)
 		us = append(us, x)
+	}
+	// Start only after every DB is ready: under -race setup outlasts a runner's own jobs.
+	for _, r := range rs {
+		start(t, r)
 	}
 	for _, x := range us {
 		for _, id := range x.ids {
