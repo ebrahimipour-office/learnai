@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"learninghub/internal/ai/fake"
+	"learninghub/internal/fsx"
+	"learninghub/internal/httpserver"
 )
 
 func (e *env) seedTopics() {
@@ -441,11 +443,17 @@ func TestArchiveTopic(t *testing.T) {
 		t.Error("archived=1 must show the archived topic")
 	}
 
+	if rec := e.post("/topics/1/notes", url.Values{"note": {"یادداشت من"}, "sha": {fsx.HashBytes(nil)}}, false); rec.Code != http.StatusSeeOther {
+		t.Fatalf("save note: %d", rec.Code)
+	}
+	before = snapshot()                                                                                                                                               // the note is a new file
 	if _, err := e.db.Writer().Exec(`INSERT INTO jobs (kind, scope_key, topic_id, adapter, status) VALUES ('lesson', 'topic:1', 1, 'fake', 'running')`); err != nil { // running, not queued: the live runner must not claim it
 		t.Fatal(err)
 	}
 	if rec := e.post("/topics/1/unarchive", nil, false); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "در جریان است") {
 		t.Errorf("busy: want 409 with message, got %d", rec.Code)
+	} else if note := profileSHARe.FindStringSubmatch(rec.Body.String()); !strings.Contains(rec.Body.String(), "یادداشت من</textarea>") || note == nil || note[1] != fsx.HashString("یادداشت من") {
+		t.Error("busy page must show the saved note and its hash (CR-121)")
 	}
 	if _, err := e.db.Writer().Exec(`DELETE FROM jobs WHERE status = 'running'`); err != nil {
 		t.Fatal(err)
@@ -587,5 +595,44 @@ func TestFirstRunGuide(t *testing.T) {
 	}
 	if b := e.do(httptest.NewRequest(http.MethodGet, "/topics", nil)).Body.String(); strings.Contains(b, `id="first-h"`) {
 		t.Error("a lesson exists: guide gone")
+	}
+}
+
+// CR-122: the section forms of a lesson page loaded during a job are usable, and a second job is refused in its section.
+func TestSectionFormsEnabledWhileBusy(t *testing.T) {
+	e := newEnv(t, func(s *httpserver.Settings) { s.RunTests = true })
+	e.seedTopics()
+	e.ad.Output = lessonOutput("درس")
+	e.post("/topics/1/jobs/lesson", nil, true)
+	id, _ := e.lastJob()
+	e.pollUntilDone(id)
+	e.seedExercise(1, ".go") // drills are offered only with a Go exercise
+	if _, err := e.db.Writer().Exec(`INSERT INTO jobs (kind, scope_key, topic_id, status, started_at)
+		VALUES ('exercises', 'topic:1', 1, 'running', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	page := e.get("/topics/1").Body.String()
+	form := func(kind string) string {
+		t.Helper()
+		_, f, ok := strings.Cut(page, `<form method="post" action="/topics/1/jobs/`+kind+`"`)
+		if !ok {
+			t.Fatalf("no %s form", kind)
+		}
+		f, _, _ = strings.Cut(f, "</form>")
+		return f
+	}
+	for _, kind := range []string{"qa", "recall", "flashcards", "drills"} {
+		if strings.Contains(form(kind), " disabled") {
+			t.Errorf("%s form is disabled", kind)
+		}
+	}
+	if !strings.Contains(form("lesson"), `type="submit" disabled`) {
+		t.Error("lesson button must stay disabled")
+	}
+	rec := e.post("/topics/1/jobs/qa", url.Values{"question": {"چرا؟"}}, true)
+	_, qa, _ := strings.Cut(rec.Body.String(), `id="qa-status"`)
+	qa, _, _ = strings.Cut(qa, `id="recall-status"`)
+	if rec.Code != http.StatusConflict || !strings.Contains(qa, "در جریان است") {
+		t.Errorf("busy question: %d %s", rec.Code, qa)
 	}
 }

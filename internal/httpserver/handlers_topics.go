@@ -120,6 +120,7 @@ func (a *app) setArchived(w http.ResponseWriter, r *http.Request, archived bool)
 		}
 		d.Error = a.t("msg.topic.busy_retry")
 		a.fillLesson(r, d)
+		a.fillNote(r, d)
 		a.render(w, http.StatusConflict, "topic", "layout", d)
 	default:
 		slog.Error("archiving topic", "topic", id, "error", err)

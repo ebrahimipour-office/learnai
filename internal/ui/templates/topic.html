@@ -300,13 +300,14 @@
 {{if and .Swap (eq .Section "drills")}}{{template "sec-drills" .}}{{else}}<div id="drills-status" hx-swap-oob="innerHTML">{{if eq .Section "drills"}}{{template "job-status" .}}{{end}}</div>{{end}}
 {{end}}{{end}}
 {{/* F-25: lesson sections, also re-rendered alone (hx-swap-oob) when their job ends */}}
+{{/* CR-122: these forms stay usable while a job runs; the server refuses a second job and nothing re-enables them */}}
 {{define "sec-qa"}}  <section id="qa" class="qa" aria-labelledby="qa-title"{{if $.Swap}} hx-swap-oob="true"{{end}}>
     <h2 id="qa-title">{{t "topic.qa"}}</h2>
     <form method="post" action="/topics/{{.Panel.ID}}/jobs/qa" hx-post="/topics/{{.Panel.ID}}/jobs/qa" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <label for="qa-question">{{t "topic.qa.label"}}</label>
-      <textarea id="qa-question" name="question" rows="3" maxlength="{{.MaxQuestion}}" required dir="auto"{{if .Panel.Busy}} disabled{{end}}></textarea>
-      <button type="submit"{{if .Panel.Busy}} disabled{{end}}>{{t "topic.qa.ask"}}</button>
+      <textarea id="qa-question" name="question" rows="3" maxlength="{{.MaxQuestion}}" required dir="auto"></textarea>
+      <button type="submit">{{t "topic.qa.ask"}}</button>
       <span class="hint">{{t "topic.qa.hint"}}</span>
     </form>
     <div id="qa-status" class="job-status" aria-live="polite">{{if eq $.Section "qa"}}{{template "job-status" $}}{{end}}</div>
@@ -318,8 +319,8 @@
     <form method="post" action="/topics/{{.Panel.ID}}/jobs/recall" hx-post="/topics/{{.Panel.ID}}/jobs/recall" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <label for="recall-text">{{t "recall.label"}}</label>
-      <textarea id="recall-text" name="text" rows="6" required dir="auto"{{if .Panel.Busy}} disabled{{end}}></textarea>
-      <button type="submit"{{if .Panel.Busy}} disabled{{end}}>{{t "recall.check"}}</button>
+      <textarea id="recall-text" name="text" rows="6" required dir="auto"></textarea>
+      <button type="submit">{{t "recall.check"}}</button>
       <span class="hint">{{t "recall.hint"}}</span>
     </form>
     <div id="recall-status" class="job-status" aria-live="polite">{{if eq $.Section "recall"}}{{template "job-status" $}}{{end}}</div>
@@ -335,7 +336,7 @@
     {{if eq .Current 0}}
     <form method="post" action="/topics/{{$.Panel.ID}}/jobs/flashcards" hx-post="/topics/{{$.Panel.ID}}/jobs/flashcards" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
       <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-      <button type="submit"{{if or $.Panel.Busy (eq .Keywords 0)}} disabled{{end}}>{{t "topic.cards.make"}}</button>
+      <button type="submit"{{if eq .Keywords 0}} disabled{{end}}>{{t "topic.cards.make"}}</button>
       <span class="hint">{{if eq .Keywords 0}}{{t "topic.cards.nokeywords"}}{{else}}{{t "topic.cards.hint" (fa .Keywords)}}{{end}}</span>
     </form>
     {{end}}
@@ -355,7 +356,7 @@
     {{with $.Reveal}}{{template "drill-reveal" .}}{{end}}
     {{if $.GoTopic}}<form method="post" action="/topics/{{$.Panel.ID}}/jobs/drills" hx-post="/topics/{{$.Panel.ID}}/jobs/drills" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
       <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-      <button type="submit"{{if $.Panel.Busy}} disabled{{end}}>{{if .Total}}{{t "topic.drills.more"}}{{else}}{{t "topic.drills.make"}}{{end}}</button>
+      <button type="submit">{{if .Total}}{{t "topic.drills.more"}}{{else}}{{t "topic.drills.make"}}{{end}}</button>
       <span class="hint">{{t "topic.drills.hint"}}</span>
     </form>{{else}}<p class="note">{{t "msg.drills.go_only"}}</p>{{end}}
     <div id="drills-status" class="job-status" aria-live="polite">{{if eq $.Section "drills"}}{{template "job-status" $}}{{end}}</div>
