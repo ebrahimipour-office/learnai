@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"regexp"
 	"sort"
@@ -42,7 +43,8 @@ func TestReadmeConfigKeysMatchExample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := regexp.MustCompile("(?s)## ⚙️ Configuration Reference.*?```toml\n(.*?)```").FindSubmatch(readme)
+	m := regexp.MustCompile("(?s)## ⚙️ Configuration Reference.*?```toml\n(.*?)```").
+		FindSubmatch(bytes.ReplaceAll(readme, []byte("\r\n"), []byte("\n"))) // a Windows checkout has CRLF
 	if m == nil {
 		t.Fatal("README has no toml block under the configuration reference")
 	}
