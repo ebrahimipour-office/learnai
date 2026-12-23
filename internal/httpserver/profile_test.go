@@ -124,3 +124,23 @@ func TestSettingsProfile(t *testing.T) {
 		t.Fatalf("job profile.md = %q", pa.seen)
 	}
 }
+
+// CR-126: a profile.md with CRLF (Notepad) that is saved untouched is neither rewritten nor backed up.
+func TestSettingsProfileCRLFUnchanged(t *testing.T) {
+	e := newEnv(t)
+	file := filepath.Join(e.base, "profile.md")
+	orig := "# Profile\r\nLevel: beginner\r\n"
+	if err := os.WriteFile(file, []byte(orig), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sha := profileSHARe.FindStringSubmatch(e.settingsPage(false))[1]
+	if rec := e.post("/settings/profile", url.Values{"profile": {orig}, "sha": {sha}}, false); rec.Code != http.StatusSeeOther {
+		t.Fatalf("save: %d", rec.Code)
+	}
+	if b, _ := os.ReadFile(file); string(b) != orig {
+		t.Errorf("profile.md rewritten: %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(e.base, ".app", "profile-history")); !os.IsNotExist(err) {
+		t.Errorf("history written: %v", err)
+	}
+}
