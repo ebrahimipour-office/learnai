@@ -2,11 +2,21 @@ package main
 
 import (
 	"bytes"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"maps"
+	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
+
+	"learninghub/internal/services/rebuild"
 
 	"github.com/BurntSushi/toml"
 )
@@ -66,6 +76,190 @@ func TestDocLinksResolve(t *testing.T) {
 			if _, err := os.Stat("../../" + m[1]); err != nil {
 				t.Errorf("%s links to missing %s", f, m[1])
 			}
+		}
+	}
+}
+
+// doc reads a file of the repository root with "\n" line ends (a Windows checkout has CRLF).
+func doc(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile("../../" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.ReplaceAll(string(b), "\r\n", "\n")
+}
+
+// githubAnchor is GitHub's heading id: lower case, only letters, marks, numbers, "_", "-" and spaces are
+// kept, and spaces become "-". An emoji goes, but its U+FE0F is a mark and stays.
+func githubAnchor(heading string) string {
+	drop := regexp.MustCompile(`[^\p{L}\p{M}\p{N}_\- ]`)
+	return strings.ReplaceAll(drop.ReplaceAllString(strings.ToLower(heading), ""), " ", "-")
+}
+
+// CR-128: in-page links of the README match a heading.
+func TestReadmeAnchorsResolve(t *testing.T) {
+	src := regexp.MustCompile("(?ms)^\\s*```.*?^\\s*```").ReplaceAllString(doc(t, "README.md"), "") // no headings in code
+	anchors := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(?m)^#+ (.+)$`).FindAllStringSubmatch(src, -1) {
+		anchors[githubAnchor(m[1])] = true
+	}
+	links := regexp.MustCompile(`\]\(#([^)]*)\)`).FindAllStringSubmatch(src, -1)
+	if len(links) == 0 {
+		t.Fatal("no in-page links found")
+	}
+	for _, m := range links {
+		if a, err := url.PathUnescape(m[1]); err != nil || !anchors[a] {
+			t.Errorf("README links to #%s, which is no heading", m[1])
+		}
+	}
+}
+
+// CR-128: the README asks for the Go version of go.mod.
+func TestReadmeGoVersion(t *testing.T) {
+	want := regexp.MustCompile(`(?m)^go (\S+)$`).FindStringSubmatch(doc(t, "go.mod"))[1]
+	readme := doc(t, "README.md")
+	for _, s := range []string{"badge/Go-" + want + "%2B-", "Go " + want + " or higher"} {
+		if !strings.Contains(readme, s) {
+			t.Errorf("README lacks %q", s)
+		}
+	}
+}
+
+// cliSource returns the commands main dispatches on and every "command --flag" of the flag sets.
+func cliSource(t *testing.T) (commands, flags map[string]bool) {
+	t.Helper()
+	commands, flags = map[string]bool{}, map[string]bool{}
+	str := func(e ast.Expr) string {
+		if l, ok := e.(*ast.BasicLit); ok && l.Kind == token.STRING {
+			s, _ := strconv.Unquote(l.Value)
+			return s
+		}
+		return ""
+	}
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range f.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok {
+				continue
+			}
+			set := "" // command of the flag set made in this function
+			ast.Inspect(fn, func(n ast.Node) bool {
+				switch n := n.(type) {
+				case *ast.CaseClause:
+					for _, e := range n.List {
+						if s := str(e); s != "" && fn.Name.Name == "main" {
+							commands[s] = true
+						}
+					}
+				case *ast.CallExpr:
+					sel, ok := n.Fun.(*ast.SelectorExpr)
+					if !ok || len(n.Args) == 0 {
+						break
+					}
+					recv, _ := sel.X.(*ast.Ident)
+					switch {
+					case sel.Sel.Name == "NewFlagSet":
+						set = str(n.Args[0])
+					case set != "" && recv != nil && recv.Name == "fs" && sel.Sel.Name != "Parse":
+						for _, a := range n.Args[:min(2, len(n.Args))] { // fs.String("x", …) or fs.StringVar(&v, "x", …)
+							if s := str(a); s != "" {
+								flags[set+" --"+s] = true
+								break
+							}
+						}
+					}
+				}
+				return true
+			})
+		}
+	}
+	return commands, flags
+}
+
+// CR-129: the README's CLI block names every command, and for every flag the commands that take it.
+func TestReadmeCLIReference(t *testing.T) {
+	m := regexp.MustCompile("(?s)```\nUsage: hub.*?\nCommands:\n(.*?)\nFlags:\n(.*?)```").FindStringSubmatch(doc(t, "README.md"))
+	if m == nil {
+		t.Fatal("README has no CLI reference block")
+	}
+	commands, flags := map[string]bool{}, map[string]bool{}
+	for _, l := range regexp.MustCompile(`(?m)^  (\w+) `).FindAllStringSubmatch(m[1], -1) {
+		commands[l[1]] = true
+	}
+	// "  --flag   text (serve, doctor)" or "(serve only)"
+	for _, l := range regexp.MustCompile(`(?m)^  --(\S+) .*\(([^()]+)\)$`).FindAllStringSubmatch(m[2], -1) {
+		for _, c := range strings.Split(strings.TrimSuffix(l[2], " only"), ", ") {
+			flags[c+" --"+l[1]] = true
+		}
+	}
+	wantCommands, wantFlags := cliSource(t)
+	if len(wantCommands) == 0 || len(wantFlags) == 0 {
+		t.Fatal("no commands or flags found in the source")
+	}
+	for _, c := range []struct {
+		what      string
+		got, want map[string]bool
+	}{{"commands", commands, wantCommands}, {"flags", flags, wantFlags}} {
+		got, want := slices.Sorted(maps.Keys(c.got)), slices.Sorted(maps.Keys(c.want))
+		if !slices.Equal(got, want) {
+			t.Errorf("README %s differ from the source\nREADME: %q\nsource: %q", c.what, got, want)
+		}
+	}
+}
+
+// CR-130: the README names everything `hub rebuild` cannot recover. A new entry of NotRecovered needs its
+// words here and in the README.
+func TestReadmeNamesNotRecovered(t *testing.T) {
+	words := map[string][]string{
+		"roadmap titles":        {"roadmap titles", "target dates"},
+		"topics archived":       {"hand-archived topics"},
+		"renames linked":        {"renames linked in a re-import"},
+		"topics merged":         {"hand-merged topics"},
+		"lesson keywords":       {"lesson keywords"},
+		"suggestions":           {"suggestions"},
+		"lesson questions":      {"lesson questions"},
+		"review cards":          {"review cards", "review log"},
+		"output-prediction":     {"output-prediction drills"},
+		"recall results":        {"recall results"},
+		"chapter projects":      {"chapter projects", "gradings"},
+		"revealed":              {"revealed hints"},
+		"broken-exercise marks": {"broken-exercise marks set or cleared after the last evaluation"},
+		"review flags":          {"review flags other than"},
+		"settings saved":        {"settings saved in the app"},
+		"jobs":                  {"jobs"},
+		"audit log":             {"audit log"},
+	}
+	m := regexp.MustCompile(`\*\*Not recovered:\*\*([^\n]*?)\. For a `).FindStringSubmatch(doc(t, "README.md"))
+	if m == nil {
+		t.Fatal("README has no list of what rebuild does not recover")
+	}
+	for _, entry := range rebuild.NotRecovered {
+		known := false
+		for prefix, ws := range words {
+			if !strings.HasPrefix(entry, prefix) {
+				continue
+			}
+			known = true
+			for _, w := range ws {
+				if !strings.Contains(m[1], w) {
+					t.Errorf("README does not name %q (rebuild: %q)", w, entry)
+				}
+			}
+		}
+		if !known {
+			t.Errorf("rebuild does not recover %q: name it in the README and in this test", entry)
 		}
 	}
 }

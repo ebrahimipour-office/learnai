@@ -560,6 +560,42 @@ func TestResolveBaseDir(t *testing.T) {
 	}
 }
 
+// CR-128: without --config the order is the one in README.md and INSTALL.md: current folder, OS data
+// folder, user config folder. A current folder with app.db is the base folder, so the data folder is skipped.
+func TestConfigSearchOrder(t *testing.T) {
+	cwd, local, roaming := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("LOCALAPPDATA", local)
+	t.Setenv("APPDATA", roaming)
+	write := func(dir, name, text string) {
+		t.Helper()
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(when string, want int) {
+		t.Helper()
+		dir, _, err := config.ResolveBaseDir(cwd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg, err := config.Load("", dir); err != nil || cfg.BackupKeep != want {
+			t.Errorf("%s: backup_keep = %d (%v), want %d", when, cfg.BackupKeep, err, want)
+		}
+	}
+	check("no file", 7)
+	write(filepath.Join(roaming, "LearningHub"), "config.toml", "backup_keep = 14\n")
+	check("user config folder", 14)
+	write(filepath.Join(local, "LearningHub"), "config.toml", "backup_keep = 13\n")
+	check("data folder", 13)
+	write(cwd, "app.db", "")
+	check("app.db in the current folder", 14)
+	write(cwd, "config.toml", "backup_keep = 12\n")
+	check("current folder", 12)
+}
+
 // T17.2: daily_token_budget is read from TOML, defaults to 0 (off) and a negative value means off.
 func TestDailyTokenBudget(t *testing.T) {
 	if b := config.DefaultConfig(t.TempDir()).Jobs.DailyTokenBudget; b != 0 {
