@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20). CR-84 … CR-87, CR-91 and CR-92 are pending (audit of 2026-12-15, Phase 22).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20). CR-84 … CR-87, CR-91 and CR-92 are pending (audit of 2026-12-15, Phase 22). CR-127 … CR-130 are pending (README review, 2026-12-24).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -20,6 +20,7 @@ There are **no P0 tasks**.
 | Phase 22 audit, P1 (completed) | CR-76 |
 | Phase 22 audit, P2 (CR-77 … CR-81 completed, others pending) | CR-77 … CR-83 |
 | Phase 22 audit, P3 (pending) | CR-88, CR-89 (T22.20) |
+| README review, `main` and `server` (pending, T22.29, T22.30) | CR-127, CR-128 (P2), CR-129, CR-130 (P3) |
 | INFO (optional) | CR-I1 … CR-I14 |
 
 ---
@@ -1023,6 +1024,79 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
 - **Acceptance criteria:**
   - [x] Given a chapter with an evaluated mixed set and no lesson, when a sync runs, then its status stays `evaluated`.
 - **Done (2026-12-20):** `Recompute` answers `created` for a missing lesson only unless the topic has sub-topics and a present current set (that is a mixed set). A normal topic with a deleted lesson stays `created`. `TestRecompute` covers both.
+
+## README review of both branches (2026-12-24, `main` at `bd28610`, `server` at `b037654`) — T22.29, T22.30 and T23.11
+
+`README.md` was compared with the code of its own branch. The tests pass on both branches, so none of these is covered by a test. Each item says how it was confirmed.
+
+- **T22.29, on both branches:** CR-127 (a code bug the README hides). Fix on `main` first, then port to `server`.
+- **T22.30, on both branches:** CR-128 … CR-130 (README text). Do it after CR-127, because the backup text depends on it.
+- **T23.11, only on `server`:** CR-131, CR-132 (README and `hub doctor` in server mode); their text is in `CODE_REVIEW_TODO.md` on that branch.
+
+### - [ ] CR-127 — P2 — A full backup leaves out the learner's edited skills
+- **Branch:** both.
+- **Problem:** `internal/services/archive/archive.go:34` archives a folder named `skills`, but the app installs and reads skills in `.agent/<name>/SKILL.md` (`skills/skills.go:21`). No code writes `<base_dir>/skills`. The README ("a ZIP of the whole base folder", "a complete copy") and the settings page (`settings.archive.note`: "profile and skills") promise them. After a restore, `skills.Install` writes the default skills, so the learner's edits are lost without a message. Reproduced: edited `.agent/lesson-generator/SKILL.md` in a fresh base folder and ran `hub backup`; the ZIP held only `app.db`, `profile.md`, `AGENTS.md` and `manifest.json`. `archive_test.go:26` hides it, because its fixture uses `skills/s/SKILL.md`.
+- **Fix:**
+  - Add `.agent` to `dirs`; it includes the `SKILL.<version>.bak.md` files. Keep accepting `skills/` when restoring, so older ZIPs still work.
+  - `server`: `SkipSkills` in `restore.go` must also skip `.agent/`. Otherwise an imported ZIP could replace the skills the server installs (prompt text chosen by the user).
+  - An older hub refuses a ZIP with `.agent/` entries as an unsafe path. Say so in `INSTALL.md`, under "Restoring a full backup".
+  - `.app/profile-history/` (old profile versions) is not in the ZIP either: add it, or name it as left out in the README and the settings note.
+- **Required regression tests:** use `skills.Install` for the fixture instead of a hand-written path.
+- **Acceptance criteria:**
+  - [ ] Edit an installed skill, back up, restore into an empty folder, start: the edit is still there.
+  - [ ] A ZIP made before this fix still restores.
+  - [ ] `server`: importing a ZIP with a changed `.agent/lesson-generator/SKILL.md` leaves the installed skill as it was.
+- **Depends on:** none.
+
+### - [ ] CR-128 — P2 — README: install and build steps that do not work as written
+- **Branch:** both.
+- **Problem:**
+  - The Windows build command `CGO_ENABLED=0 go build -o hub.exe ./cmd/hub` is POSIX syntax. Reproduced in PowerShell: "The term 'CGO_ENABLED=0' is not recognized"; `cmd.exe` has no such syntax either.
+  - The config search order misses a place. When the current folder has neither `app.db` nor `config.toml`, `config.Load` reads `config.toml` in the OS data folder (`%LOCALAPPDATA%\LearningHub`, `~/.local/share/learninghub`) before the one in `%APPDATA%` or `~/.config`. Reproduced: with a file in both, the data folder won. `INSTALL.md` has the same gap.
+  - The Platform badge links to `#installation-guide`; the heading's anchor is `#-installation-guide`, as in the table of contents.
+  - "Go 1.26 or higher": `go.mod` asks for 1.26.4. An older 1.26 has to download that toolchain first.
+- **Fix:** give a PowerShell line (`$env:CGO_ENABLED = "0"; go build -o hub.exe ./cmd/hub`) and keep the POSIX one for Linux, macOS and Git Bash; add the data folder as step 3 of the order in `README.md` and `INSTALL.md`; correct the anchor; write 1.26.4.
+- **Required regression tests:** extend `cmd/hub/docs_test.go`: every `(#…)` link in the README matches a heading's GitHub anchor; the Go version in the README equals the one in `go.mod`. A config test for the order cwd → data folder → user config folder.
+- **Acceptance criteria:**
+  - [ ] The Windows command builds `hub.exe` when pasted into PowerShell.
+  - [ ] The documented search order matches the config test.
+  - [ ] The link test fails on the old badge.
+- **Depends on:** none.
+
+### - [ ] CR-129 — P3 — README: the CLI reference misses flags of `backup` and `restore`
+- **Branch:** both.
+- **Problem:** `--config` is listed for "serve, doctor, migrate, rebuild", but `backup` takes it too. `backup --out` is missing. `restore --from` and `--to` appear only in the command line, not under "Flags", and there is no backup or restore example. The command table of `INSTALL.md` has neither `backup` nor `restore`.
+- **Fix:** complete the flag list; add one example of `hub backup --out …` and one of `hub restore --from … --to …`; add both rows to the table in `INSTALL.md`. The block is headed "Usage: hub <command> [flags]", but no command prints it: say that `hub <command> -h` shows a command's flags.
+- **Required regression tests:** in `docs_test.go`, collect the commands and flag names from the CLI source and check that the README block names each one.
+- **Acceptance criteria:**
+  - [ ] The test fails when a flag or command is added without a README entry.
+- **Depends on:** none.
+
+### - [ ] CR-130 — P3 — README: behaviour text that no longer matches the app
+- **Branch:** both. Found by reading the code.
+- **Problem and correct text:**
+
+| README says | The code does |
+|---|---|
+| Import: pick a rule, "or let the AI suggest", then Confirm | After the privacy notice is accepted, an upload queues chapter detection by itself (`autoDetect`) and applies the result. Confirm waits for it, or the learner picks "continue without AI" (`msg.draft.ai_pending`) |
+| After a crash the user clicks "Retry" | `interrupted` and `rate_limited` jobs are queued again by themselves, up to `jobs.auto_retry` times (default 2). "Retry" is for after that, or for `auto_retry = 0` |
+| Crash recovery "removes orphan staged files" | It also puts back an overwritten `lesson.md` from its copy, and leaves files that were changed since (CR-114) |
+| One active job per topic "(lesson generation, exercise creation, or evaluation)" | Every topic job kind shares the topic's scope, also `qa`, `flashcards`, `drills`, `project`, `project_evaluate`, `recall`. A draft has its own scope |
+| Lessons "in Persian" | In the language set by `language` (default `fa`) |
+| "a ZIP of the whole base folder", "a complete copy" | Without `config.toml`, logs, `.app/backup` and temporary folders (`archive.go`) |
+| `hub rebuild` does not recover: (list) | The list lacks the audit log, and broken-exercise marks *cleared* after the last evaluation (`rebuild.NotRecovered`) |
+| Answer files `q01.py`, `q02.go` | `q01-<slug>.<ext>`, for example `q02-simple-calculator.go` |
+| Write "beneath the `@hub` comment header" | Below the line `--- WRITE YOUR ANSWER BELOW THIS LINE ---`, which follows that header |
+| Folder tree | Lacks `AGENTS.md`, `profile.md` and `.agent/` in the base folder, and `notes/`, `recall/`, `answers/vN/project/`, `reports/project-vN/` in a topic |
+| `evaluate_parallelism` | Values above 3 are lowered to 3 |
+| CI on Ubuntu: (list) | Also builds the two macOS binaries |
+
+- **Fix:** correct each row in place and keep the README's length: one sentence each. In step 3 say that `deepest` is only the starting rule before the AI result.
+- **Required regression tests:** a test that every entry of `rebuild.NotRecovered` has its keyword in the README; the rest is text.
+- **Acceptance criteria:**
+  - [ ] Every row above is corrected on both branches.
+  - [ ] The two READMEs differ only in text about server mode.
+- **Depends on:** CR-127 (what a backup holds).
 
 ---
 
