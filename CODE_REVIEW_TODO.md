@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20). CR-84 … CR-87, CR-91 and CR-92 are pending (audit of 2026-12-15, Phase 22). CR-127 too (T22.29, 2026-12-24). CR-128 … CR-130 are pending (README review, 2026-12-24).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20). CR-84 … CR-87, CR-91 and CR-92 are pending (audit of 2026-12-15, Phase 22). CR-127 … CR-130 too (README review, T22.29 and T22.30, 2026-12-24).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -20,7 +20,7 @@ There are **no P0 tasks**.
 | Phase 22 audit, P1 (completed) | CR-76 |
 | Phase 22 audit, P2 (CR-77 … CR-81 completed, others pending) | CR-77 … CR-83 |
 | Phase 22 audit, P3 (pending) | CR-88, CR-89 (T22.20) |
-| README review, `main` and `server` (CR-127 completed, others pending, T22.30) | CR-127, CR-128 (P2), CR-129, CR-130 (P3) |
+| README review, `main` and `server` (completed, T22.29, T22.30) | CR-127, CR-128 (P2), CR-129, CR-130 (P3) |
 | INFO (optional) | CR-I1 … CR-I14 |
 
 ---
@@ -1049,7 +1049,7 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
 - **Depends on:** none.
 - **Done (2026-12-24, T22.29, both branches):** `dirs` in `archive.go` has `.agent` and `.app/profile-history`; `skills` stays so that older ZIPs restore. On `server`, `isSkill` makes `SkipSkills` cover `.agent/` too. `INSTALL.md` says what the ZIP holds and that an older hub refuses it. Tests: `TestEditedSkillsSurvive`, `TestRestoreTreesAccepted`; on `server` also `TestRestoreWithUntrusted`, `TestImportLocalBackup`. Checked with a real `hub backup`, `restore` and `serve` on `main`.
 
-### - [ ] CR-128 — P2 — README: install and build steps that do not work as written
+### - [x] CR-128 — P2 — README: install and build steps that do not work as written
 - **Branch:** both.
 - **Problem:**
   - The Windows build command `CGO_ENABLED=0 go build -o hub.exe ./cmd/hub` is POSIX syntax. Reproduced in PowerShell: "The term 'CGO_ENABLED=0' is not recognized"; `cmd.exe` has no such syntax either.
@@ -1059,21 +1059,23 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
 - **Fix:** give a PowerShell line (`$env:CGO_ENABLED = "0"; go build -o hub.exe ./cmd/hub`) and keep the POSIX one for Linux, macOS and Git Bash; add the data folder as step 3 of the order in `README.md` and `INSTALL.md`; correct the anchor; write 1.26.4.
 - **Required regression tests:** extend `cmd/hub/docs_test.go`: every `(#…)` link in the README matches a heading's GitHub anchor; the Go version in the README equals the one in `go.mod`. A config test for the order cwd → data folder → user config folder.
 - **Acceptance criteria:**
-  - [ ] The Windows command builds `hub.exe` when pasted into PowerShell.
-  - [ ] The documented search order matches the config test.
-  - [ ] The link test fails on the old badge.
+  - [x] The Windows command builds `hub.exe` when pasted into PowerShell.
+  - [x] The documented search order matches the config test.
+  - [x] The link test fails on the old badge.
 - **Depends on:** none.
+- **Done (2026-12-24, T22.30, both branches):** as planned. The new link test also found the two table-of-contents links to headings with a U+FE0F emoji (Architecture, Configuration Reference): GitHub keeps that character in the anchor, so they are `#%EF%B8%8F-…` now. The data folder step is skipped when the current folder holds `app.db`; the docs say so. Tests: `TestReadmeAnchorsResolve`, `TestReadmeGoVersion`, `TestConfigSearchOrder`. The PowerShell line was run and built `hub.exe`.
 
-### - [ ] CR-129 — P3 — README: the CLI reference misses flags of `backup` and `restore`
+### - [x] CR-129 — P3 — README: the CLI reference misses flags of `backup` and `restore`
 - **Branch:** both.
 - **Problem:** `--config` is listed for "serve, doctor, migrate, rebuild", but `backup` takes it too. `backup --out` is missing. `restore --from` and `--to` appear only in the command line, not under "Flags", and there is no backup or restore example. The command table of `INSTALL.md` has neither `backup` nor `restore`.
 - **Fix:** complete the flag list; add one example of `hub backup --out …` and one of `hub restore --from … --to …`; add both rows to the table in `INSTALL.md`. The block is headed "Usage: hub <command> [flags]", but no command prints it: say that `hub <command> -h` shows a command's flags.
 - **Required regression tests:** in `docs_test.go`, collect the commands and flag names from the CLI source and check that the README block names each one.
 - **Acceptance criteria:**
-  - [ ] The test fails when a flag or command is added without a README entry.
+  - [x] The test fails when a flag or command is added without a README entry.
 - **Depends on:** none.
+- **Done (2026-12-24, T22.30, both branches):** `TestReadmeCLIReference` reads the commands of `main` and every flag set from the source and compares them with the README block, also which commands take a flag. On `server` this needed `user` and `mail` with their flags in the block. The new examples were run with a real `hub`.
 
-### - [ ] CR-130 — P3 — README: behaviour text that no longer matches the app
+### - [x] CR-130 — P3 — README: behaviour text that no longer matches the app
 - **Branch:** both. Found by reading the code.
 - **Problem and correct text:**
 
@@ -1095,9 +1097,10 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
 - **Fix:** correct each row in place and keep the README's length: one sentence each. In step 3 say that `deepest` is only the starting rule before the AI result.
 - **Required regression tests:** a test that every entry of `rebuild.NotRecovered` has its keyword in the README; the rest is text.
 - **Acceptance criteria:**
-  - [ ] Every row above is corrected on both branches.
-  - [ ] The two READMEs differ only in text about server mode.
+  - [x] Every row above is corrected on both branches.
+  - [x] The two READMEs differ only in text about server mode.
 - **Depends on:** CR-127 (what a backup holds).
+- **Done (2026-12-24, T22.30, both branches):** every row corrected. "Continue without AI" imports every heading, not the chosen rule; the README says so. `INSTALL.md` had the same old text about retries and crash recovery and is corrected too. Test: `TestReadmeNamesNotRecovered`. The READMEs differ only in the server config block and the `user`/`mail` lines.
 
 ---
 
