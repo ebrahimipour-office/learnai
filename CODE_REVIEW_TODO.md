@@ -1352,6 +1352,33 @@ Tests and vet pass on both branches, so none of these is covered by a test yet. 
 - **Depends on:** none.
 - **Done (2026-12-22):** test: `TestDialectArgs`.
 
+### - [x] CR-124 — P2 — A git failure is reported as a compile error of a correct program
+- **Branch:** both.
+- **Problem:** the Go sandbox (`openSandbox`, `internal/services/evaluation/compile.go`) lives under `base_dir`. When that folder is inside a git repository (for example a versioned home folder), `go build` asks git for a VCS stamp. If git fails there, the build exits with "error obtaining VCS status", and `RunProgram` returned `compile_error`.
+- **Fix:** `GOFLAGS` of the sandbox includes `-buildvcs=false`.
+- **Acceptance criteria:**
+  - [x] A correct program under a folder with a broken `.git` builds and runs.
+- **Depends on:** none.
+- **Done (2026-12-24):** test: `TestRunProgramInsideBrokenRepo`.
+
+### - [x] CR-125 — P3 — Three tests fail only on Windows
+- **Branch:** both; the third only on `server`. Tests only.
+- **Problem:** `TestChildSuspendedUntilAttached` resumed the child itself, so it could exit before `attach` opened its thread. `TestReadmeConfigKeysMatchExample` did not match a README checked out with CRLF. `TestKeyNeverLeaks` looked for `/logs/jobs/` in paths with backslashes.
+- **Fix:** read the suspend count and leave the child suspended; normalise CRLF; compare with `filepath.ToSlash`.
+- **Acceptance criteria:**
+  - [x] All three pass on Windows.
+- **Depends on:** none.
+- **Done (2026-12-24).**
+
+### - [x] CR-126 — P3 — Saving an untouched CRLF `profile.md` counts as an edit
+- **Branch:** both.
+- **Problem:** `saveProfile` normalises the form text to LF but compared it with the raw file. A file with CRLF (Notepad) was rewritten and backed up although nothing was edited.
+- **Fix:** compare with the file's text normalised to LF.
+- **Acceptance criteria:**
+  - [x] The file keeps its bytes and no history entry is written.
+- **Depends on:** none.
+- **Done (2026-12-24):** test: `TestSettingsProfileCRLFUnchanged`.
+
 ---
 
 ## INFO — Optional improvements (not defects)
