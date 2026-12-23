@@ -3,17 +3,17 @@
 > **Autonomous, Local-First AI Learning Assistant for Software Engineers and Developers**  
 > Transform standard Markdown roadmaps into interactive, personalized curriculum with autonomous lesson generation, starter code templates, automated evaluation, and rigorous academic scoring.
 
-[![Go Version](https://img.shields.io/badge/Go-1.26%2B-00ADD8?style=flat&logo=go)](https://go.dev/)
+[![Go Version](https://img.shields.io/badge/Go-1.26.4%2B-00ADD8?style=flat&logo=go)](https://go.dev/)
 [![SQLite](https://img.shields.io/badge/SQLite-WAL%20(No--CGO)-003B57?style=flat&logo=sqlite)](https://modernc.org/sqlite)
 [![UI](https://img.shields.io/badge/Frontend-SSR%20%2B%20HTMX-3366CC?style=flat&logo=htmx)](https://htmx.org/)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)](#installation-guide)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)](#-installation-guide)
 
 ---
 
 ## 📖 Table of Contents
 - [Overview](#-overview)
 - [Key Features](#-key-features)
-- [Architecture & Design Principles](#-architecture--design-principles)
+- [Architecture & Design Principles](#%EF%B8%8F-architecture--design-principles)
 - [Prerequisites: AI CLI Engines](#-prerequisites-ai-cli-engines)
   - [1. Google Antigravity (Default)](#1-google-antigravity-agy--default)
   - [2. Anthropic Claude Code](#2-anthropic-claude-code-claude)
@@ -24,7 +24,7 @@
   - [Option B: Building from Source](#option-b-building-from-source)
 - [Step-by-Step Workflow](#-step-by-step-workflow)
 - [Command Line Interface (CLI)](#-command-line-interface-cli)
-- [Configuration Reference (`config.toml`)](#-configuration-reference-configtoml)
+- [Configuration Reference (`config.toml`)](#%EF%B8%8F-configuration-reference-configtoml)
 - [Data Storage & Directory Layout](#-data-storage--directory-layout)
 - [Reliability, Crash Recovery & Security](#-reliability-crash-recovery--security)
 - [Development & Verification](#-development--verification)
@@ -48,7 +48,7 @@ Unlike conventional AI tools that mutate your disk files, **Learning Hub enforce
 
 - 🗺️ **Roadmap Ingestion & AST Parsing:** Upload any Markdown roadmap (GitHub READMEs, personal notes, syllabi). The engine parses AST with `goldmark` using selection rules (`deepest`, `level`, `items`, or `tree`); the AI can also suggest a rule or detect chapters.
 - 🔄 **Intelligent Re-import Diff Engine:** Update your syllabus at any time without losing study history. Fuzzy Levenshtein diffing highlights new, changed, archived, and unchanged topics.
-- 📚 **Comprehensive Lesson Publishing:** Generates deep, contextual lessons in Persian with bi-directional (`<bdi>`) isolation for English code and terms, complete with automated XSS sanitization (`bluemonday`) and revision history (`lesson.NNNN.md`).
+- 📚 **Comprehensive Lesson Publishing:** Generates deep, contextual lessons in the language set by `language` (Persian by default) with bi-directional (`<bdi>`) isolation for English code and terms, complete with automated XSS sanitization (`bluemonday`) and revision history (`lesson.NNNN.md`).
 - ✍️ **Structured Exercise Sets & Starter Code:** Decomposes lessons into structured practical exercises (`q01`..`qNN`) with language-specific comment headers (`@hub`), starter code, manifest contracts, and evaluation rubrics.
 - 🎯 **Automated Evaluation & Pure Deterministic Scoring:**
   - **Incremental & Full Modes:** Grade only modified/new answers while carrying forward unchanged scores.
@@ -61,7 +61,7 @@ Unlike conventional AI tools that mutate your disk files, **Learning Hub enforce
   - *Confidential Rubrics:* Rubrics remain strictly locked (HTTP 403) until all exercises have been answered and evaluated.
 - 🗃️ **Sync & Disaster Recovery:**
   - **Sync Service:** Scans on-disk user file moves/renames and syncs database metadata atomically via SHA-256 matching.
-  - **Database Rebuild (`hub rebuild`):** Recreates roadmaps, topics, lessons, exercise sets, answers and graded attempts from the files. **Not recovered:** roadmap titles and target dates, hand-archived topics, renames linked in a re-import by an older version, hand-merged topics, lesson keywords, suggestions, lesson questions, review cards and the review log, output-prediction drills, recall results, chapter projects and their gradings (the files stay, the rows do not), revealed hints, broken-exercise marks set after the last evaluation, review flags other than `compile_failed`/`tests_failed`, settings saved in the app, and jobs. For a complete copy use **`hub backup`** (a ZIP of the whole base folder) or *Settings → Full backup*, and `hub restore` to unpack it.
+  - **Database Rebuild (`hub rebuild`):** Recreates roadmaps, topics, lessons, exercise sets, answers and graded attempts from the files. **Not recovered:** roadmap titles and target dates, hand-archived topics, renames linked in a re-import by an older version, hand-merged topics, lesson keywords, suggestions, lesson questions, review cards and the review log, output-prediction drills, recall results, chapter projects and their gradings (the files stay, the rows do not), revealed hints, broken-exercise marks set or cleared after the last evaluation, review flags other than `compile_failed`/`tests_failed`, settings saved in the app, jobs, and the audit log. For a full backup use **`hub backup`** or *Settings → Full backup*, and `hub restore` to unpack it: the ZIP holds the database, topics, roadmaps, profile and your edited skills, but not `config.toml`, logs, the daily backups in `.app/backup` or temporary folders.
 - 🧠 **Learning loop:** a daily **review** session (`/review`, FSRS-scheduled flashcards and output-prediction drills; keys Space and 1–4), **insights** (`/insights`), recall checks, chapter projects, lesson Q&A, exercise hints, and batch generation for a whole roadmap or group with an optional daily token budget.
 
 ---
@@ -89,7 +89,7 @@ flowchart TD
 1. **No CGO:** Uses `modernc.org/sqlite` for zero-dependency compilation across Windows, Linux, and macOS without GCC or MinGW.
 2. **Never-Overwrite (`fsx.WriteNew`):** Answers, previous lesson versions, and grade reports are never replaced in-place. File writes occur via temporary files + atomic links + directory `fsync`.
 3. **Directory Confinement (`os.Root`):** All filesystem operations are jailed within the user-specified base directory.
-4. **Scope-Level Mutual Exclusion:** Only one active job (lesson generation, exercise creation, or evaluation) can run per topic at any given moment.
+4. **Scope-Level Mutual Exclusion:** Only one job of any kind can be active per topic at any given moment (lesson, exercises, evaluation, Q&A, flashcards, drills, project, recall); an import draft has its own scope.
 5. **Headless Multi-Adapter Orchestration:** Full, seamless switching between Antigravity, Claude Code, Codex and the direct Anthropic API without restarting the server.
 
 ---
@@ -155,7 +155,7 @@ Learning Hub executes AI CLI tools in **headless mode**. At least **one** of the
 
 ### Option B: Building from Source
 
-**Requirements:** Go 1.26 or higher and Make (optional).
+**Requirements:** Go 1.26.4 or higher and Make (optional; it needs a POSIX shell such as Git Bash).
 
 ```bash
 # 1. Clone the repository
@@ -165,12 +165,17 @@ cd learnai
 # 2. Run the automated test suite
 go test ./cmd/... ./internal/... ./skills/...
 
-# 3. Build single binary
-CGO_ENABLED=0 go build -o hub ./cmd/hub        # On Linux/macOS
-CGO_ENABLED=0 go build -o hub.exe ./cmd/hub    # On Windows
+# 3. Build single binary (Linux, macOS; in Git Bash on Windows use -o hub.exe)
+CGO_ENABLED=0 go build -o hub ./cmd/hub
 
-# Or build release binaries for Windows and Linux into dist/ (needs a clean git tree)
+# Or build release binaries for Windows, Linux and macOS into dist/ (needs a clean git tree)
 make release
+```
+
+In PowerShell on Windows, step 3 is:
+
+```powershell
+$env:CGO_ENABLED = "0"; go build -o hub.exe ./cmd/hub
 ```
 
 ---
@@ -194,13 +199,12 @@ By default, the server binds exclusively to the local loopback interface: **[htt
 2. On initial startup, review and accept the Privacy Notice in **Settings**.
 3. Click **"ورود نقشه راه" (Import Roadmap)**.
 4. Upload any Markdown file containing syllabus headings.
-5. Select a selection rule:
-   - `deepest` (Default): Leaf headings (headings with no sub-heading) become topics.
+5. If the Privacy Notice is accepted, AI chapter detection starts by itself after the upload, and its result is applied unless you have changed the selection meanwhile. You can also select a rule yourself; `deepest` is only the starting rule before the AI result:
+   - `deepest`: Leaf headings (headings with no sub-heading) become topics.
    - `level`: Headings at one chosen level become topics.
    - `items`: Top-level list items under headings become topics.
    - `tree`: Every selected heading at any depth becomes a topic (optionally limited to chosen chapters).
-   - Or let the AI suggest a rule or detect chapters for you.
-6. Review the interactive preview and click **Confirm**.
+6. Review the interactive preview and click **Confirm**. It waits for the AI result; **"ادامه بدون AI" (Continue without AI)** stops the analysis and imports every heading as a topic.
 
 ### 4. Study Lessons
 1. Navigate to any topic in your library.
@@ -213,7 +217,7 @@ By default, the server binds exclusively to the local loopback interface: **[htt
 2. Click **"تولید تمرین" (Generate Exercises)**. The AI produces 3–12 modular tasks (6 by default) (`q01`, `q02`, ...) with starter code templates and a grading rubric.
 3. Switch to the **"فایل‌های پاسخ" (Answer Files)** tab.
 4. Click **"کپی مسیر" (Copy Path)** next to any exercise.
-5. Open the file in your preferred code editor (VS Code, GoLand, PyCharm, Neovim) and implement your solution beneath the `@hub` comment header.
+5. Open the file in your preferred code editor (VS Code, GoLand, PyCharm, Neovim) and implement your solution below the line `--- WRITE YOUR ANSWER BELOW THIS LINE ---`, which follows the `@hub` comment header.
 
 ### 6. Evaluate and Review Reports
 1. In the topic panel, open the **"گزارش‌ها" (Reports)** tab.
@@ -244,22 +248,25 @@ Every AI operation is a job (`/jobs`); one job is active per topic, and single j
 ## 💻 Command Line Interface (CLI)
 
 ```
-Usage: hub <command> [flags]
+Usage: hub <command> [flags]        ("hub <command> -h" lists the flags of one command)
 
 Commands:
   serve       Start the local web application server (default when no command is given)
   doctor      Probe AI CLI readiness, model availability, and disk permissions
   migrate     Apply database schema migrations (the server must be stopped)
   backup      Write a full ZIP backup of the base folder (the server must be stopped)
-  restore     Unpack a backup ZIP into a new or empty folder (--from, --to)
+  restore     Unpack a backup ZIP into a new or empty folder 
   rebuild     Reconstruct the SQLite database from on-disk markdown and JSON files (lossy, see Key Features)
   version     Display application version, VCS git revision, and build date
 
 Flags:
-  --config    Path to a custom config.toml (serve, doctor, migrate, rebuild)
+  --config    Path to a custom config.toml (serve, doctor, migrate, backup, rebuild)
   --open      Open the default browser once listening (serve only)
   --json      Print doctor diagnostics as JSON (doctor only)
   --live      Also send one real {"answer":"pong"} request to the selected AI tool; spends tokens (doctor only)
+  --out       ZIP file to create; must not exist; default learninghub-<date>.zip in the current folder (backup only)
+  --from      Backup ZIP to unpack; required (restore only)
+  --to        New or empty folder to unpack into; required (restore only)
   --db        Database file to create; must be new or empty (rebuild only)
 ```
 
@@ -273,6 +280,10 @@ hub doctor --json
 
 # Rebuild corrupted database into a clean new file
 hub rebuild --db app-recovered.db
+
+# Full backup, then unpack it into a new folder (set base_dir to that folder afterwards)
+hub backup --out learninghub-backup.zip
+hub restore --from learninghub-backup.zip --to ./learninghub-restored
 ```
 
 ---
@@ -282,7 +293,8 @@ hub rebuild --db app-recovered.db
 Learning Hub uses the first config file it finds:
 1. The `--config <path>` command-line flag.
 2. `config.toml` in the current working directory.
-3. **Windows:** `%APPDATA%\LearningHub\config.toml` — **Linux/macOS:** `$XDG_CONFIG_HOME/learninghub/config.toml` or `~/.config/learninghub/config.toml`.
+3. `config.toml` in the OS data folder: **Windows:** `%LOCALAPPDATA%\LearningHub` — **Linux:** `$XDG_DATA_HOME/learninghub` or `~/.local/share/learninghub` — **macOS:** `~/Library/Application Support/LearningHub`. This step is skipped when the current directory holds `app.db`.
+4. **Windows:** `%APPDATA%\LearningHub\config.toml` — **Linux/macOS:** `$XDG_CONFIG_HOME/learninghub/config.toml` or `~/.config/learninghub/config.toml`.
 
 With no file, built-in defaults apply. The base folder is the current directory only if it already holds `app.db` or `config.toml`; otherwise it is the OS data folder. Unknown keys are rejected and durations need units (`"10m"`). The full commented example is [`config.example.toml`](config.example.toml); the block below lists every key with its default (a test keeps the two in step).
 
@@ -324,7 +336,7 @@ api_key_env = ""                   # Empty: ANTHROPIC_API_KEY; the key is never 
 
 [jobs]
 max_concurrent         = 1         # Maximum concurrent background jobs
-evaluate_parallelism   = 1         # Parallel exercise evaluations within one job
+evaluate_parallelism   = 1         # Parallel exercise evaluations within one job (1..3; higher values are lowered to 3)
 timeout_lesson         = "10m"
 timeout_exercises      = "10m"
 timeout_evaluate_item  = "5m"      # Per exercise evaluation
@@ -377,10 +389,14 @@ The base learning directory maintains an intuitive, human-readable structure:
 <base_dir>/
 ├── app.db                         # Primary SQLite database (WAL mode)
 ├── config.toml                    # Local configuration file (optional)
+├── AGENTS.md                      # General instructions sent to the AI
+├── profile.md                     # Your learner profile (edit it in Settings)
+├── .agent/<skill>/SKILL.md        # AI skills, yours to edit; upgrades keep a .bak.md copy
 │
 ├── .app/                          # Internal system storage (hidden)
 │   ├── hub.lock                   # Single-instance file lock
 │   ├── backup/                    # Daily backups (app-YYYY-MM-DD.db)
+│   ├── profile-history/           # Previous versions of profile.md
 │   ├── staging/<job-id>/          # Checkpoints during multi-step evaluations
 │   ├── work/<job-id>/             # Isolated AI execution sandboxes
 │   └── logs/jobs/<job-id>/        # Execution logs (prompt, stderr, response)
@@ -403,14 +419,19 @@ The base learning directory maintains an intuitive, human-readable structure:
         ├── .internal/
         │   └── rubric-v1.json     # Rubric criteria (confidential until graded)
         ├── answers/v1/            # Student answer files
-        │   ├── q01.py
-        │   └── q02.go
-        └── reports/v1/            # Official grading reports
-            ├── attempt-1/
-            │   ├── q01-report.md  # Detailed feedback for exercise 1
-            │   ├── summary.md     # Markdown score summary
-            │   └── result.json    # Machine-readable evaluation result
-            └── attempt-2/
+        │   ├── q01-memory-layout.md  # q<NN>-<slug>.<ext>
+        │   ├── q02-simple-calculator.go
+        │   └── project/           # Chapter project files
+        ├── notes/                 # Your notes (notes-0001.md, one file per saved version)
+        ├── recall/                # Your recall texts (recall-001.md)
+        └── reports/
+            ├── v1/                # Official grading reports
+            │   ├── attempt-1/
+            │   │   ├── q01-report.md  # Detailed feedback for exercise 1
+            │   │   ├── summary.md     # Markdown score summary
+            │   │   └── result.json    # Machine-readable evaluation result
+            │   └── attempt-2/
+            └── project-v1/        # Chapter project gradings (attempt-1.json)
 ```
 
 ---
@@ -421,8 +442,8 @@ The base learning directory maintains an intuitive, human-readable structure:
 If the server or machine experiences a sudden power loss, terminal closure, or crash during an AI generation commit:
 1. Operations write a staged journal (`commit_journal`) before persisting changes to the database.
 2. Upon restart, `hub serve` detects incomplete jobs in `running` status.
-3. The journal removes orphan staged files whose hashes match the uncommitted transaction and marks the job as `interrupted`.
-4. The user can simply click "Retry" in the UI with zero file corruption or state leaks.
+3. The journal undoes the unfinished commit: it removes new files whose hashes match the uncommitted transaction, puts an overwritten `lesson.md` back from its copy, leaves files changed since then alone, and marks the job as `interrupted`.
+4. `interrupted` and `rate_limited` jobs are queued again by themselves, up to `jobs.auto_retry` times (2 by default). After that, or with `auto_retry = 0`, click **Retry**.
 
 ### Subprocess Tree Lifecycle Protection
 When cancelling an ongoing AI job or shutting down the server:
@@ -459,7 +480,7 @@ make vuln
 ```
 
 ### GitHub Actions CI
-Pushes to `main` and pull requests run on **Ubuntu Latest** (`gofmt`, `go vet`, `go test`, `go test -race`, `staticcheck`, `govulncheck`) and **Windows Latest** (`gofmt`, `go vet`, `go test`).
+Pushes to `main` and pull requests run on **Ubuntu Latest** (`gofmt`, `go vet`, `go test`, `go test -race`, `staticcheck`, `govulncheck`, and a build of the two macOS binaries) and **Windows Latest** (`gofmt`, `go vet`, `go test`).
 
 ---
 
