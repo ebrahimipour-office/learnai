@@ -78,7 +78,8 @@ func openSandbox(root *fsx.Root, name string, files map[string][]byte) (s sandbo
 	}
 	dir := filepath.Join(root.BaseDir(), filepath.FromSlash(rel))
 	tmp := filepath.Join(dir, ".tmp")
-	env := []string{"GOTOOLCHAIN=local", "GOPROXY=off", "GOFLAGS=-mod=mod", "CGO_ENABLED=0", "GOWORK=off", "GOENV=off", "GOTELEMETRY=off",
+	// -buildvcs=false: base_dir may be inside a git repository, whose state is no business of an answer (CR-124).
+	env := []string{"GOTOOLCHAIN=local", "GOPROXY=off", "GOFLAGS=-mod=mod -buildvcs=false", "CGO_ENABLED=0", "GOWORK=off", "GOENV=off", "GOTELEMETRY=off",
 		"GOCACHE=" + filepath.Join(root.BaseDir(), ".app", "gocache"), "GOPATH=" + filepath.Join(dir, ".gopath"),
 		"HOME=" + dir, "USERPROFILE=" + dir, "TMPDIR=" + tmp, "TMP=" + tmp, "TEMP=" + tmp}
 	for _, k := range []string{"PATH", "GOROOT", "SystemRoot", "SYSTEMROOT", "WINDIR", "ComSpec", "PATHEXT"} {
