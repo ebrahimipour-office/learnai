@@ -265,7 +265,7 @@ data: {"type":"message_stop"}
 			t.Error(err)
 		}
 		files++
-		if strings.Contains(p, "/logs/jobs/") {
+		if strings.Contains(filepath.ToSlash(p), "/logs/jobs/") {
 			jobLogs++
 		}
 		scan(p, b)
