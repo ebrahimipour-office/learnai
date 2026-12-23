@@ -601,7 +601,7 @@ func (a *app) saveProfile(w http.ResponseWriter, r *http.Request) {
 		a.renderSettings(w, r, http.StatusConflict, a.t("msg.profile.changed"))
 		return
 	}
-	if bytes.Equal(cur, text) {
+	if bytes.Equal(bytes.ReplaceAll(cur, []byte("\r\n"), []byte("\n")), text) { // only line endings differ: not an edit (CR-126)
 		http.Redirect(w, r, "/settings#profile", http.StatusSeeOther)
 		return
 	}
