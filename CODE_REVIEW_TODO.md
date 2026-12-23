@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20), CR-84 … CR-87, CR-91, CR-92 and CR-94 too. CR-95 … CR-102 too (server branch review, T23.9, 2026-12-22). CR-103 … CR-122 too (review of both branches, 2026-12-22; T23.10 and T22.26), CR-123 too (T22.27). CR-127 … CR-132 are pending (README review, 2026-12-24).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20), CR-84 … CR-87, CR-91, CR-92 and CR-94 too. CR-95 … CR-102 too (server branch review, T23.9, 2026-12-22). CR-103 … CR-122 too (review of both branches, 2026-12-22; T23.10 and T22.26), CR-123 too (T22.27). CR-127 too (T22.29, 2026-12-24). CR-128 … CR-132 are pending (README review, 2026-12-24).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -23,7 +23,7 @@ There are **no P0 tasks**.
 | Server branch review (completed, T23.9) | CR-95 (P1), CR-96 … CR-98 (P2), CR-99 … CR-102 (P3) |
 | Both-branch review, only `server` (pending, T23.10) | CR-103 … CR-105 (P1), CR-106 … CR-108 (P2), CR-109 … CR-113 (P3) |
 | Both-branch review, `main` and `server` (pending, T22.26) | CR-114 (P1), CR-115 … CR-120 (P2), CR-121, CR-122 (P3) |
-| README review, `main` and `server` (pending, T22.29, T22.30) | CR-127, CR-128 (P2), CR-129, CR-130 (P3) |
+| README review, `main` and `server` (CR-127 completed, others pending, T22.30) | CR-127, CR-128 (P2), CR-129, CR-130 (P3) |
 | README review, only `server` (pending, T23.11) | CR-131 (P2), CR-132 (P3) |
 | INFO (optional) | CR-I1 … CR-I14 |
 
@@ -1389,7 +1389,7 @@ Tests and vet pass on both branches, so none of these is covered by a test yet. 
 - **T22.30, on both branches:** CR-128 … CR-130 (README text). Do it after CR-127, because the backup text depends on it.
 - **T23.11, only on `server`:** CR-131, CR-132. Do both before the T23.8 staging run.
 
-### - [ ] CR-127 — P2 — A full backup leaves out the learner's edited skills
+### - [x] CR-127 — P2 — A full backup leaves out the learner's edited skills
 - **Branch:** both.
 - **Problem:** `internal/services/archive/archive.go:34` archives a folder named `skills`, but the app installs and reads skills in `.agent/<name>/SKILL.md` (`skills/skills.go:21`). No code writes `<base_dir>/skills`. The README ("a ZIP of the whole base folder", "a complete copy") and the settings page (`settings.archive.note`: "profile and skills") promise them. After a restore, `skills.Install` writes the default skills, so the learner's edits are lost without a message. Reproduced: edited `.agent/lesson-generator/SKILL.md` in a fresh base folder and ran `hub backup`; the ZIP held only `app.db`, `profile.md`, `AGENTS.md` and `manifest.json`. `archive_test.go:26` hides it, because its fixture uses `skills/s/SKILL.md`.
 - **Fix:**
@@ -1399,10 +1399,11 @@ Tests and vet pass on both branches, so none of these is covered by a test yet. 
   - `.app/profile-history/` (old profile versions) is not in the ZIP either: add it, or name it as left out in the README and the settings note.
 - **Required regression tests:** use `skills.Install` for the fixture instead of a hand-written path.
 - **Acceptance criteria:**
-  - [ ] Edit an installed skill, back up, restore into an empty folder, start: the edit is still there.
-  - [ ] A ZIP made before this fix still restores.
-  - [ ] `server`: importing a ZIP with a changed `.agent/lesson-generator/SKILL.md` leaves the installed skill as it was.
+  - [x] Edit an installed skill, back up, restore into an empty folder, start: the edit is still there.
+  - [x] A ZIP made before this fix still restores.
+  - [x] `server`: importing a ZIP with a changed `.agent/lesson-generator/SKILL.md` leaves the installed skill as it was.
 - **Depends on:** none.
+- **Done (2026-12-24, T22.29, both branches):** `dirs` in `archive.go` has `.agent` and `.app/profile-history`; `skills` stays so that older ZIPs restore. On `server`, `isSkill` makes `SkipSkills` cover `.agent/` too. `INSTALL.md` says what the ZIP holds and that an older hub refuses it. Tests: `TestEditedSkillsSurvive`, `TestRestoreTreesAccepted`; on `server` also `TestRestoreWithUntrusted`, `TestImportLocalBackup`. Checked with a real `hub backup`, `restore` and `serve` on `main`.
 
 ### - [ ] CR-128 — P2 — README: install and build steps that do not work as written
 - **Branch:** both.
