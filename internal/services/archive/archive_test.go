@@ -19,13 +19,14 @@ import (
 
 	"learninghub/internal/fsx"
 	"learninghub/internal/store"
+	"learninghub/skills"
 )
 
 func TestWriteContentsAndHashes(t *testing.T) {
 	dir := t.TempDir()
 	for p, c := range map[string]string{
 		"topics/go/lesson.md": "درس", "roadmaps/r.md": "r", "profile.md": "p", "AGENTS.md": "a",
-		"skills/s/SKILL.md": "s", "topics/go/.x.md.tmp-0123456789abcdef": "partial", "config.toml": "secret", ".app/logs/a.log": "log",
+		"topics/go/.x.md.tmp-0123456789abcdef": "partial", "config.toml": "secret", ".app/logs/a.log": "log",
 	} {
 		full := filepath.Join(dir, filepath.FromSlash(p))
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
@@ -73,7 +74,7 @@ func TestWriteContentsAndHashes(t *testing.T) {
 		s := sha256.Sum256(data)
 		sums[f.Name] = hex.EncodeToString(s[:])
 	}
-	want := []string{"app.db", "AGENTS.md", "profile.md", "roadmaps/r.md", "skills/s/SKILL.md", "topics/go/lesson.md"}
+	want := []string{"app.db", "AGENTS.md", "profile.md", "roadmaps/r.md", "topics/go/lesson.md"}
 	if len(m.Files) != len(want) || len(sums) != len(want) {
 		t.Fatalf("manifest %v, zip %v", m.Files, sums)
 	}
@@ -272,7 +273,7 @@ func TestRestoreWithUntrusted(t *testing.T) {
 		return zp
 	}
 
-	// 1. Happy path: skips skills/, interrupts queued/running jobs, drops adapter_kind/adapter_model:*, keeps ui_language.
+	// 1. Happy path: skips .agent/ and skills/, interrupts queued/running jobs, drops adapter_kind/adapter_model:*, keeps ui_language.
 	zp := makeBackup(t, func(db *store.DB) {
 		for _, q := range []string{
 			`INSERT INTO jobs (kind, scope_key, status, commit_journal, not_before) VALUES ('lesson', 'lesson:1', 'queued', '{"x":1}', '2099-01-01T00:00:00Z')`,
@@ -290,14 +291,17 @@ func TestRestoreWithUntrusted(t *testing.T) {
 	}, map[string][]byte{
 		"topics/01-go/lesson/lesson.md": []byte("# Go\n"),
 		"skills/evil/SKILL.md":          []byte("evil"),
+		".agent/evil/SKILL.md":          []byte("evil"),
 	})
 
 	dest := filepath.Join(t.TempDir(), "out")
 	if err := RestoreWith(zp, dest, RestoreOptions{SkipSkills: true, Untrusted: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dest, "skills/evil/SKILL.md")); !os.IsNotExist(err) {
-		t.Errorf("skills/ must be skipped, stat err = %v", err)
+	for _, d := range []string{"skills", ".agent"} {
+		if _, err := os.Stat(filepath.Join(dest, d)); !os.IsNotExist(err) {
+			t.Errorf("%s/ must be skipped, stat err = %v", d, err)
+		}
 	}
 	if b, err := os.ReadFile(filepath.Join(dest, "topics/01-go/lesson/lesson.md")); err != nil || string(b) != "# Go\n" {
 		t.Errorf("lesson = %q %v", b, err)
@@ -385,5 +389,80 @@ func TestRestoreWithUntrusted(t *testing.T) {
 	zeroZip := writeZip(t, map[string][]byte{DBName: zb}, &Manifest{Format: 1, SchemaVersion: 1, Files: []Entry{entry(DBName, zb)}})
 	if err := RestoreWith(zeroZip, filepath.Join(t.TempDir(), "zero"), RestoreOptions{Untrusted: true}); !errors.Is(err, ErrUnsafeDB) {
 		t.Errorf("user_version 0: err = %v, want ErrUnsafeDB", err)
+	}
+}
+
+// CR-127: edited skills (as skills.Install lays them out), their .bak copies and old profile versions survive
+// a backup, a restore and the skills.Install of the next start.
+func TestEditedSkillsSurvive(t *testing.T) {
+	src := t.TempDir()
+	root, err := fsx.OpenRoot(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if _, err := skills.Install(root); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		skills.SkillRel("lesson-generator"):          "my own lesson skill",
+		".agent/lesson-generator/SKILL.1.0.0.bak.md": "older copy",
+		".app/profile-history/profile.0001.md":       "old profile",
+	}
+	for rel, c := range want {
+		if err := root.WriteAtomic(rel, []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db, err := store.Open(filepath.Join(src, DBName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	zp, dest := filepath.Join(t.TempDir(), "b.zip"), filepath.Join(t.TempDir(), "out")
+	if err := WriteFile(context.Background(), zp, db, root, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := Restore(zp, dest); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := fsx.OpenRoot(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	if _, err := skills.Install(restored); err != nil { // the next start
+		t.Fatal(err)
+	}
+	for rel, c := range want {
+		if b, err := restored.ReadFile(rel); err != nil || string(b) != c {
+			t.Errorf("%s = %q, %v; want %q", rel, b, err, c)
+		}
+	}
+}
+
+// CR-127: a ZIP made before the fix may hold a skills/ tree; it still restores. The rest of .app stays refused.
+func TestRestoreTreesAccepted(t *testing.T) {
+	src := filepath.Join(t.TempDir(), DBName)
+	db, err := store.Open(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	dbBytes, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, ok := range map[string]bool{
+		"skills/s/SKILL.md":  true,
+		".app/hub.lock":      false,
+		".app/work/x":        false,
+		".agentx/s/SKILL.md": false,
+	} {
+		c := []byte("x")
+		zp := writeZip(t, map[string][]byte{name: c, DBName: dbBytes}, &Manifest{Format: 1, Files: []Entry{entry(name, c), entry(DBName, dbBytes)}})
+		if err := Restore(zp, filepath.Join(t.TempDir(), "out")); (err == nil) != ok {
+			t.Errorf("%s: err = %v, want accepted = %v", name, err, ok)
+		}
 	}
 }

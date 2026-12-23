@@ -20,6 +20,7 @@ import (
 	"learninghub/internal/httpserver"
 	"learninghub/internal/services/archive"
 	"learninghub/internal/store"
+	"learninghub/skills"
 )
 
 func buildLocalBackupZIP(t *testing.T, tweak func(*store.DB, string)) []byte {
@@ -179,6 +180,7 @@ func TestImportLocalBackup(t *testing.T) {
 			"topics/01-intro/notes/notes-0001.md": "My note\n",
 			"topics/01-intro/reports/a1-q01.md":   "Great job\n",
 			"skills/evil/SKILL.md":                "untrusted skill",
+			".agent/lesson-generator/SKILL.md":    "untrusted skill",
 		} {
 			full := filepath.Join(src, filepath.FromSlash(rel))
 			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
@@ -229,6 +231,10 @@ func TestImportLocalBackup(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(m.dir(id), "skills/evil/SKILL.md")); !os.IsNotExist(err) {
 		t.Errorf("evil skill from ZIP must not exist on server")
+	}
+	wantSkill, _ := skills.FS.ReadFile("lesson-generator/SKILL.md")
+	if b, err := os.ReadFile(filepath.Join(m.dir(id), ".agent/lesson-generator/SKILL.md")); err != nil || !bytes.Equal(b, wantSkill) {
+		t.Errorf("CR-127: the ZIP replaced an installed skill: %.40q %v", b, err)
 	}
 
 	// Non-empty account no longer sees the import form, and POST /settings/import is refused.

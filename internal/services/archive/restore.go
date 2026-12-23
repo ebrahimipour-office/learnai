@@ -31,8 +31,13 @@ var (
 // RestoreOptions tightens Restore for an untrusted upload (server mode, FR-58..FR-61).
 type RestoreOptions struct {
 	MaxUnpacked int64 // 0 = no limit; checked against the manifest before writing anything
-	SkipSkills  bool  // ignore skills/ entries (the server installs its own)
+	SkipSkills  bool  // ignore .agent/ and skills/ entries (the server installs its own)
 	Untrusted   bool  // refuse triggers/views in app.db, interrupt active jobs, drop local AI settings
+}
+
+// isSkill reports whether a ZIP entry is AI prompt text: .agent/, or skills/ in older ZIPs (FR-61, CR-127).
+func isSkill(n string) bool {
+	return strings.HasPrefix(n, ".agent/") || strings.HasPrefix(n, "skills/")
 }
 
 // validName accepts only the shapes Write produces: relative, forward-slash, no "..".
@@ -119,7 +124,7 @@ func RestoreWith(zipPath, dest string, opts RestoreOptions) (err error) {
 			return fmt.Errorf("%s has a negative size", e.Path)
 		}
 		listed[e.Path] = true
-		if opts.SkipSkills && strings.HasPrefix(e.Path, "skills/") {
+		if opts.SkipSkills && isSkill(e.Path) {
 			continue
 		}
 		if e.Size > math.MaxInt64-total {
@@ -154,7 +159,7 @@ func RestoreWith(zipPath, dest string, opts RestoreOptions) (err error) {
 	}
 	defer root.Close()
 	for _, e := range m.Files {
-		if opts.SkipSkills && strings.HasPrefix(e.Path, "skills/") {
+		if opts.SkipSkills && isSkill(e.Path) {
 			continue
 		}
 		if err = extract(root, byName[e.Path], e); err != nil {

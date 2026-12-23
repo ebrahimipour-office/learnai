@@ -144,3 +144,6 @@ make vuln      # govulncheck (به دسترسی به vuln.go.dev نیاز دار
 `hub restore --from learninghub-<date>.zip --to <new or empty folder>` unpacks a backup made by `hub backup` or Settings > Full backup.
 It writes only into a new or empty folder, checks every file's size and SHA-256 against `manifest.json`, refuses unsafe paths, links, damaged files and a database newer than this hub, and removes everything it wrote if any check fails.
 Afterwards set `base_dir` in `config.toml` to that folder and start the hub; a database from an older version is migrated at that start.
+
+The ZIP holds `app.db`, `topics/`, `roadmaps/`, `profile.md`, `AGENTS.md`, the skills with your edits (`.agent/`) and the old versions of your profile (`.app/profile-history/`). It does not hold `config.toml`, the logs, the daily backups in `.app/backup/` or temporary folders.
+A ZIP from an older hub still restores, but it has no skills: copy the old `.agent/` folder yourself if you edited one, otherwise the next start installs the default skills. A hub older than this change refuses a new ZIP ("unsafe path"), because it does not know `.agent/`; restore it with the current hub.
