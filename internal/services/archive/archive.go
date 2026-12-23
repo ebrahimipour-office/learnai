@@ -1,5 +1,6 @@
 // Package archive writes a full backup ZIP (T22.7): a snapshot of app.db plus every file the learner
-// owns, with manifest.json listing the SHA-256 of each. config.toml, logs and .app/work are not included.
+// owns, with manifest.json listing the SHA-256 of each. config.toml and the rest of .app
+// (logs, work, daily backups) are not included.
 package archive
 
 import (
@@ -31,7 +32,9 @@ const (
 
 // Trees and single files taken from the base dir.
 var (
-	dirs  = []string{"topics", "roadmaps", "skills"}
+	// .agent holds the installed skills with the learner's edits (skills.SkillRel). "skills" is what older
+	// versions listed by mistake (CR-127): kept so that their ZIPs still restore.
+	dirs  = []string{"topics", "roadmaps", ".agent", ".app/profile-history", "skills"}
 	files = []string{"profile.md", "AGENTS.md"}
 )
 
