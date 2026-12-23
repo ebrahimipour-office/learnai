@@ -119,7 +119,11 @@ func TestChildSuspendedUntilAttached(t *testing.T) {
 					t.Error(err)
 					return
 				}
-				prev, _ = windows.ResumeThread(h) // the previous suspend count; attach's own resume then finds 0
+				// One suspend more, then back: this reads the count and leaves the child suspended for attach.
+				// A child resumed here could exit before attach opens its thread (CR-125).
+				n, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("SuspendThread").Call(uintptr(h))
+				prev = uint32(n)
+				windows.ResumeThread(h)
 				windows.CloseHandle(h)
 				return
 			}
