@@ -89,3 +89,28 @@ func TestRunProgram(t *testing.T) {
 		t.Errorf("temp modules left behind: %v", entries)
 	}
 }
+
+// CR-124: base_dir may sit inside a git repository (a versioned home folder). go build must not ask git
+// about it: a git failure there was reported as a compile error of a correct program.
+func TestRunProgramInsideBrokenRepo(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go not on PATH")
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not on PATH")
+	}
+	base := t.TempDir()
+	if err := os.Mkdir(filepath.Join(base, ".git"), 0o755); err != nil { // no HEAD: every git command exits 128
+		t.Fatal(err)
+	}
+	root, err := fsx.OpenRoot(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	src := "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Println(\"ok\") }\n"
+	got := evaluation.RunProgram(context.Background(), root, "drill-vcs", []byte(src), 1, 3*time.Second)
+	if got.Kind != evaluation.RunOutput || got.Output != "ok\n" {
+		t.Fatalf("got %+v, want output ok", got)
+	}
+}
