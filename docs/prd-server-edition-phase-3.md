@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Collecting requirements.** Requirement 1 (admin view) approved 2026-12-25; more will be added. Tasks go to `PROGRESS.md` when the list is complete. |
+| Status | **Approved 2026-12-25.** Tasks T25.1 – T25.4 (S18 – S21) in `PROGRESS.md`; technical design and screens in `technical-design-document.md` §19. New requirements can still be added as further sections. |
 | Date | 2026-12-25 |
 | Branch | `server` |
 | Builds on | [Phase 1](prd-server-edition.md) and [Phase 2](prd-server-edition-phase-2.md). Numbering continues from them (G11, D15, FR-67, AC-24, S18). Everything there still holds unless this document says otherwise. |
@@ -58,7 +58,7 @@ Phase 3 lets an admin follow a learner's work: open a user from the list, see th
 ### 5.1 User page
 - **FR-67** Each email in the `/admin` user list links to `/admin/users/{id}`.
 - **FR-68** The top of the page shows the account data already in the list (status, created, last seen, storage, key state).
-- **FR-69** Below it, a table has one row per course, newest activity first: title, import date, number of topics, topics with a lesson, evaluated topics, mastered topics, average score, last activity. The numbers are calculated as on the learner's own `/topics` page. The title links to the course.
+- **FR-69** Below it, a table has one row per course, newest activity first: title, import date, number of topics, topics with a lesson, evaluated topics, mastered topics, average score, last activity. The numbers are calculated as on the learner's own `/topics` page. The title links to the course. "Last activity" is the latest recorded event: a topic opened, a lesson or exercise set made, an evaluation, a review, a question or a recall.
 - **FR-70** A user who never signed in or has no course gets a clear empty state. Disabled users can be opened too.
 
 ### 5.2 Course page
@@ -66,7 +66,7 @@ Phase 3 lets an admin follow a learner's work: open a user from the list, see th
 - **FR-72** A table lists the topics in course order, with their groups and nesting: title, status, lesson (yes or no), answered exercises of the total, number of attempts, latest score, last activity. Archived topics are marked. The title links to the topic.
 
 ### 5.3 Topic page
-- **FR-73** The topic page shows everything the topic holds, in sections that are left out or marked empty when there is nothing:
+- **FR-73** The topic page shows everything the topic holds. The sections below are spread over tabs (TDD §19.3) and are left out or marked empty when there is nothing:
 
 | Section | Content |
 |---|---|
@@ -88,11 +88,11 @@ Phase 3 lets an admin follow a learner's work: open a user from the list, see th
 - **FR-77** The pages only read. They have no form that acts on the learner's data, and viewing does not change "last opened", "last seen", hint use, review dates or activity charts.
 - **FR-78** Viewing does not start, resume or cancel the user's jobs and never uses anyone's API key.
 - **FR-79** Non-admins get 404 on all these routes. So does an admin for a user, course or topic that does not exist, or a course or topic that belongs to a user other than the one in the address.
-- **FR-80** D16 applies to every page. Files are reached only by their database ID through the read-only `fsx.Root` of that user; no page takes or shows a path on the server.
+- **FR-80** D16 applies to every page. Files are reached only through the user's own `fsx.Root`, by a path taken from that user's database (or, for `history/` and notes, from the folder beside such a file). No page takes a path from the browser, and none shows an absolute path of the server.
 - **FR-81** Learner and AI text is untrusted: it goes through the same Markdown sanitizer and CSP as in the learner's app. This matters more here, because a script would run in an admin's session.
 
 ### 5.5 Audit and privacy
-- **FR-82** Opening a user page, a course or a topic adds an audit row: who, which user, which page (IDs, no titles) and when. Repeated views of the same page by the same admin within one hour make one row. Kept for 1 year, as today.
+- **FR-82** Opening a user page, a course or a topic adds an audit row: who, which user, which page (IDs, no titles) and when. The tabs of one topic count as one page. Repeated views of the same page by the same admin within one hour make one row. Kept for 1 year, as today.
 - **FR-83** If the audit row cannot be written, the content is not shown.
 - **FR-84** The privacy notice says in plain words that admins of this server can read the user's courses, lessons, answers, scores, questions and personal notes, and what they cannot see (D16). Users who accepted the older text are not asked again (D19).
 
@@ -106,7 +106,6 @@ Phase 3 lets an admin follow a learner's work: open a user from the list, see th
 | Languages | Persian (RTL) and English, usable at 390 px; tables turn into cards as on `/admin`. |
 | Times | Shown in the **admin's** time zone once T24.10 is done. |
 
-**Notes for the design.** The numbers on `/admin` are read today without opening the user's app instance, because opening it starts their job runner; these pages must do the same (FR-78). A disabled user's database may still have an older schema after an upgrade, because it is migrated only when it is opened; the pages must handle that without starting jobs. The audit table needs a new column, so `accounts.db` gets a third migration.
 
 ## 7. User flows
 
@@ -122,14 +121,14 @@ Phase 3 lets an admin follow a learner's work: open a user from the list, see th
 - **AC-28** Each view leaves exactly one audit row per hour and page, and with the audit table failing no content is shown.
 - **AC-29** A lesson, an answer, a note and a question containing HTML and script show as harmless text on the admin pages.
 
-## 9. Milestones (proposed task list)
+## 9. Milestones
 
-| Task | Content | Depends on | Size |
+| Task (`PROGRESS.md`) | Content | Depends on | Size |
 |---|---|---|---|
-| S18 | Audit of views, new text of the privacy notice (FR-82 – FR-84) | — | S |
-| S19 | Read-only access to a user's data, user page and course page (FR-67 – FR-72, FR-77 – FR-81) | S18 | M |
-| S20 | Topic page (FR-73 – FR-76) | S19 | L |
-| S21 | Deployment guide, acceptance AC-24 – AC-29 in a browser, desktop and 390 px | S20 | S |
+| S18 (T25.1) | Audit of views, new text of the privacy notice (FR-82 – FR-84) | — | S |
+| S19 (T25.2) | Read-only access to a user's data, user page and course page (FR-67 – FR-72, FR-77 – FR-81) | S18 | M |
+| S20 (T25.3) | Topic page (FR-73 – FR-76) | S19 | L |
+| S21 (T25.4) | Deployment guide, acceptance AC-24 – AC-29 in a browser, desktop and 390 px | S20 | S |
 
 S18 comes first so that content is never visible without the log and a correct notice.
 
