@@ -1488,6 +1488,27 @@ Tests and vet pass on both branches, so none of these is covered by a test yet. 
 
 ---
 
+## Windows and local acceptance (2026-12-25) — T22.31 and T23.8
+
+### - [x] CR-133 — P2 — Windows: writing a file fails while a virus scanner has it open
+- **Branch:** both. Found by flaky `internal/services/roadmaps` tests, then reproduced: with the target open for 150 ms by another program, `WriteAtomic` and `Rename` failed with "Access is denied".
+- **Problem:** Windows refuses to replace or move a file that another program holds open without sharing deletion, and scanners do that to fresh files. A lesson, roadmap or answer could then fail to save.
+- **Fix:** `fsx.RetryBusy` repeats the rename for up to 2 seconds on these two errors, on Windows only. On `server` the folder swap of a backup import uses it too.
+- **Test:** `TestRenameWaitsForABusyFile`. The flood case of `TestRunProgram` also prints less now, because it missed its 3 s limit on a slow machine.
+- **Done (T22.31, 2026-12-25).**
+
+### - [x] CR-134 — P2 — The answer editor's style is blocked by the CSP
+- **Branch:** `server`. **Problem:** the `style=` attribute in `editor.html` breaks `style-src 'self'`, so code was typed in a narrow box with a proportional font. **Fix:** class `code-editor` in `app.css`; email and password boxes get the common input style. **Test:** `TestTemplatesHaveNoInlineStyle`.
+
+### - [x] CR-135 — P3 — Server users see the host's folders
+- **Branch:** `server`. **Problem:** Settings showed the data folder, the database path and an `rm`/`cp` restore command, and the answers and project tabs showed full paths. A server user cannot use any of them. **Fix:** hidden in server mode, or shown relative to the user's own folder. **Test:** `TestServerModeHidesHostPaths`.
+
+### - [x] CR-136 — P2 — Windows: free disk space was a constant
+- **Branch:** `server`. **Problem:** `freeBytes` returned 4 EB, so `/healthz`, `/admin` and the import check never noticed a full disk. It matters now that the server edition runs on Windows. **Fix:** `GetDiskFreeSpaceEx`. **Test:** `TestFreeBytes`.
+- **CR-134 … CR-136 done (T23.8, 2026-12-25).**
+
+---
+
 ## INFO — Optional improvements (not defects)
 
 - [x] **CR-I1** — Remove the port-less `Origin` entries; optionally require the configured port in the Host check (`internal/httpserver/middleware.go:47-54,88-93`).

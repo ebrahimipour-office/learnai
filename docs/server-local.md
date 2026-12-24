@@ -85,14 +85,19 @@ address; `caddy untrust` removes it. Then open the invite link, choose a passwor
 
 ## 4. Local acceptance (T23.8)
 
-With a real Anthropic key, in the browser, once at desktop width and once at 390 px:
+Passed on 2026-12-25 on Windows with Caddy and a stand-in for the Anthropic API, at desktop width and 390 px:
 
-- [ ] Invite → password → privacy notice → key → import a roadmap → lesson → exercises → answer in the editor → evaluate → report (AC-5)
-- [ ] A second save keeps the first answer in `history/`, and the report grades the newer one (AC-6)
-- [ ] A second user gets 404 on the first user's topic, file and report addresses (AC-1)
-- [ ] Stop the hub during a job and start it again: the job is `interrupted` and can be retried (AC-9)
-- [ ] The key is not found by searching `data` (AC-3)
-- [ ] *Settings*: storage, token budget, queue position (T24.1)
-- [ ] *Account*: sessions, change password, close account (T24.3, without email)
-- [ ] `/admin` and `/admin/audit`, with links shown once (T24.4)
-- [ ] Import a full backup from the local app into an empty account (T24.7)
+- [x] Invite → password → privacy notice → key → import a roadmap → lesson → exercises → answer in the editor → evaluate → report (AC-5)
+- [x] A second save keeps the first answer in `history/`, and the report grades the newer one (AC-6)
+- [x] A second user gets 404 on the first user's topic, file and report addresses (AC-1)
+- [x] Stop the hub during a job and start it again: the job is `interrupted` and can be retried (AC-9)
+- [x] The key is not found by searching `data` (AC-3)
+- [x] *Settings*: storage, token budget, queue position (T24.1)
+- [x] *Account*: sessions, change password, close account (T24.3, without email)
+- [x] `/admin` and `/admin/audit`, with links shown once (T24.4)
+- [x] Import a full backup from the local app into an empty account (T24.7)
+
+Still to do, with a real Anthropic key:
+
+- [ ] Accept Caddy's certificate in your own browser and open the app without a warning
+- [ ] One topic from lesson to report: are the lesson, the exercises and the score good enough to invite others?
