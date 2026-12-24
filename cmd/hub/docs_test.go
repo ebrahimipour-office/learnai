@@ -219,6 +219,42 @@ func TestReadmeCLIReference(t *testing.T) {
 	}
 }
 
+// CR-131: the README names every `hub user` subcommand and `hub mail test`, and links to the deployment guide.
+func TestReadmeServerMode(t *testing.T) {
+	f, err := parser.ParseFile(token.NewFileSet(), "user.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		if c, ok := n.(*ast.CaseClause); ok {
+			for _, e := range c.List {
+				if l, ok := e.(*ast.BasicLit); ok && l.Kind == token.STRING {
+					s, _ := strconv.Unquote(l.Value)
+					want = append(want, s)
+				}
+			}
+		}
+		return true
+	})
+	readme := doc(t, "README.md")
+	m := regexp.MustCompile(`(?m)^  user +Manage accounts: (.*) \(server mode only\)$`).FindStringSubmatch(readme)
+	if m == nil {
+		t.Fatal("README's CLI reference has no list of `hub user` subcommands")
+	}
+	got := strings.Split(m[1], ", ")
+	slices.Sort(got)
+	slices.Sort(want)
+	if len(want) == 0 || !slices.Equal(got, want) {
+		t.Errorf("README `hub user` subcommands: %q, source: %q", got, want)
+	}
+	for _, s := range []string{"hub mail test ", "](docs/server-deploy.md)", masterKeyEnv} { // TestDocLinksResolve checks the link
+		if !strings.Contains(readme, s) {
+			t.Errorf("README lacks %q", s)
+		}
+	}
+}
+
 // CR-130: the README names everything `hub rebuild` cannot recover. A new entry of NotRecovered needs its
 // words here and in the README.
 func TestReadmeNamesNotRecovered(t *testing.T) {

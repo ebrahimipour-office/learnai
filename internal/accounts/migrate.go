@@ -29,6 +29,9 @@ UPDATE users SET seen = COALESCE((SELECT MAX(last_seen) FROM sessions WHERE user
 CREATE TABLE audit(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, actor INTEGER NOT NULL, action TEXT NOT NULL, target INTEGER NOT NULL, link_shown INTEGER NOT NULL);`,
 }
 
+// SchemaVersion is the newest user_version this build creates.
+func SchemaVersion() int { return len(migrations) }
+
 // migrate brings accounts.db to the newest version, all pending steps in one transaction, after
 // saving the old file as .app/backup/pre-migrate-accounts-v<old>.db (outside the daily pruning).
 func (s *Store) migrate() error {

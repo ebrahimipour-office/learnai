@@ -116,6 +116,27 @@ func OpenReadOnly(dbPath string) (*DB, error) {
 	}, nil
 }
 
+// FileVersion reads the user_version of an existing SQLite file and leaves no new file beside it.
+func FileVersion(dbPath string) (v int, err error) {
+	absPath, err := filepath.Abs(dbPath)
+	if err != nil {
+		return 0, err
+	}
+	d := dsnReadOnly(absPath)
+	// Even a read-only connection makes -wal and -shm for a WAL database. Without a -wal nothing is
+	// pending, so the main file alone is complete and can be read as immutable.
+	if _, err := os.Stat(absPath + "-wal"); errors.Is(err, os.ErrNotExist) {
+		d += "&immutable=1"
+	}
+	db, err := sql.Open("sqlite", d)
+	if err != nil {
+		return 0, err
+	}
+	defer db.Close()
+	err = db.QueryRow(`PRAGMA user_version`).Scan(&v)
+	return v, err
+}
+
 // Close closes the database connection.
 func (d *DB) Close() error {
 	if d.reader != nil && d.reader != d.writer {

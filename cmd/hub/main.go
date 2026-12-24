@@ -121,12 +121,24 @@ func runVersion() {
 	fmt.Println(versionString())
 }
 
-// runDoctor checks the environment and the AI tool (R7.3); --json prints the same as one object.
+// probeWrite creates and removes a file with a random name under dir ("" or "x/") of root; with WriteNew
+// it can never overwrite a user file (CR-43).
+func probeWrite(root *fsx.Root, dir string) error {
+	f := dir + ".doctor_test-" + rand.Text()
+	if err := root.WriteNew(f, []byte("ok"), 0o600); err != nil {
+		return err
+	}
+	_ = root.Remove(f)
+	return nil
+}
+
+// runDoctor checks the environment and the AI tool (R7.3); --json prints the same as one object. In server
+// mode it checks what serve needs instead of the host's AI tool, which users' jobs never use (CR-132).
 func runDoctor(args []string) {
 	fs := flag.NewFlagSet("doctor", flag.ExitOnError)
 	configPath := fs.String("config", "", "Path to config.toml (default: %APPDATA%\\LearningHub\\config.toml or ~/.config/learninghub/config.toml)")
 	asJSON := fs.Bool("json", false, "Print JSON")
-	live := fs.Bool("live", false, "Also send one real {\"answer\":\"pong\"} request to the selected AI tool (spends tokens)")
+	live := fs.Bool("live", false, "Also send one real {\"answer\":\"pong\"} request to the selected AI tool (spends tokens; local mode only)")
 	_ = fs.Parse(args)
 
 	cfg, err := loadConfig(*configPath)
@@ -134,16 +146,17 @@ func runDoctor(args []string) {
 		fmt.Fprintf(os.Stderr, "Configuration error: %v\n", err)
 		os.Exit(1)
 	}
+	server := cfg.Mode == "server"
+	if server && *live {
+		fmt.Fprintln(os.Stderr, "Error: --live works only in local mode. In server mode each user's own API key is tested when it is saved at /settings/ai.")
+		os.Exit(1)
+	}
 	writeErr := ""
 	if root, err := fsx.OpenRoot(cfg.BaseDir); err != nil {
 		writeErr = err.Error()
 	} else {
-		// Random name + WriteNew: the probe can never overwrite a user file (CR-43).
-		testFile := ".doctor_test-" + rand.Text()
-		if err := root.WriteNew(testFile, []byte("ok"), 0o600); err != nil {
+		if err := probeWrite(root, ""); err != nil {
 			writeErr = err.Error()
-		} else {
-			_ = root.Remove(testFile)
 		}
 		root.Close()
 	}
@@ -153,21 +166,35 @@ func runDoctor(args []string) {
 	kind := cfg.Adapter.Kind
 	var models map[string]string // picked on the settings page; wins over config.toml (T18.2)
 	dbPath := dbFile(cfg)
-	if db, err := store.OpenReadOnly(dbPath); err == nil {
+	var checks []check // server mode only
+	var d httpserver.Doctor
+	ok := writeErr == ""
+	if server {
+		dbPath = accountsFile(cfg)
+		checks = serverChecks(cfg)
+		for _, c := range checks {
+			ok = ok && c.OK
+		}
+	} else if db, err := store.OpenReadOnly(dbPath); err == nil {
 		kind = httpserver.SavedAdapter(ctx, db, cfg.Adapter.Kind)
 		models = httpserver.SavedModels(ctx, db)
 		db.Close()
 	}
 
-	adapter := newAdapter(cfg, nil, kind)
-	httpserver.ApplyModels(adapter, models)
-	d := httpserver.ProbeAdapter(ctx, httpserver.Settings{Adapter: adapter, Model: adapter.Model(), CompileCheck: cfg.Evaluation.CompileCheck || cfg.Evaluation.RunTests, UILanguage: cfg.UILanguage})
-	ok := writeErr == "" && d.Ready()
+	if !server {
+		adapter := newAdapter(cfg, nil, kind)
+		httpserver.ApplyModels(adapter, models)
+		d = httpserver.ProbeAdapter(ctx, httpserver.Settings{Adapter: adapter, Model: adapter.Model(), CompileCheck: cfg.Evaluation.CompileCheck || cfg.Evaluation.RunTests, UILanguage: cfg.UILanguage})
+		ok = ok && d.Ready()
+	}
 
 	if *asJSON {
 		res := map[string]any{
 			"ok": ok, "version": Version, "os": runtime.GOOS + "/" + runtime.GOARCH, "base_dir": cfg.BaseDir, "db": dbPath,
 			"base_dir_writable": writeErr == "", "base_dir_error": writeErr, "adapter": d,
+		}
+		if server {
+			res["mode"], res["adapter"], res["checks"] = cfg.Mode, nil, checks
 		}
 		if rev, mod := vcsInfo(); rev != "" {
 			if mod {
@@ -191,12 +218,23 @@ func runDoctor(args []string) {
 		if writeErr != "" {
 			fmt.Printf("[FAIL] base directory not writable: %s\n", writeErr)
 		}
-		c := d.Caps
-		fmt.Printf("AI tool: version=%q authenticated=%t stream-json=%t json-schema=%t models=%v\n",
-			c.Version, c.Authenticated, c.HeadlessJSON, c.StructuredOutput, c.Models)
-		for _, s := range append([]string{d.Err, d.Hint, d.ModelWarn}, c.Notes...) {
-			if s != "" {
-				fmt.Println("  " + s)
+		for _, c := range checks {
+			if c.OK {
+				fmt.Printf("[OK] %s\n", c.Name)
+			} else {
+				fmt.Printf("[FAIL] %s: %s\n", c.Name, c.Err)
+			}
+		}
+		if server {
+			fmt.Println("AI tool: not checked; in server mode each user stores an Anthropic API key at /settings/ai")
+		} else {
+			c := d.Caps
+			fmt.Printf("AI tool: version=%q authenticated=%t stream-json=%t json-schema=%t models=%v\n",
+				c.Version, c.Authenticated, c.HeadlessJSON, c.StructuredOutput, c.Models)
+			for _, s := range append([]string{d.Err, d.Hint, d.ModelWarn}, c.Notes...) {
+				if s != "" {
+					fmt.Println("  " + s)
+				}
 			}
 		}
 		fmt.Println(map[bool]string{true: "[OK] ready", false: "[FAIL] not ready"}[ok])

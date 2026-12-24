@@ -25,6 +25,7 @@
 - [Step-by-Step Workflow](#-step-by-step-workflow)
 - [Command Line Interface (CLI)](#-command-line-interface-cli)
 - [Configuration Reference (`config.toml`)](#%EF%B8%8F-configuration-reference-configtoml)
+- [Server Mode (many users)](#-server-mode-many-users)
 - [Data Storage & Directory Layout](#-data-storage--directory-layout)
 - [Reliability, Crash Recovery & Security](#-reliability-crash-recovery--security)
 - [Development & Verification](#-development--verification)
@@ -60,9 +61,9 @@ Unlike conventional AI tools that mutate your disk files, **Learning Hub enforce
   - *Score Mismatch Detection:* Reconciles discrepancies between criterion points and summary numbers.
   - *Confidential Rubrics:* Rubrics remain strictly locked (HTTP 403) until all exercises have been answered and evaluated.
 - 🗃️ **Sync & Disaster Recovery:**
-  - **Sync Service:** Scans on-disk user file moves/renames and syncs database metadata atomically via SHA-256 matching.
-  - **Database Rebuild (`hub rebuild`):** Recreates roadmaps, topics, lessons, exercise sets, answers and graded attempts from the files. **Not recovered:** roadmap titles and target dates, hand-archived topics, renames linked in a re-import by an older version, hand-merged topics, lesson keywords, suggestions, lesson questions, review cards and the review log, output-prediction drills, recall results, chapter projects and their gradings (the files stay, the rows do not), revealed hints, broken-exercise marks set or cleared after the last evaluation, review flags other than `compile_failed`/`tests_failed`, settings saved in the app, jobs, and the audit log. For a full backup use **`hub backup`** or *Settings → Full backup*, and `hub restore` to unpack it: the ZIP holds the database, topics, roadmaps, profile and your edited skills, but not `config.toml`, logs, the daily backups in `.app/backup` or temporary folders.
-- 🧠 **Learning loop:** a daily **review** session (`/review`, FSRS-scheduled flashcards and output-prediction drills; keys Space and 1–4), **insights** (`/insights`), recall checks, chapter projects, lesson Q&A, exercise hints, and batch generation for a whole roadmap or group with an optional daily token budget.
+  - **Sync Service (local mode):** Scans on-disk user file moves/renames and syncs database metadata atomically via SHA-256 matching.
+  - **Database Rebuild (`hub rebuild`, local mode):** Recreates roadmaps, topics, lessons, exercise sets, answers and graded attempts from the files. **Not recovered:** roadmap titles and target dates, hand-archived topics, renames linked in a re-import by an older version, hand-merged topics, lesson keywords, suggestions, lesson questions, review cards and the review log, output-prediction drills, recall results, chapter projects and their gradings (the files stay, the rows do not), revealed hints, broken-exercise marks set or cleared after the last evaluation, review flags other than `compile_failed`/`tests_failed`, settings saved in the app, jobs, and the audit log. For a full backup use **`hub backup`** (local mode) or *Settings → Full backup*, and `hub restore` to unpack it: the ZIP holds the database, topics, roadmaps, profile and your edited skills, but not `config.toml`, logs, the daily backups in `.app/backup` or temporary folders.
+- 🧠 **Learning loop:** a daily **review** session (`/review`, FSRS-scheduled flashcards and, in local mode, output-prediction drills; keys Space and 1–4), **insights** (`/insights`), recall checks, chapter projects, lesson Q&A, exercise hints, and batch generation for a whole roadmap or group with an optional daily token budget.
 
 ---
 
@@ -90,13 +91,15 @@ flowchart TD
 2. **Never-Overwrite (`fsx.WriteNew`):** Answers, previous lesson versions, and grade reports are never replaced in-place. File writes occur via temporary files + atomic links + directory `fsync`.
 3. **Directory Confinement (`os.Root`):** All filesystem operations are jailed within the user-specified base directory.
 4. **Scope-Level Mutual Exclusion:** Only one job of any kind can be active per topic at any given moment (lesson, exercises, evaluation, Q&A, flashcards, drills, project, recall); an import draft has its own scope.
-5. **Headless Multi-Adapter Orchestration:** Full, seamless switching between Antigravity, Claude Code, Codex and the direct Anthropic API without restarting the server.
+5. **Headless Multi-Adapter Orchestration (local mode):** Full, seamless switching between Antigravity, Claude Code, Codex and the direct Anthropic API without restarting the server.
 
 ---
 
 ## 🤖 Prerequisites: AI CLI Engines
 
-Learning Hub executes AI CLI tools in **headless mode**. At least **one** of the following must be ready: a CLI installed, authenticated and in your `PATH`, or an Anthropic API key.
+> In [server mode](#-server-mode-many-users) none of these CLIs is used: each user stores an Anthropic API key at `/settings/ai`.
+
+In local mode, Learning Hub executes AI CLI tools in **headless mode**. At least **one** of the following must be ready: a CLI installed, authenticated and in your `PATH`, or an Anthropic API key.
 
 > ⚠️ **Read access differs per tool.** `agy` runs with `--dangerously-skip-permissions` (inside its `--sandbox`), and **Codex's `read-only` sandbox can still read your whole disk**: a hostile roadmap could make it read other files and echo them into its output. Claude Code is limited to read tools in the work folder. With sensitive files on the machine prefer `claude`, and see [`INSTALL.md`](INSTALL.md) for the details.
 
@@ -129,7 +132,7 @@ Learning Hub executes AI CLI tools in **headless mode**. At least **one** of the
 - **Warning:** the read-only sandbox does not restrict *reading*; see the access warning above.
 
 ### 4. Anthropic API (`anthropic`)
-- **No CLI needed.** Set `kind = "anthropic"` (or pick it in Settings). The key comes from the environment only (`ANTHROPIC_API_KEY`, an `ant auth login` profile, or the variable named in `api_key_env`), never from `config.toml`.
+- **No CLI needed.** Set `kind = "anthropic"` (or pick it in Settings). In local mode the key comes from the environment only (`ANTHROPIC_API_KEY`, an `ant auth login` profile, or the variable named in `api_key_env`), never from `config.toml`.
 - Model, effort and `max_tokens` are set in `[adapter.anthropic]`. Everything you study is sent to the API.
 
 ---
@@ -182,6 +185,8 @@ $env:CGO_ENABLED = "0"; go build -o hub.exe ./cmd/hub
 
 ## 🚀 Step-by-Step Workflow
 
+These steps are for local mode. To host the hub for several people, start with [Server Mode](#-server-mode-many-users).
+
 ### 1. Run Environment Diagnostics
 Verify that your base directory is writable and that your configured AI CLI is authenticated:
 ```bash
@@ -217,7 +222,7 @@ By default, the server binds exclusively to the local loopback interface: **[htt
 2. Click **"تولید تمرین" (Generate Exercises)**. The AI produces 3–12 modular tasks (6 by default) (`q01`, `q02`, ...) with starter code templates and a grading rubric.
 3. Switch to the **"فایل‌های پاسخ" (Answer Files)** tab.
 4. Click **"کپی مسیر" (Copy Path)** next to any exercise.
-5. Open the file in your preferred code editor (VS Code, GoLand, PyCharm, Neovim) and implement your solution below the line `--- WRITE YOUR ANSWER BELOW THIS LINE ---`, which follows the `@hub` comment header.
+5. Open the file in your preferred code editor (VS Code, GoLand, PyCharm, Neovim) or in the browser with the edit link, and implement your solution below the line `--- WRITE YOUR ANSWER BELOW THIS LINE ---`, which follows the `@hub` comment header.
 
 ### 6. Evaluate and Review Reports
 1. In the topic panel, open the **"گزارش‌ها" (Reports)** tab.
@@ -239,7 +244,7 @@ Every AI operation is a job (`/jobs`); one job is active per topic, and single j
 | `chapter_detect` | AI detection of chapters in an import draft |
 | `qa` | Answers a question about a lesson |
 | `flashcards` | Builds review cards from a lesson |
-| `drills` | Output-prediction drills (needs `[evaluation] run_tests = true`) |
+| `drills` | Output-prediction drills (needs `[evaluation] run_tests = true`; local mode only) |
 | `project` / `project_evaluate` | Builds and grades a chapter project |
 | `recall` | Builds a recall check |
 
@@ -252,11 +257,11 @@ Usage: hub <command> [flags]        ("hub <command> -h" lists the flags of one c
 
 Commands:
   serve       Start the local web application server (default when no command is given)
-  doctor      Probe AI CLI readiness, model availability, and disk permissions
-  migrate     Apply database schema migrations (the server must be stopped)
-  backup      Write a full ZIP backup of the base folder (the server must be stopped)
+  doctor      Probe AI CLI readiness, model availability, and disk permissions; in server mode, what "serve" needs
+  migrate     Apply database schema migrations (local mode; the server must be stopped)
+  backup      Write a full ZIP backup of the base folder (local mode; the server must be stopped)
   restore     Unpack a backup ZIP into a new or empty folder 
-  rebuild     Reconstruct the SQLite database from on-disk markdown and JSON files (lossy, see Key Features)
+  rebuild     Reconstruct the SQLite database from on-disk markdown and JSON files (local mode; lossy, see Key Features)
   user        Manage accounts: add, list, disable, enable, reset-password, delete, admin, quota, rotate-master-key (server mode only)
   mail        "hub mail test <address>" sends one test email (server mode only)
   version     Display application version, VCS git revision, and build date
@@ -265,7 +270,7 @@ Flags:
   --config    Path to a custom config.toml (serve, doctor, migrate, backup, rebuild, user, mail)
   --open      Open the default browser once listening (serve only)
   --json      Print doctor diagnostics as JSON (doctor only)
-  --live      Also send one real {"answer":"pong"} request to the selected AI tool; spends tokens (doctor only)
+  --live      Also send one real {"answer":"pong"} request to the selected AI tool; spends tokens, local mode (doctor only)
   --out       ZIP file to create; must not exist; default learninghub-<date>.zip in the current folder (backup only)
   --from      Backup ZIP to unpack; required (restore only)
   --to        New or empty folder to unpack into; required (restore only)
@@ -310,7 +315,7 @@ ui_language = "fa"                 # web UI language: fa (RTL) or en (LTR); the 
 log_retention_days = 30            # Days to keep job logs
 backup_keep = 7                    # Daily database backups kept in .app/backup
 draft_ttl = "24h"                  # Unconfirmed roadmap import preview lifetime
-mode = "local"                     # "local" or "server" (many users; see docs/server-deploy.md)
+mode = "local"                     # "local" or "server" (many users; see "Server Mode" below)
 
 [server]                           # Only for mode = "server"
 public_origin       = ""           # https://host[:port] as browsers see it; required in server mode
@@ -326,7 +331,7 @@ sender        = ""                 # "Learning Hub <hub@example.com>"
 password_file = ""                 # Outside base_dir; LEARNINGHUB_SMTP_PASSWORD wins
 
 [adapter]
-kind             = "antigravity"   # Active AI engine: "antigravity" | "claude" | "codex" | "anthropic" (switchable in Settings)
+kind             = "antigravity"   # Active AI engine (ignored in server mode): "antigravity" | "claude" | "codex" | "anthropic" (switchable in Settings)
 binary           = "agy"
 model            = ""              # Empty uses agy's own default; or any id from `agy models`
 effort           = ""              # Empty, or "low" | "medium" | "high" | "xhigh" | "max"
@@ -399,9 +404,49 @@ session_size = 20                  # Items per /review session
 
 ---
 
+## 👥 Server Mode (many users)
+
+With `mode = "server"` one hub serves several people, each with an account, a separate data folder and their own Anthropic API key. Sign-up is by invite only. The rest of this README describes local mode; the table lists what differs. Set-up, TLS proxy, systemd, email, backups and upgrades are in the **[deployment guide](docs/server-deploy.md)**.
+
+A minimal `config.toml`:
+
+```toml
+mode     = "server"
+base_dir = "/var/lib/learninghub"
+
+[server]
+public_origin   = "https://learn.example.com"    # what browsers see
+master_key_file = "/etc/learninghub/master.key"  # outside base_dir; made with: openssl rand -base64 32
+```
+
+The master key encrypts the users' API keys. `LEARNINGHUB_MASTER_KEY` overrides the file; without a key `hub serve` stops at start. `hub doctor` checks the key, the databases and the email settings.
+
+| | Local mode | Server mode |
+|---|---|---|
+| **AI engine** | `agy`, `claude`, `codex` or the Anthropic API, picked in Settings | Anthropic API only; each user stores a key at `/settings/ai`. `adapter.kind` and the host's own logins and keys are not used |
+| **Access** | This machine only, no sign-in | Still listens on loopback, published by your TLS proxy; every page except sign-in, invite and `/healthz` needs a session; `Host` and `Origin` must match `public_origin`; HSTS is sent |
+| **Answers** | Your own editor, or the browser | The browser; each save moves the old version to `history/` |
+| **Data** | `<base_dir>/app.db`, `topics/`, … | `<base_dir>/accounts.db`, and the same layout per user in `<base_dir>/users/<id>/` |
+| **Off** | | Sync, output-prediction drills, `compile_check`, `run_tests`, the editor command, changing the AI tool and upgrading skills in Settings |
+| **`hub backup`, `migrate`, `rebuild`** | Available | Refuse to run: the server makes daily database backups, and each user can download a ZIP in Settings |
+
+Operator commands (each takes `--config`):
+
+```bash
+hub user add alice@example.com            # emails or prints a one-time invite link
+hub user list
+hub user disable alice@example.com        # also: enable, reset-password, delete
+hub user admin alice@example.com          # may use /admin; --remove takes it away
+hub user quota alice@example.com 2000     # storage limit in MB; 0 = disk_quota_mb again
+hub user rotate-master-key new.key        # the server must be stopped
+hub mail test you@example.com
+```
+
+---
+
 ## 📂 Data Storage & Directory Layout
 
-The base learning directory maintains an intuitive, human-readable structure:
+The base learning directory maintains an intuitive, human-readable structure (in [server mode](#-server-mode-many-users) each `<base_dir>/users/<id>/` has it, beside one `<base_dir>/accounts.db`):
 
 ```
 <base_dir>/
@@ -470,7 +515,7 @@ When cancelling an ongoing AI job or shutting down the server:
 - No zombie or orphan AI processes are ever left lingering in the background.
 
 ### Web Security Architecture
-- **Loopback Enforcement:** Listens on `127.0.0.1:8787` by default; `listen` may only be a loopback address, so the server is inaccessible from external network adapters.
+- **Loopback Enforcement:** Listens on `127.0.0.1:8787` by default; `listen` may only be a loopback address, so the server is inaccessible from external network adapters. In [server mode](#-server-mode-many-users) your TLS proxy publishes it, and every user signs in.
 - **CSRF Protection with Auto-Reload:** All mutating requests require valid CSRF tokens. If the server restarts, stale tokens automatically refresh the frontend cleanly.
 - **Strict Headers:** Includes `Cross-Origin-Resource-Policy: same-origin`, restrictive `Content-Security-Policy`, and strict `Host` and `Origin` port validation.
 

@@ -46,6 +46,17 @@ password_file = "/etc/learninghub/smtp.password"    # mode 600, OUTSIDE base_dir
 change. Mail is never sent without TLS. So that messages do not land in spam, the sender's domain needs an SPF record that
 allows this mail server and DKIM signing on it. A delivery that fails is logged (without the address) and not retried.
 
+### Check it
+
+```sh
+sudo -u learninghub hub doctor --config /etc/learninghub/config.toml
+```
+
+`[OK] ready` means that `hub serve` will start with this config (a busy port aside): `base_dir` is writable, the master key
+is readable and outside it, `accounts.db` is not from a newer hub, and the email settings load. Nothing is sent or changed.
+Run it as the service user, as above, or it does not see that user's file permissions. If you keep the secrets in
+`LEARNINGHUB_MASTER_KEY` or `LEARNINGHUB_SMTP_PASSWORD`, set them for this command too. `--live` is for local mode only.
+
 ## 2. systemd
 
 ```ini
