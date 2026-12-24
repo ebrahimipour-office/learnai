@@ -128,7 +128,7 @@ func TestSweepSkipsTenantInUse(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer m.close()
-	m.idle = 0
+	m.idle = -1 // not 0: two readings of the Windows clock can be equal
 	acc.AddUser("a@x.org", 0)
 	us, _ := acc.List()
 	id := us[0].ID
@@ -308,7 +308,7 @@ func queueJob(t *testing.T, tn *tenant) {
 // CR-109: a retry that is not due yet keeps the tenant open.
 func TestSweepKeepsTenantWithWaitingRetry(t *testing.T) {
 	m, acc := serverManager(t)
-	m.idle = 0
+	m.idle = -1 // not 0: two readings of the Windows clock can be equal
 	id := addUser(t, acc, "a@x.org")
 	tn, err := m.get(id, false)
 	if err != nil {

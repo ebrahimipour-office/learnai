@@ -150,11 +150,11 @@ func (m *manager) importBackup(ctx context.Context, userID int64, r io.Reader) (
 	live := m.dir(userID)
 	old := filepath.Join(usersDir, ".old-"+tag)
 	if _, err := os.Stat(live); err == nil {
-		if err := os.Rename(live, old); err != nil {
+		if err := fsx.RetryBusy(func() error { return os.Rename(live, old) }); err != nil {
 			return true, err
 		}
-		if err := os.Rename(stage, live); err != nil {
-			if rerr := os.Rename(old, live); rerr != nil {
+		if err := fsx.RetryBusy(func() error { return os.Rename(stage, live) }); err != nil {
+			if rerr := fsx.RetryBusy(func() error { return os.Rename(old, live) }); rerr != nil {
 				slog.Error("Rolling back imported user folder failed", "user", userID, "error", rerr)
 			}
 			return true, err
@@ -164,7 +164,7 @@ func (m *manager) importBackup(ctx context.Context, userID int64, r io.Reader) (
 		}
 		return true, nil
 	}
-	if err := os.Rename(stage, live); err != nil {
+	if err := fsx.RetryBusy(func() error { return os.Rename(stage, live) }); err != nil {
 		return true, err
 	}
 	return true, nil
@@ -210,7 +210,7 @@ func recoverImports(base string) {
 		old := filepath.Join(usersDir, name)
 		live := filepath.Join(usersDir, strconv.FormatInt(id, 10))
 		if _, err := os.Lstat(live); os.IsNotExist(err) {
-			if err := os.Rename(old, live); err != nil {
+			if err := fsx.RetryBusy(func() error { return os.Rename(old, live) }); err != nil {
 				slog.Error("Restoring user folder after interrupted import failed", "user", id, "error", err)
 			} else {
 				slog.Warn("Restored user folder after interrupted import", "user", id)
