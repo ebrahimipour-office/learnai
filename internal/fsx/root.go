@@ -283,7 +283,7 @@ func (r *Root) Rename(oldRel, newRel string) error {
 		return ErrRootClosed
 	}
 
-	return r.rawRoot.Rename(path.Clean(oldRel), path.Clean(newRel))
+	return RetryBusy(func() error { return r.rawRoot.Rename(path.Clean(oldRel), path.Clean(newRel)) })
 }
 
 // RemoveAll removes relPath and everything under it; restricted to allowed scratch paths

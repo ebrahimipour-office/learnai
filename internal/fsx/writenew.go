@@ -123,7 +123,7 @@ func (r *Root) writeNewDirect(cleanRel, top string, data []byte, perm os.FileMod
 		}
 		return fmt.Errorf("checking %s: %w", cleanRel, err)
 	}
-	if err := r.rawRoot.Rename(tmpName, cleanRel); err != nil {
+	if err := RetryBusy(func() error { return r.rawRoot.Rename(tmpName, cleanRel) }); err != nil {
 		_ = r.rawRoot.Remove(tmpName)
 		return fmt.Errorf("renaming %s to %s: %w", tmpName, cleanRel, err)
 	}
@@ -273,7 +273,7 @@ func (r *Root) WriteAtomic(relPath string, data []byte, perm os.FileMode) error 
 	}
 
 	// Atomic rename
-	if err := r.rawRoot.Rename(tmpName, cleanRel); err != nil {
+	if err := RetryBusy(func() error { return r.rawRoot.Rename(tmpName, cleanRel) }); err != nil {
 		_ = r.rawRoot.Remove(tmpName)
 		return fmt.Errorf("renaming %s to %s: %w", tmpName, cleanRel, err)
 	}
