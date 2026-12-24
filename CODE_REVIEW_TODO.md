@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20), CR-84 … CR-87, CR-91, CR-92 and CR-94 too. CR-95 … CR-102 too (server branch review, T23.9, 2026-12-22). CR-103 … CR-122 too (review of both branches, 2026-12-22; T23.10 and T22.26), CR-123 too (T22.27). CR-127 … CR-130 too (T22.29 and T22.30, 2026-12-24). CR-131 and CR-132 are pending (README review, 2026-12-24).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20), CR-84 … CR-87, CR-91, CR-92 and CR-94 too. CR-95 … CR-102 too (server branch review, T23.9, 2026-12-22). CR-103 … CR-122 too (review of both branches, 2026-12-22; T23.10 and T22.26), CR-123 too (T22.27). CR-127 … CR-130 too (T22.29 and T22.30, 2026-12-24). CR-131 and CR-132 too (T23.11, 2026-12-24).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -24,7 +24,7 @@ There are **no P0 tasks**.
 | Both-branch review, only `server` (pending, T23.10) | CR-103 … CR-105 (P1), CR-106 … CR-108 (P2), CR-109 … CR-113 (P3) |
 | Both-branch review, `main` and `server` (pending, T22.26) | CR-114 (P1), CR-115 … CR-120 (P2), CR-121, CR-122 (P3) |
 | README review, `main` and `server` (completed, T22.29, T22.30) | CR-127, CR-128 (P2), CR-129, CR-130 (P3) |
-| README review, only `server` (pending, T23.11) | CR-131 (P2), CR-132 (P3) |
+| README review, only `server` (completed, T23.11) | CR-131 (P2), CR-132 (P3) |
 | INFO (optional) | CR-I1 … CR-I14 |
 
 ---
@@ -1458,7 +1458,7 @@ Tests and vet pass on both branches, so none of these is covered by a test yet. 
 - **Depends on:** CR-127 (what a backup holds).
 - **Done (2026-12-24, T22.30, both branches):** every row corrected. "Continue without AI" imports every heading, not the chosen rule; the README says so. `INSTALL.md` had the same old text about retries and crash recovery and is corrected too. Test: `TestReadmeNamesNotRecovered`. The READMEs differ only in the server config block and the `user`/`mail` lines.
 
-### - [ ] CR-131 — P2 — README: server mode appears only in the config block
+### - [x] CR-131 — P2 — README: server mode appears only in the config block
 - **Branch:** `server`.
 - **Problem:** the README names `mode = "server"` and its keys, and nothing else. A reader does not learn that it exists, and several sentences are wrong for it:
   - The CLI reference has no `hub user` (`add`, `list`, `disable`, `enable`, `reset-password`, `delete`, `admin`, `quota`, `rotate-master-key`) and no `hub mail test`. `backup`, `migrate` and `rebuild` refuse to run in server mode; the README does not say so.
@@ -1470,19 +1470,21 @@ Tests and vet pass on both branches, so none of these is covered by a test yet. 
 - **Fix:** one section "Server mode (many users)", at most about 40 lines, with an entry in the table of contents: what it is, a minimal config with the master key, a table "local / server" for the differences above, the operator commands, and a real link to `docs/server-deploy.md` for everything else. Add `user` and `mail` to the CLI reference. Mark the other affected sentences with "(local mode)" or a link to the section; do not repeat the deployment guide.
 - **Required regression tests:** the CLI test of CR-129 also covers `user` and `mail`, with the `hub user` subcommands. (T22.30 already added both commands and their flags to the CLI reference, and the test checks them; the subcommands are named there but not tested.)
 - **Acceptance criteria:**
-  - [ ] An operator who starts from the README reaches the deployment guide by a link that `TestDocLinksResolve` checks.
-  - [ ] No sentence outside the new section claims something that is false in server mode without saying "local mode".
+  - [x] An operator who starts from the README reaches the deployment guide by a link that `TestDocLinksResolve` checks.
+  - [x] No sentence outside the new section claims something that is false in server mode without saying "local mode".
 - **Depends on:** CR-128 … CR-130, so the shared text is ported first.
+- **Done (T23.11, 2026-12-24):** README section "Server Mode (many users)", `TestReadmeServerMode`.
 
-### - [ ] CR-132 — P3 — `hub doctor` always fails for a correctly configured server
+### - [x] CR-132 — P3 — `hub doctor` always fails for a correctly configured server
 - **Branch:** `server`.
 - **Problem:** the README's first step is `hub doctor`, "you will see `[OK] ready`". In server mode it probes the host's own `ANTHROPIC_API_KEY`, which the server never uses for users' jobs, and names `<base_dir>/app.db`, which does not exist there. Reproduced with `mode = "server"` and no key in the environment: "no Anthropic credentials found", `[FAIL] not ready`, exit code 1. It says nothing about what the server does need: run right after it, `hub serve` stopped with "no master key".
 - **Fix:** in server mode skip the AI probe and check what `serve` needs: `base_dir` is writable, the master key can be read and lies outside `base_dir`, `accounts.db` opens read-only if it exists and its schema is not newer than this hub, and the SMTP settings load if a host is set (send nothing). Refuse `--live` with a sentence. Keep the `--json` shape and add the new checks. Name the command in `docs/server-deploy.md`.
 - **Required regression tests:** server mode with a good key and no `ANTHROPIC_API_KEY` → `ok`; no key, a key inside `base_dir`, a newer `accounts.db` → not ready, each with its own message; the check creates no file.
 - **Acceptance criteria:**
-  - [ ] `hub doctor` ends with `[OK] ready` exactly when `hub serve` with the same config would start (a busy port aside).
-  - [ ] Local mode output is unchanged.
+  - [x] `hub doctor` ends with `[OK] ready` exactly when `hub serve` with the same config would start (a busy port aside).
+  - [x] Local mode output is unchanged.
 - **Depends on:** none.
+- **Done (T23.11, 2026-12-24):** `cmd/hub/doctor_server.go`, `store.FileVersion` (reads `user_version` without making `-wal`/`-shm`), `TestDoctorServerMode`. It also checks the guest database (`.app/guest/app.db`) and that existing `.app` folders are writable, because `serve` stops on those too. In `--json`, `adapter` is `null`, and `mode` and `checks` are new, in server mode only.
 
 ---
 
