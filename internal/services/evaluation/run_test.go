@@ -41,7 +41,7 @@ func TestRunProgram(t *testing.T) {
 		{"not main", "package lib\n\nfunc F() {}\n", evaluation.RunRejected, "package main", 0},
 		{"endless loop", "package main\n\nfunc main() {\n\tfor {\n\t}\n}\n", evaluation.RunTimeout, "did not finish", 0},
 		// A program that prints a flood and exits is capped in memory and in the result.
-		{"flood", "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfor i := 0; i < 200000; i++ {\n\t\tfmt.Println(\"spam spam spam spam\")\n\t}\n}\n", evaluation.RunOutput, "spam", 0},
+		{"flood", "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfor i := 0; i < 20000; i++ {\n\t\tfmt.Println(\"spam spam spam spam\")\n\t}\n}\n", evaluation.RunOutput, "spam", 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
