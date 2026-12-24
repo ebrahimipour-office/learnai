@@ -24,7 +24,7 @@ Phase 2 fixes these three. It also lets a local user bring their data along and,
 
 ### Goals
 - **G6.** A user can recover a forgotten password and close their account without the operator.
-- **G7.** The operator can do daily user management in the browser, without seeing any learning content.
+- **G7.** The operator can do daily user management in the browser, without seeing any learning content. *([Phase 3](prd-server-edition-phase-3.md) changes the last part.)*
 - **G8.** Go answers are compiled and tested on the server as in the local app, and that code cannot reach users' data, keys or the network.
 - **G9.** A local user can move to the server with their full history.
 - **G10.** Every Phase 1 requirement that shipped partially is complete.
@@ -56,7 +56,7 @@ Items marked **⚠ confirm** are in §11.
 | D9 | **Email through an operator-supplied SMTP server**, optional. Without it the app works as in Phase 1. **⚠ confirm** | Keeps the app free of a mail vendor. Go's standard library can send it, so no dependency is added. |
 | D10 | **Learner code runs outside the hub process**, in a one-shot sandbox under a different Unix user. systemd starts it for each run through a Unix socket and runs the same `hub` binary. **⚠ confirm** | Today's guard (import allowlist, closed environment, timeout) runs code as the hub's own user. That is acceptable on the learner's computer, but on the server one bypass would expose every user's data and the master key. Resource limits and cleanup come from systemd, with no container runtime to operate. |
 | D11 | **If the sandbox is missing or broken, code is not run.** Never fall back to running it in the hub. | A silent fallback would undo D10. |
-| D12 | **Admin pages show accounts and numbers, never content.** Deleting another user's account stays CLI-only. | Limits what a stolen admin session can do and keeps the privacy promise simple. |
+| D12 | **Admin pages show accounts and numbers, never content.** Deleting another user's account stays CLI-only. | Limits what a stolen admin session can do and keeps the privacy promise simple. **To be replaced by D15 in [Phase 3](prd-server-edition-phase-3.md):** admins may read content, read-only. Until that ships, this rule holds. |
 | D13 | **Import replaces an empty account only**, never merges. | Merging two histories is ambiguous and could lose data. |
 | D14 | **At most one new AI provider**, one active provider per user. **⚠ confirm which, or none** | Each provider needs an adapter and testing of structured output for every job kind. |
 
@@ -92,7 +92,7 @@ Gaps recorded in `PROGRESS.md` when T23.4–T23.7 were closed.
 - **FR-46** With SMTP on, invite and reset links go only to the user and are never shown to the admin. Without it the link is shown once, and that is recorded.
 - **FR-47** Every admin action is stored in an audit table (who, what, which user, when) for 1 year and shown on `/admin/audit`.
 - **FR-48** A server status block shows free disk, open users, running and queued jobs, the last backup time, and sandbox and mail status.
-- **FR-49** Non-admins get 404 on every `/admin` route. Admins have no route to another user's topics, files, jobs, reports, notes or key digits.
+- **FR-49** Non-admins get 404 on every `/admin` route. Admins have no route to another user's topics, files, jobs, reports, notes or key digits. *(Second part: until D15 in [Phase 3](prd-server-edition-phase-3.md) ships.)*
 
 ### 5.4 Sandboxed Go execution
 - **FR-50** With `server.sandbox_socket` set, the server offers the compile check, hidden tests (`run_tests`), chapter project tests and output-prediction drills. The existing rules on allowed imports and directives still apply first. Without the setting, everything behaves as in Phase 1.
@@ -142,7 +142,7 @@ Gaps recorded in `PROGRESS.md` when T23.4–T23.7 were closed.
 
 - **AC-11** The reset page gives the same response for known, unknown and disabled addresses. A link works once, expires after 1 hour, and an unused request leaves the old password working.
 - **AC-12** A request with a forged `Host` or `X-Forwarded-Host` never produces an email link to another origin.
-- **AC-13** A non-admin gets 404 on every `/admin` route, and an admin gets 404 on another user's content (the AC-1 test extended to both).
+- **AC-13** A non-admin gets 404 on every `/admin` route, and an admin gets 404 on another user's content (the AC-1 test extended to both). *(Second part: until D15 in [Phase 3](prd-server-edition-phase-3.md) ships; then AC-25.)*
 - **AC-14** Every admin action leaves exactly one audit row.
 - **AC-15** Hostile programs run **with the import allowlist bypassed** cannot read `base_dir`, `/etc/learninghub` or another run's files, cannot open a network connection, and cannot leave a process or file behind.
 - **AC-16** An endless loop, a fork bomb, unlimited allocation and unlimited output each end within the limits while the hub keeps answering `/healthz`.
@@ -195,5 +195,7 @@ Gaps recorded in `PROGRESS.md` when T23.4–T23.7 were closed.
 6. **Freeing space:** the app never deletes learner files, so a user at the quota is stuck until the operator raises it. Is that acceptable, or should users be able to delete archived topics for good? Recommended: the operator raises the quota per user for now; that needs a small CLI option in S9.
 
 ## 12. Later phases (not in Phase 2)
+
+[Phase 3](prd-server-edition-phase-3.md) (draft) adds the admin view of learners' work. Still later:
 
 Open sign-up, OAuth and MFA; sharing roadmaps between users; a code editor component; the sandbox on its own machine; more languages; billing; Postgres and multiple servers.

@@ -11,7 +11,7 @@
 - اجرای حالت سرور روی کامپیوتر خودمان ([`docs/server-local.md`](docs/server-local.md)) فقط مرحله موقت پذیرش است، چون هنوز سرور نداریم (T23.8). پیش از دسترسی دادن به دیگران، پذیرش روی سرور واقعی (T23.12) لازم است.
 - هر تغییر باید برای چند کاربر هم‌زمان، روی میزبانی که کاربر به دیسک و خط فرمان آن دسترسی ندارد، درست باشد. فرض‌های «یک کاربر»، «همین کامپیوتر» و «ساعت این کامپیوتر» در حالت سرور درست نیستند.
 - حالت محلی (`mode = "local"`) در همان باینری می‌ماند و رفتارش نباید عوض شود (AC-10).
-- مرجع محصول: [`docs/prd-server-edition.md`](docs/prd-server-edition.md) و [`docs/prd-server-edition-phase-2.md`](docs/prd-server-edition-phase-2.md). معماری: بخش ۱۸ در [`technical-design-document.md`](technical-design-document.md). استقرار: [`docs/server-deploy.md`](docs/server-deploy.md).
+- مرجع محصول: [`docs/prd-server-edition.md`](docs/prd-server-edition.md) و [`docs/prd-server-edition-phase-2.md`](docs/prd-server-edition-phase-2.md)؛ گام ۳ (پیش‌نویس، هنوز بدون تسک): [`docs/prd-server-edition-phase-3.md`](docs/prd-server-edition-phase-3.md). معماری: بخش ۱۸ در [`technical-design-document.md`](technical-design-document.md). استقرار: [`docs/server-deploy.md`](docs/server-deploy.md).
 
 ---
 
