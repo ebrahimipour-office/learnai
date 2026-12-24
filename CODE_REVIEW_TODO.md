@@ -1104,6 +1104,17 @@ Found by the product audit (`docs/product-audit.md`) at commit `e291da1`. Only d
 
 ---
 
+## Windows and local acceptance (2026-12-25) — T22.31
+
+### - [x] CR-133 — P2 — Windows: writing a file fails while a virus scanner has it open
+- **Branch:** both. Found by flaky `internal/services/roadmaps` tests, then reproduced: with the target open for 150 ms by another program, `WriteAtomic` and `Rename` failed with "Access is denied".
+- **Problem:** Windows refuses to replace or move a file that another program holds open without sharing deletion, and scanners do that to fresh files. A lesson, roadmap or answer could then fail to save.
+- **Fix:** `fsx.RetryBusy` repeats the rename for up to 2 seconds on these two errors, on Windows only. On `server` the folder swap of a backup import uses it too.
+- **Test:** `TestRenameWaitsForABusyFile`. The flood case of `TestRunProgram` also prints less now, because it missed its 3 s limit on a slow machine.
+- **Done (T22.31, 2026-12-25).**
+
+---
+
 ## INFO — Optional improvements (not defects)
 
 - [x] **CR-I1** — Remove the port-less `Origin` entries; optionally require the configured port in the Host check (`internal/httpserver/middleware.go:47-54,88-93`).
