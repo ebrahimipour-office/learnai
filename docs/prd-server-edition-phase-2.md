@@ -196,6 +196,6 @@ Gaps recorded in `PROGRESS.md` when T23.4–T23.7 were closed.
 
 ## 12. Later phases (not in Phase 2)
 
-[Phase 3](prd-server-edition-phase-3.md) (draft) adds the admin view of learners' work. Still later:
+[Phase 3](prd-server-edition-phase-3.md) adds the admin view of learners' work. Still later:
 
 Open sign-up, OAuth and MFA; sharing roadmaps between users; a code editor component; the sandbox on its own machine; more languages; billing; Postgres and multiple servers.
