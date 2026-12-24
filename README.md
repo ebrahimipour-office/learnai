@@ -406,7 +406,7 @@ session_size = 20                  # Items per /review session
 
 ## 👥 Server Mode (many users)
 
-With `mode = "server"` one hub serves several people, each with an account, a separate data folder and their own Anthropic API key. Sign-up is by invite only. The rest of this README describes local mode; the table lists what differs. Set-up, TLS proxy, systemd, email, backups and upgrades are in the **[deployment guide](docs/server-deploy.md)**.
+With `mode = "server"` one hub serves several people, each with an account, a separate data folder and their own Anthropic API key. Sign-up is by invite only. The rest of this README describes local mode; the table lists what differs. Set-up, TLS proxy, systemd, email, backups and upgrades are in the **[deployment guide](docs/server-deploy.md)**. To use it on your own computer without a server or a domain, follow **[Server edition on your own computer](docs/server-local.md)**.
 
 A minimal `config.toml`:
 

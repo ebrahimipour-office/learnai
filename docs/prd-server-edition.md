@@ -148,7 +148,7 @@ These are the choices this PRD assumes. Items marked **⚠ confirm** are in §11
 | S5 | In-browser answer editor with history, for exercises and project | M |
 | S6 | Global/per-user job limits, queue position, per-user token budget and storage quota | M |
 | S7 | Privacy notice, backups, deployment guide (systemd + Caddy), operator runbook | S |
-| S8 | Acceptance run on a staging server (AC-1 … AC-10), Playwright on 390 px | S |
+| S8 | Acceptance run on the local computer with a real key ([server-local.md](server-local.md)), desktop and 390 px. The run on a staging server (AC-1 … AC-10) is deferred until there is a host (decision 2026-12-25, T23.12) | S |
 
 ## 10. Risks
 

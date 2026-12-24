@@ -1,6 +1,7 @@
 # Server edition: deployment guide
 
 For the operator of a shared LearningHub (`mode = "server"`). Linux, one binary, Caddy in front for TLS.
+No server yet? [server-local.md](server-local.md) runs the same edition on your own computer.
 
 ## 1. Config
 

@@ -6,7 +6,7 @@
 | Date | 2026-12-22 |
 | Branch | `server` |
 | Builds on | [Phase 1 PRD](prd-server-edition.md). Numbering continues from it (D8, FR-27, AC-11, S9, …). Everything in Phase 1 still holds unless this document says otherwise. |
-| Entry condition | The Phase 1 acceptance run on staging (T23.8) has passed. Work can start earlier; nothing from Phase 2 is released before it. |
+| Entry condition | The Phase 1 acceptance run on the local computer (T23.8) has passed; work can start earlier. There is no host yet (decision 2026-12-25), so for now the server edition is used locally, see [server-local.md](server-local.md). Nothing is opened to other people before the staging run (T23.12). |
 
 ---
 
@@ -166,7 +166,7 @@ Gaps recorded in `PROGRESS.md` when T23.4–T23.7 were closed.
 | S14 | Sandbox in the product (FR-50 – FR-56) | S13 | L |
 | S15 | Import a local backup (FR-57 – FR-62) | S9 (quota) | M |
 | S16 | Second provider (FR-63 – FR-66), only if confirmed | §11 answer | L |
-| S17 | Load check, runbook and privacy text update, acceptance on staging (AC-11 – AC-23) | all | M |
+| S17 | Load check, runbook and privacy text update, acceptance (AC-11 – AC-23): locally first, the parts that need a real host with T23.12 | all | M |
 
 **Recommended order:** S9 → S10 → S11 → S12, with S13 early because it can change the design of S14. S15 and S16 are independent. If Phase 2 must be cut, drop S16 first, then S15.
 
