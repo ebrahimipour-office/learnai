@@ -203,6 +203,16 @@ ol.tree-rows .depth-1 { padding-inline-start: 1rem; } ol.tree-rows .depth-2 { pa
 ol.tree-rows .depth-3 { padding-inline-start: 3rem; } ol.tree-rows .depth-4 { padding-inline-start: 4rem; }
 ol.tree-rows .depth-5 { padding-inline-start: 5rem; }
 
+/* T25.2: the admin's read-only pages of a learner's work */
+.crumbs { margin-top: 1rem; color: var(--muted); }
+.learner-bar { background: var(--accent-soft); border-inline-start: 3px solid var(--accent); padding: .5rem .75rem; }
+.course-topics .group th { text-align: start; font-weight: 800; }
+@media (min-width: 40.01rem) { /* on a phone the rows are cards */
+  main table.course-topics .depth-1 { padding-inline-start: 1.5rem; } main table.course-topics .depth-2 { padding-inline-start: 2.5rem; }
+  main table.course-topics .depth-3 { padding-inline-start: 3.5rem; } main table.course-topics .depth-4 { padding-inline-start: 4.5rem; }
+  main table.course-topics .depth-5 { padding-inline-start: 5.5rem; }
+}
+
 /* roadmap progress (T9.8) */
 .roadmap-progress { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin: -.25rem 0 .75rem; }
 .roadmap-progress progress { flex: 0 1 12rem; }

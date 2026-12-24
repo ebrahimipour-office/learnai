@@ -67,6 +67,7 @@ type pageData struct {
 	KeyBanner                            bool   // server mode: no valid API key, so AI actions are off (FR-11)
 	IsAdmin                              bool   // the nav links to /admin
 	Admin                                *adminView
+	Learner                              *learnerPage // /admin/users/{id} and below
 	Audit                                []accounts.AuditRow
 	AuditViews                           bool // Audit holds views of learners' work, not actions
 	KeyInfo                              *accounts.APIKey
@@ -280,7 +281,7 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 			return itemData{TopicID: topicID, CSRF: csrf, Return: ret, X: x}
 		},
 	}
-	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync", "batch", "review", "insights", "jobs", "login", "forgot", "invite", "account", "aikey", "editor", "admin", "audit"} {
+	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync", "batch", "review", "insights", "jobs", "login", "forgot", "invite", "account", "aikey", "editor", "admin", "adminuser", "admincourse", "audit"} {
 		a.pages[p] = template.Must(template.New(p).Funcs(funcs).ParseFS(ui.FS, "templates/layout.html", "templates/items.html", "templates/"+p+".html"))
 	}
 	var cal string

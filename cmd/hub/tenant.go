@@ -520,7 +520,8 @@ func (m *manager) dropDeleted(gone map[int64]bool) {
 	}
 }
 
-// start reopens users whose folder exists (so queued jobs resume after a restart) and keeps sweeping.
+// start reopens users whose folder exists (so queued jobs resume after a restart), migrates the databases
+// of disabled ones and keeps sweeping.
 func (m *manager) start(acc *accounts.Store) {
 	recoverImports(m.cfg.BaseDir)
 	m.sweep(acc)
@@ -535,7 +536,11 @@ func (m *manager) start(acc *accounts.Store) {
 			}
 		}
 		for _, u := range us {
-			if _, err := os.Stat(m.dir(u.ID)); err == nil && !u.Disabled {
+			if u.Disabled {
+				if err := m.migrateClosed(u.ID); err != nil {
+					slog.Error("Migrating a disabled user's database failed", "user", u.ID, "error", err)
+				}
+			} else if _, err := os.Stat(m.dir(u.ID)); err == nil {
 				if _, err := m.get(u.ID, false); err != nil {
 					slog.Error("Reopening user data failed", "user", u.ID, "error", err)
 				}

@@ -1,0 +1,33 @@
+{{define "content"}}
+{{with .Learner}}
+<nav class="crumbs" aria-label="{{t "admin.crumbs"}}"><a href="/admin">{{t "admin.title"}}</a> › <bdi aria-current="page">{{.User.Email}}</bdi></nav>
+<h1><bdi>{{.User.Email}}</bdi></h1>
+{{template "learner-bar" .User.Email}}
+<dl>
+  <dt>{{t "admin.status"}}</dt><dd>{{accountStatus .User.Status}}{{if .User.Admin}} · {{t "admin.flag"}}{{end}}</dd>
+  <dt>{{t "admin.created"}}</dt><dd><bdi class="date">{{localDate (.User.Created.Local.Format "2006-01-02")}}</bdi></dd>
+  <dt>{{t "admin.seen"}}</dt><dd>{{template "learner-day" .User.Seen}}</dd>
+  <dt>{{t "settings.storage"}}</dt><dd>{{if .User.Limit}}{{t "settings.storage.used" (size .User.Used) (size .User.Limit)}}{{else}}{{size .User.Used}}{{end}}</dd>
+  <dt>{{t "admin.key"}}</dt><dd>{{keyState .User.Key}}</dd>
+</dl>
+
+<section id="courses">
+<h2>{{t "admin.courses"}}</h2>
+{{$user := .User.ID}}
+{{if .Unreadable}}<p class="error" role="alert">{{t "admin.courses.unreadable"}}</p>
+{{else if not .Courses}}<p class="note empty">{{t "admin.courses.none"}}</p>
+{{else}}<table class="grid"><thead><tr><th>{{t "admin.course"}}</th><th>{{t "admin.course.imported"}}</th><th>{{t "admin.course.topics"}}</th><th>{{t "admin.course.lessons"}}</th><th>{{t "admin.course.evaluated"}}</th><th>{{t "status.mastered"}}</th><th>{{t "topics.avg"}}</th><th>{{t "admin.active"}}</th></tr></thead>
+  <tbody>{{range .Courses}}<tr>
+    <td data-label="{{t "admin.course"}}"><a href="/admin/users/{{$user}}/courses/{{.ID}}"><bdi>{{.Title}}</bdi></a></td>
+    <td data-label="{{t "admin.course.imported"}}">{{template "learner-day" .Created}}</td>
+    <td data-label="{{t "admin.course.topics"}}">{{fa .Total}}</td>
+    <td data-label="{{t "admin.course.lessons"}}">{{fa .WithLesson}}</td>
+    <td data-label="{{t "admin.course.evaluated"}}">{{fa .Done}}</td>
+    <td data-label="{{t "status.mastered"}}">{{fa .MasteredN}}</td>
+    <td data-label="{{t "topics.avg"}}">{{if .Avg.Valid}}<span class="score">{{num .Avg.Float64}}</span>{{else}}–{{end}}</td>
+    <td data-label="{{t "admin.active"}}">{{template "learner-day" .Last}}</td>
+  </tr>{{end}}</tbody>
+</table>{{end}}
+</section>
+{{end}}
+{{end}}

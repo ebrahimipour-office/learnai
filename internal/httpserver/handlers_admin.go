@@ -12,11 +12,13 @@ import (
 	"learninghub/internal/jobs"
 )
 
-// AdminSource gives /admin its numbers. It must never return a user's content (D12).
+// AdminSource gives /admin its numbers, and read-only access to a learner's work (D15).
 type AdminSource interface {
 	UserNumbers(ctx context.Context, userID int64) (UserNumbers, error)
 	ServerStatus() ServerStatus
 	IDFloor() int64 // see accounts.Store.AddUser
+	// OpenView opens the user's data for reading, without starting their jobs; ErrNoData when there is none yet.
+	OpenView(ctx context.Context, userID int64) (*LearnerView, error)
 }
 
 type UserNumbers struct {
@@ -55,6 +57,8 @@ func (a *app) adminRoutes(mux *http.ServeMux) {
 		a.adminPage(w, r, http.StatusOK, notice, "", "", "")
 	})
 	am.HandleFunc("GET /admin/audit", a.showAudit)
+	am.HandleFunc("GET /admin/users/{id}", a.showLearner)
+	am.HandleFunc("GET /admin/users/{id}/courses/{course}", a.showLearnerCourse)
 	am.HandleFunc("POST /admin/invite", a.adminInvite)
 	am.HandleFunc("POST /admin/users/{id}/{action}", a.adminAction)
 	gate := func(w http.ResponseWriter, r *http.Request) {
