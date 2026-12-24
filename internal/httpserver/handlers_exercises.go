@@ -131,7 +131,7 @@ func (a *app) fillSet(r *http.Request, d *pageData) error {
 		minutes = a.manifestMinutes(d.Set.ManifestRel)
 	}
 	for _, x := range list {
-		row := exerciseRow{Exercise: x, FullPath: filepath.Join(a.root.BaseDir(), filepath.FromSlash(x.AnswerRel))}
+		row := exerciseRow{Exercise: x, FullPath: a.shownPath(x.AnswerRel)}
 		h := hints[x.ExID]
 		row.HintTotal = len(h)
 		for _, t := range h[:min(x.Revealed, len(h))] {
@@ -556,4 +556,13 @@ func (a *app) exportTopic(w http.ResponseWriter, r *http.Request) {
 		// Headers are sent; the client gets a truncated zip that will not open.
 		slog.Error("zipping topic", "topic", id, "error", err)
 	}
+}
+
+// shownPath is where the learner finds a file of theirs: the full path, or in server mode, where they have
+// no access to the disk, only the path inside their own folder (CR-135).
+func (a *app) shownPath(rel string) string {
+	if a.settings.Server {
+		return rel
+	}
+	return filepath.Join(a.root.BaseDir(), filepath.FromSlash(rel))
 }

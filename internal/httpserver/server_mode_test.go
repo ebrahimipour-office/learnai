@@ -1,6 +1,7 @@
 package httpserver_test
 
 import (
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -136,6 +137,20 @@ func TestFullQuotaMessages(t *testing.T) {
 	} {
 		if rec := e.post(path, form, true); rec.Code != 422 || !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("%s: %d %.200s", path, rec.Code, rec.Body)
+		}
+	}
+}
+
+// CR-135: a server user has no access to the host's disk, so no page names its folders or a shell command.
+func TestServerModeHidesHostPaths(t *testing.T) {
+	for _, server := range []bool{false, true} {
+		e := newEnv(t, func(s *httpserver.Settings) { s.Server = server })
+		e.exerciseSet()
+		for _, path := range []string{"/settings", "/topics/1/answers"} {
+			body := html.UnescapeString(e.get(path).Body.String())
+			if strings.Contains(body, e.root.BaseDir()) == server {
+				t.Errorf("server=%v: %s shows the data folder: want %v", server, path, !server)
+			}
 		}
 	}
 }

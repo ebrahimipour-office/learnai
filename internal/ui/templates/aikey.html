@@ -2,7 +2,7 @@
 <h1>{{t "aikey.title"}}</h1>
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
 {{with .KeyInfo}}
-<p>{{t "aikey.provider"}}: <strong>Anthropic</strong> · {{t "aikey.last4"}}: <code>…{{.Last4}}</code> · {{t "aikey.saved"}}: {{.Saved.Format "2006-01-02 15:04"}}{{if .Invalid}} · <strong class="error">{{t "aikey.invalid"}}</strong>{{end}}</p>
+<p>{{t "aikey.provider"}}: <strong>Anthropic</strong> · {{t "aikey.last4"}}: <code>…{{.Last4}}</code> · {{t "aikey.saved"}}: <bdi>{{localTime (.Saved.UTC.Format "2006-01-02T15:04:05Z07:00")}}</bdi>{{if .Invalid}} · <strong class="error">{{t "aikey.invalid"}}</strong>{{end}}</p>
 <form method="post" action="/settings/ai/delete">
   <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
   <button>{{t "aikey.delete"}}</button>

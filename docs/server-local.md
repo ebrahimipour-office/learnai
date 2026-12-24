@@ -79,7 +79,6 @@ address; `caddy untrust` removes it. Then open the invite link, choose a passwor
 
 - Only this computer can open it. For other people you need a host.
 - Without `[server.smtp]` no email is sent: `hub user` and `/admin` show the links.
-- `/healthz` does not check free disk space on Windows.
 - Learner code is not run, as on any server until the sandbox exists (T24.6).
 - To keep your work, back up `data`, `master.key` and `config.toml` with the hub stopped. To move one account to a real
   server later, download *Settings → Full backup* and import it there into an empty account.

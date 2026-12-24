@@ -84,11 +84,11 @@ main > .empty { border: 1px dashed var(--line); }
 
 /* forms */
 label { display: block; margin: .75rem 0; }
-input[type=text], input[type=number], input[type=search], input[type=date], select, textarea {
+input[type=text], input[type=number], input[type=search], input[type=date], input[type=email], input[type=password], select, textarea {
   font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-bottom-color: var(--muted); border-radius: var(--radius);
   padding: .35rem .6rem; margin-inline-start: .5rem; max-width: 100%;
 }
-input[type=text], input[type=search] { min-width: min(20rem, 100%); }
+input[type=text], input[type=search], input[type=email], input[type=password] { min-width: min(20rem, 100%); }
 input[type=file] { font: inherit; margin-inline-start: .5rem; max-width: 100%; }
 input[type=checkbox] { accent-color: var(--accent); width: 1.05em; height: 1.05em; vertical-align: middle; }
 input:hover, select:hover, textarea:hover { border-color: var(--muted); }
@@ -292,6 +292,7 @@ details.regen { margin: .5rem 0; }
 .drill legend { font-weight: 600; padding: 0; }
 .drill label { display: flex; align-items: center; gap: .4rem; }
 .drill textarea { font-family: var(--mono); }
+.code-editor { display: block; width: 100%; margin: .5rem 0 0; box-sizing: border-box; font-family: var(--mono); tab-size: 4; white-space: pre; }
 .drill-result pre { overflow-x: auto; }
 .calibration meter { inline-size: 8rem; vertical-align: middle; }
 details.regen > summary { cursor: pointer; color: var(--muted); }

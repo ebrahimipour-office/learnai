@@ -2,5 +2,13 @@
 
 package main
 
-// shortcut: no disk check on Windows (server mode targets Linux); add GetDiskFreeSpaceEx if that changes.
-func freeBytes(string) (uint64, error) { return 1 << 62, nil }
+import "golang.org/x/sys/windows"
+
+// freeBytes is the space this user may still write on the disk that holds dir.
+func freeBytes(dir string) (free uint64, err error) {
+	p, err := windows.UTF16PtrFromString(dir)
+	if err != nil {
+		return 0, err
+	}
+	return free, windows.GetDiskFreeSpaceEx(p, &free, nil, nil)
+}

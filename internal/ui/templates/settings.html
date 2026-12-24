@@ -44,7 +44,7 @@
     </select></label>
   <button type="submit">{{t "settings.save"}}</button>
 </form>
-<p class="note">{{th "settings.language.note"}}</p>
+{{if not .Server}}<p class="note">{{th "settings.language.note"}}</p>{{end}}
 </section>
 
 <section id="profile">
@@ -98,12 +98,12 @@
 {{if .High}}<p class="error" role="alert">{{t "settings.storage.high"}} <a href="#backups">{{t "settings.archive.now"}}</a></p>{{end}}
 </section>{{end}}
 
-<section id="data-dir">
+{{if not .Server}}<section id="data-dir">{{/* a server user has no access to these paths (CR-135) */}}
 <h2>{{t "settings.data"}}</h2>
 <p>{{t "settings.data.base"}} <bdi dir="ltr"><code>{{.BaseDir}}</code></bdi></p>
 <p>{{t "settings.data.db"}} <bdi dir="ltr"><code>{{.DBPath}}</code></bdi></p>
 <p class="note">{{th "settings.data.note"}}</p>
-</section>
+</section>{{end}}
 
 {{if .BackupsOn}}<section id="backups">
 <h2>{{t "settings.backups"}}</h2>
@@ -114,8 +114,8 @@
     <td data-label="{{t "settings.backups.date"}}"><bdi>{{localTime (.ModTime.UTC.Format "2006-01-02T15:04:05Z07:00")}}</bdi></td><td data-label="{{t "settings.backups.size"}}">{{size .Size}}</td>
   </tr>{{end}}</tbody>
 </table>
-<p class="note">{{t "settings.backups.restore"}}</p>
-<pre dir="ltr"><code>rm -f app.db-wal app.db-shm &amp;&amp; cp .app/backup/{{(index .Backups 0).Name}} app.db</code></pre>
+{{if not .Server}}<p class="note">{{t "settings.backups.restore"}}</p>
+<pre dir="ltr"><code>rm -f app.db-wal app.db-shm &amp;&amp; cp .app/backup/{{(index .Backups 0).Name}} app.db</code></pre>{{end}}
 {{else}}<p class="note">{{t "settings.backups.none"}}</p>{{end}}
 <form method="post" action="/settings/backup">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">

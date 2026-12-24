@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
-	"path/filepath"
 	"strings"
 
 	"learninghub/internal/domain"
@@ -163,7 +162,7 @@ func (a *app) fillProject(r *http.Request, d *pageData) error {
 				dir = path.Dir(rel)
 			}
 		}
-		p.Dir = filepath.Join(a.root.BaseDir(), filepath.FromSlash(dir))
+		p.Dir = a.shownPath(dir)
 		for i := range p.Files {
 			p.Files[i].Name = strings.TrimPrefix(p.Files[i].Name, dir+"/")
 		}

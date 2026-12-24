@@ -181,3 +181,21 @@ func TestAnswerEditorUpload(t *testing.T) {
 		t.Errorf("history: %q %v", h, err)
 	}
 }
+
+// CR-134: the CSP (style-src 'self') drops inline styles, so a template must not rely on one: the answer
+// editor was narrow and not monospace.
+func TestTemplatesHaveNoInlineStyle(t *testing.T) {
+	files, err := filepath.Glob("../ui/templates/*.html")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("templates: %v %v", files, err)
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(b, []byte("style=")) || bytes.Contains(b, []byte("<style")) {
+			t.Errorf("%s has an inline style, which the CSP blocks", filepath.Base(f))
+		}
+	}
+}
