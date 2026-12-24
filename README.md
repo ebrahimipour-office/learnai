@@ -1,6 +1,6 @@
 # Learning Hub 🚀
 
-> **Autonomous, Local-First AI Learning Assistant for Software Engineers and Developers**  
+> **Autonomous AI Learning Assistant for Software Engineers and Developers: hosted for many users, or local for one**  
 > Transform standard Markdown roadmaps into interactive, personalized curriculum with autonomous lesson generation, starter code templates, automated evaluation, and rigorous academic scoring.
 
 [![Go Version](https://img.shields.io/badge/Go-1.26.4%2B-00ADD8?style=flat&logo=go)](https://go.dev/)
@@ -34,7 +34,11 @@
 
 ## 🌟 Overview
 
-**Learning Hub** is an open-source, local-first platform that turns any programming or engineering syllabus into an end-to-end interactive learning environment. 
+**Learning Hub** is an open-source platform that turns any programming or engineering syllabus into an end-to-end interactive learning environment.
+
+One binary runs in two modes:
+- **[Server mode](#-server-mode-many-users)** is a web app on a server for many invited users. Each signs in with a browser, has a separate data folder and uses their own Anthropic API key; nothing is installed on their computer. This is what the `server` branch is built for.
+- **Local mode** (the default) is a personal app on your own computer, with no sign-in and your own AI CLI or API key.
 
 > **Language note:** the web UI comes in **Persian** (default, right-to-left) and **English** (left-to-right). Pick it with `ui_language` in `config.toml` or on the Settings page (the page choice wins). `language` is separate and sets only the language of AI-generated content; lessons, exercises and reports lay out in its direction whatever the UI language. Files written to disk (`lesson.md`, `exercises.md`, reports) keep their Persian section headings in either UI language, and the Jalali calendar option exists only in the Persian UI.
 

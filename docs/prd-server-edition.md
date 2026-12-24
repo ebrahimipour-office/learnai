@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft for review |
+| Status | Implemented (S1 – S7; T23.1 – T23.7 and T23.9 – T23.11 in `PROGRESS.md`). Open: S8, the acceptance run with a real key (T23.8), then on a staging server (T23.12). |
 | Date | 2026-12-20 |
 | Branch | `server` (forked from `main` at the end of Phase 22) |
 | Scope | Phase 1 only: accounts, per-user API key, the existing app per user |
@@ -161,7 +161,9 @@ These are the choices this PRD assumes. Items marked **⚠ confirm** are in §11
 | Many SQLite files and open handles | Close idle tenants' DB handles and runners; Phase 1 scale is small. |
 | AI-only grading is weaker without `run_tests` | Stated in the UI; secure code execution is a later phase. |
 
-## 11. Open questions (need a decision)
+## 11. Open questions (answered)
+
+**Answers:** 1 → Anthropic only in Phase 1; a second provider is planned for Phase 2 (S16). 2 → invite-only. 3 → encrypted on the server. 4 → an invited group, not the public (2026-12-22). 5 → yes, built in Phase 2 (S15). The original questions:
 
 1. **Providers:** which AI services must Phase 1 support? Anthropic exists today; OpenAI, Gemini or an OpenAI-compatible endpoint each need a new adapter and output-schema testing.
 2. **Sign-up:** invite-only (recommended), or open sign-up?
