@@ -93,12 +93,13 @@ func (a *app) adminFailed(w http.ResponseWriter, what string, err error) {
 }
 
 func (a *app) showAudit(w http.ResponseWriter, r *http.Request) {
-	rows, err := a.sm.Accounts.Audit()
+	views := r.URL.Query().Get("views") == "1"
+	rows, err := a.sm.Accounts.Audit(views)
 	if err != nil {
 		a.adminFailed(w, "reading the audit log", err)
 		return
 	}
-	a.render(w, http.StatusOK, "audit", "layout", &pageData{Title: a.t("admin.audit"), Audit: rows})
+	a.render(w, http.StatusOK, "audit", "layout", &pageData{Title: a.t("admin.audit"), Audit: rows, AuditViews: views})
 }
 
 // deliver emails the link to its user, or without SMTP shows it to the admin this one time.

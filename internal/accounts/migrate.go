@@ -27,6 +27,11 @@ CREATE INDEX IF NOT EXISTS failures_key ON failures(kind, key, at);`,
 ALTER TABLE users ADD COLUMN seen INTEGER NOT NULL DEFAULT 0;
 UPDATE users SET seen = COALESCE((SELECT MAX(last_seen) FROM sessions WHERE user_id = users.id), 0);
 CREATE TABLE audit(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, actor INTEGER NOT NULL, action TEXT NOT NULL, target INTEGER NOT NULL, link_shown INTEGER NOT NULL);`,
+
+	// Views of a learner's work (T25.1): roadmap and topic ids in the target's own database, 0 = none.
+	`ALTER TABLE audit ADD COLUMN course INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE audit ADD COLUMN topic INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX audit_page ON audit(actor, target, action, course, topic, at);`,
 }
 
 // SchemaVersion is the newest user_version this build creates.

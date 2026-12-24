@@ -2,7 +2,9 @@ package accounts
 
 import (
 	"errors"
+	"sync"
 	"testing"
+	"time"
 )
 
 // AC-14: a done action leaves one audit row, a refused one none; rows last a year.
@@ -25,14 +27,14 @@ func TestAdminActionsAreAudited(t *testing.T) {
 		if !errors.Is(err, want) {
 			t.Errorf("%s: %v, want %v", what, err, want)
 		}
-		if a, err := s.Audit(); err != nil || len(a) != rows {
+		if a, err := s.Audit(false); err != nil || len(a) != rows {
 			t.Fatalf("%s: %d audit rows, want %d (%v)", what, len(a), rows, err)
 		}
 	}
 
 	id, first, err := s.AdminInvite(1, "u@x.org", 0, true)
 	check("invite", err, nil)
-	if a, _ := s.Audit(); a[0].Action != "invite" || a[0].ActorMail != "boss@x.org" || a[0].TargetMail != "u@x.org" || !a[0].LinkShown {
+	if a, _ := s.Audit(false); a[0].Action != "invite" || a[0].ActorMail != "boss@x.org" || a[0].TargetMail != "u@x.org" || !a[0].LinkShown {
 		t.Errorf("row: %+v", a[0])
 	}
 	_, _, err = s.AdminInvite(1, "u@x.org", 0, true)
@@ -81,7 +83,7 @@ func TestAdminActionsAreAudited(t *testing.T) {
 	if _, err := s.Delete("u@x.org"); err != nil {
 		t.Fatal(err)
 	}
-	if a, _ := s.Audit(); a[0].TargetMail != "" || a[0].Target != id {
+	if a, _ := s.Audit(false); a[0].TargetMail != "" || a[0].Target != id {
 		t.Errorf("deleted target: %+v", a[0])
 	}
 	s.SetAdmin("boss@x.org", false)
@@ -99,5 +101,76 @@ func TestAdminActionsAreAudited(t *testing.T) {
 	var n int
 	if s.db.QueryRow(`SELECT count(*) FROM audit`).Scan(&n); n != 1 {
 		t.Errorf("%d rows stored, want the old ones gone", n)
+	}
+}
+
+// FR-82: one row per page and hour, listed apart from the actions, which many views must not push out.
+func TestRecordView(t *testing.T) {
+	s, now := open(t)
+	newUser(t, s, "boss@x.org", "correct-horse") // id 1
+	newUser(t, s, "u@x.org", "correct-horse")    // id 2
+	if err := s.AdminSetDisabled(1, 2, false); err != nil {
+		t.Fatal(err)
+	}
+	rows := func(what string, want int) []AuditRow {
+		t.Helper()
+		a, err := s.Audit(true)
+		if err != nil || len(a) != want {
+			t.Fatalf("%s: %d views, want %d (%v)", what, len(a), want, err)
+		}
+		return a
+	}
+	view := func(actor, target, course, topic int64) {
+		t.Helper()
+		if err := s.RecordView(actor, target, course, topic); err != nil {
+			t.Fatal(err)
+		}
+	}
+	view(1, 2, 3, 4)
+	if r := rows("first", 1)[0]; r.Action != "view" || r.ActorMail != "boss@x.org" || r.TargetMail != "u@x.org" || r.Course != 3 || r.Topic != 4 || r.LinkShown || !r.At.Equal(*now) {
+		t.Errorf("row: %+v", r)
+	}
+	*now = now.Add(time.Hour - time.Second)
+	view(1, 2, 3, 4)
+	rows("again within the hour", 1)
+	*now = now.Add(time.Second)
+	view(1, 2, 3, 4)
+	rows("an hour later", 2)
+	for i, p := range [][4]int64{{1, 2, 0, 0}, {1, 2, 3, 0}, {1, 2, 3, 5}, {1, 2, 4, 4}, {1, 1, 3, 4}, {2, 2, 3, 4}} {
+		view(p[0], p[1], p[2], p[3])
+		rows("another page", 3+i)
+	}
+
+	var wg sync.WaitGroup // the tabs of a restored browser window
+	for range 8 {
+		wg.Go(func() {
+			if err := s.RecordView(1, 2, 9, 9); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	rows("opened together", 9)
+
+	for i := range int64(auditRows) {
+		view(1, 2, 100, i+1)
+	}
+	if a := rows("capped", auditRows); a[0].Topic != auditRows {
+		t.Errorf("newest first: %+v", a[0])
+	}
+	if a, err := s.Audit(false); err != nil || len(a) != 1 || a[0].Action != "enable" {
+		t.Errorf("actions: %+v %v", a, err)
+	}
+
+	*now = now.AddDate(1, 0, 1)
+	view(1, 2, 3, 4)
+	var n int
+	if s.db.QueryRow(`SELECT count(*) FROM audit`).Scan(&n); n != 1 {
+		t.Errorf("%d rows stored after a year, want 1", n)
+	}
+
+	s.db.Exec(`DROP TABLE audit`)
+	if s.RecordView(1, 2, 3, 4) == nil { // FR-83 rests on this
+		t.Error("a view that was not recorded reported success")
 	}
 }

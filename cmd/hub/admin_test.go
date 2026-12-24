@@ -81,7 +81,7 @@ func TestAdminPages(t *testing.T) {
 	}
 
 	// Nobody but an admin learns that /admin exists, whatever the method.
-	for _, p := range []string{"/admin", "/admin/audit", "/admin/invite", "/admin/nothing", path(bossID, "disable")} {
+	for _, p := range []string{"/admin", "/admin/audit", "/admin/audit?views=1", "/admin/invite", "/admin/nothing", path(bossID, "disable")} {
 		for _, method := range []string{"GET", "POST", "DELETE"} {
 			if w := user.do(method, p, url.Values{"email": {"x@x.org"}}); w.Code != 404 {
 				t.Errorf("non-admin %s %s: %d", method, p, w.Code)
@@ -91,7 +91,7 @@ func TestAdminPages(t *testing.T) {
 	if strings.Contains(user.do("GET", "/account", nil).Body.String(), `href="/admin"`) {
 		t.Error("non-admin sees the link")
 	}
-	if a, _ := acc.Audit(); len(a) != 0 {
+	if a, _ := acc.Audit(false); len(a) != 0 {
 		t.Fatalf("a refused request was audited: %+v", a)
 	}
 
@@ -110,7 +110,7 @@ func TestAdminPages(t *testing.T) {
 
 	audited := func(n int, action string, shown bool) {
 		t.Helper()
-		a, err := acc.Audit()
+		a, err := acc.Audit(false)
 		if err != nil || len(a) != n || a[0].Action != action || a[0].LinkShown != shown || a[0].Actor != bossID {
 			t.Fatalf("audit: %+v %v, want %d rows, %s, shown=%v", a, err, n, action, shown)
 		}
@@ -162,6 +162,31 @@ func TestAdminPages(t *testing.T) {
 	audited(4, "enable", false)
 	if log := boss.do("GET", "/admin/audit", nil).Body.String(); strings.Count(log, "<tr>") != 5 || !strings.Contains(log, i18n.T("en", "admin.audit.shown")) {
 		t.Errorf("audit page: %s", log)
+	}
+
+	// Views of a learner's work have their own list, by id.
+	for _, p := range [][2]int64{{0, 0}, {3, 0}, {3, 12}} {
+		if err := acc.RecordView(bossID, userID, p[0], p[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	audited(4, "enable", false)
+	if log := boss.do("GET", "/admin/audit", nil).Body.String(); strings.Count(log, "<tr>") != 5 {
+		t.Errorf("views among the actions: %s", log)
+	}
+	log := boss.do("GET", "/admin/audit?views=1", nil).Body.String()
+	for _, want := range []string{">User page<", ">Course 3<", ">Course 3, topic 12<", "u@x.org"} {
+		if !strings.Contains(log, want) {
+			t.Errorf("no %q among the views: %s", want, log)
+		}
+	}
+	if strings.Count(log, "<tr>") != 4 {
+		t.Errorf("views page: %s", log)
+	}
+
+	// FR-84: the notice names what admins see.
+	if s := boss.do("GET", "/settings", nil).Body.String(); !strings.Contains(s, "Admins of this server can see your courses") || strings.Contains(s, "technically read") {
+		t.Error("the privacy notice does not say what admins see")
 	}
 
 	acc.SetAdmin("boss@x.org", false) // at once, in the open session

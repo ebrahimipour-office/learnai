@@ -68,6 +68,7 @@ type pageData struct {
 	IsAdmin                              bool   // the nav links to /admin
 	Admin                                *adminView
 	Audit                                []accounts.AuditRow
+	AuditViews                           bool // Audit holds views of learners' work, not actions
 	KeyInfo                              *accounts.APIKey
 	Anon                                 bool   // login, forgot and invite pages: no nav
 	Token                                string // invite token

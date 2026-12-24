@@ -3,6 +3,7 @@ package accounts
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -121,4 +122,45 @@ func TestMigrateFailureRollsBack(t *testing.T) {
 	}
 	defer s.Close()
 	checkIntact(t, s, session)
+}
+
+// A Phase 2 accounts.db (v2) keeps its audit rows and can record views (T25.1).
+func TestMigrateAuditViews(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "accounts.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newUser(t, s, "a@x.org", "password-one")
+	if _, _, err := s.AdminInvite(1, "b@x.org", 0, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AdminSetDisabled(1, 2, true); err != nil {
+		t.Fatal(err)
+	}
+	before, err := s.Audit(false)
+	if err != nil || len(before) != 2 {
+		t.Fatalf("before: %+v %v", before, err)
+	}
+	if _, err := s.db.Exec(`DROP INDEX audit_page; ALTER TABLE audit DROP COLUMN course; ALTER TABLE audit DROP COLUMN topic; PRAGMA user_version = 2`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if after, err := s.Audit(false); err != nil || !slices.Equal(after, before) {
+		t.Errorf("after: %+v %v, want %+v", after, err, before)
+	}
+	if err := s.RecordView(1, 2, 3, 4); err != nil {
+		t.Error(err)
+	}
+	if a, err := s.Audit(true); err != nil || len(a) != 1 {
+		t.Errorf("views: %+v %v", a, err)
+	}
+	if b := backups(path); len(b) != 1 || filepath.Base(b[0]) != "pre-migrate-accounts-v2.db" {
+		t.Errorf("backups: %v", b)
+	}
 }

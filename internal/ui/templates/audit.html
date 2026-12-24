@@ -1,11 +1,16 @@
 {{define "content"}}
 <h1>{{t "admin.audit"}}</h1>
 <p><a href="/admin">{{t "admin.title"}}</a> · <span class="hint">{{t "admin.audit.hint"}}</span></p>
-{{if .Audit}}<table class="grid"><thead><tr><th>{{t "admin.audit.at"}}</th><th>{{t "admin.audit.who"}}</th><th>{{t "admin.audit.what"}}</th><th>{{t "admin.audit.whom"}}</th></tr></thead>
+<nav class="tabs" aria-label="{{t "admin.audit"}}">
+  <a href="/admin/audit"{{if not .AuditViews}} aria-current="page"{{end}}>{{t "admin.audit.actions"}}</a>
+  <a href="/admin/audit?views=1"{{if .AuditViews}} aria-current="page"{{end}}>{{t "admin.audit.views"}}</a>
+</nav>
+{{$what := t "admin.audit.what"}}{{if .AuditViews}}{{$what = t "admin.audit.page"}}{{end}}
+{{if .Audit}}<table class="grid"><thead><tr><th>{{t "admin.audit.at"}}</th><th>{{t "admin.audit.who"}}</th><th>{{$what}}</th><th>{{t "admin.audit.whom"}}</th></tr></thead>
   <tbody>{{range .Audit}}<tr>
     <td data-label="{{t "admin.audit.at"}}"><bdi>{{localTime (.At.UTC.Format "2006-01-02T15:04:05Z07:00")}}</bdi></td>
     <td data-label="{{t "admin.audit.who"}}">{{if .ActorMail}}<bdi>{{.ActorMail}}</bdi>{{else}}{{t "admin.audit.gone" (fa .Actor)}}{{end}}</td>
-    <td data-label="{{t "admin.audit.what"}}">{{auditAction .Action}}{{if .LinkShown}} · {{t "admin.audit.shown"}}{{end}}</td>
+    <td data-label="{{$what}}">{{if .Topic}}{{t "admin.view.topic" (fa .Course) (fa .Topic)}}{{else if .Course}}{{t "admin.view.course" (fa .Course)}}{{else if $.AuditViews}}{{t "admin.view.user"}}{{else}}{{auditAction .Action}}{{if .LinkShown}} · {{t "admin.audit.shown"}}{{end}}{{end}}</td>
     <td data-label="{{t "admin.audit.whom"}}">{{if .TargetMail}}<bdi>{{.TargetMail}}</bdi>{{else}}{{t "admin.audit.gone" (fa .Target)}}{{end}}</td>
   </tr>{{end}}</tbody>
 </table>{{else}}<p>{{t "admin.audit.none"}}</p>{{end}}

@@ -9,7 +9,11 @@ import (
 // What an admin may do to accounts from the browser (T24.4, FR-43..47). Each action and its audit row
 // are one transaction. shown records that the admin saw the link because the server sends no email.
 
-const auditYears = 1
+const (
+	auditYears = 1
+	auditRows  = 500       // shown per list; "admin.audit.hint" names the number
+	viewEvery  = time.Hour // repeated views of one page within it are one row (FR-82)
+)
 
 var ErrSelf = errors.New("admins cannot disable themselves")
 
@@ -17,8 +21,9 @@ type AuditRow struct {
 	At                    time.Time
 	Actor, Target         int64
 	ActorMail, TargetMail string
-	Action                string // invite, reinvite, reset, disable or enable
+	Action                string // invite, reinvite, reset, disable, enable or view
 	LinkShown             bool
+	Course, Topic         int64 // of a view: ids in the target's database; 0, 0 = the user page
 }
 
 // SetAdmin grants or removes the admin flag; open sessions follow at once.
@@ -32,11 +37,35 @@ func (s *Store) SetAdmin(email string, admin bool) error {
 }
 
 func (s *Store) record(tx *sql.Tx, actor int64, action string, target int64, shown bool) error {
-	if _, err := tx.Exec(`DELETE FROM audit WHERE at < ?`, s.Now().AddDate(-auditYears, 0, 0).Unix()); err != nil {
+	if err := s.pruneAudit(tx); err != nil {
 		return err
 	}
 	_, err := tx.Exec(`INSERT INTO audit(at, actor, action, target, link_shown) VALUES(?, ?, ?, ?, ?)`, s.unix(), actor, action, target, shown)
 	return err
+}
+
+func (s *Store) pruneAudit(tx *sql.Tx) error {
+	_, err := tx.Exec(`DELETE FROM audit WHERE at < ?`, s.Now().AddDate(-auditYears, 0, 0).Unix())
+	return err
+}
+
+// RecordView logs that an admin opened a page of a user's work: the user page (0, 0), a course (id, 0) or
+// a topic. Call it before reading the content, and show none if it fails (FR-83).
+func (s *Store) RecordView(actor, target, course, topic int64) error {
+	return s.inTx(func(tx *sql.Tx) error {
+		// One statement, so that two tabs opened together still make one row.
+		res, err := tx.Exec(`INSERT INTO audit(at, actor, action, target, link_shown, course, topic)
+			SELECT ?1, ?2, 'view', ?3, 0, ?4, ?5 WHERE NOT EXISTS (SELECT 1 FROM audit
+				WHERE actor = ?2 AND target = ?3 AND action = 'view' AND course = ?4 AND topic = ?5 AND at > ?6)`,
+			s.unix(), actor, target, course, topic, s.Now().Add(-viewEvery).Unix())
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+		return s.pruneAudit(tx)
+	})
 }
 
 // AdminInvite is AddUser by an admin; it also returns the new user's id.
@@ -99,11 +128,12 @@ func (s *Store) AdminSetDisabled(actor, target int64, disabled bool) error {
 	})
 }
 
-// Audit lists the last year's admin actions, newest first; the address of a deleted account is "".
-func (s *Store) Audit() ([]AuditRow, error) {
-	rows, err := s.db.Query(`SELECT at, actor, COALESCE(a.email, ''), action, target, COALESCE(b.email, ''), link_shown
+// Audit lists the last year's admin actions, or instead their views of learners' work, which would bury
+// the actions: the newest auditRows, newest first. The address of a deleted account is "".
+func (s *Store) Audit(views bool) ([]AuditRow, error) {
+	rows, err := s.db.Query(`SELECT at, actor, COALESCE(a.email, ''), action, target, COALESCE(b.email, ''), link_shown, course, topic
 		FROM audit LEFT JOIN users a ON a.id = actor LEFT JOIN users b ON b.id = target
-		WHERE at >= ? ORDER BY audit.id DESC`, s.Now().AddDate(-auditYears, 0, 0).Unix())
+		WHERE at >= ? AND (action = 'view') = ? ORDER BY audit.id DESC LIMIT ?`, s.Now().AddDate(-auditYears, 0, 0).Unix(), views, auditRows)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +142,7 @@ func (s *Store) Audit() ([]AuditRow, error) {
 	for rows.Next() {
 		var r AuditRow
 		var at int64
-		if err := rows.Scan(&at, &r.Actor, &r.ActorMail, &r.Action, &r.Target, &r.TargetMail, &r.LinkShown); err != nil {
+		if err := rows.Scan(&at, &r.Actor, &r.ActorMail, &r.Action, &r.Target, &r.TargetMail, &r.LinkShown, &r.Course, &r.Topic); err != nil {
 			return nil, err
 		}
 		r.At = time.Unix(at, 0)
