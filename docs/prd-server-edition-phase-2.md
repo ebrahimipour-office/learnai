@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Approved 2026-12-22; tasks T24.1 – T24.9 (S9 – S17) in `PROGRESS.md`. S9 is done. |
+| Status | Approved 2026-12-22; tasks T24.1 – T24.9 (S9 – S17) in `PROGRESS.md`. Done as of 2026-12-25: S9, S10, S11, S12 and S15. Open: S13 and S14 (waiting for a host), S16 (provider not chosen) and S17. |
 | Date | 2026-12-22 |
 | Branch | `server` |
 | Builds on | [Phase 1 PRD](prd-server-edition.md). Numbering continues from it (D8, FR-27, AC-11, S9, …). Everything in Phase 1 still holds unless this document says otherwise. |
