@@ -43,7 +43,8 @@ func tomlKeys(t *testing.T, src string) []string {
 	return out
 }
 
-// T22.24: the README config block lists exactly the keys of config.example.toml.
+// T22.24: the README config blocks list exactly the keys of config.example.toml. The README is the same on
+// main and server, so the keys only this branch has are in a block of their own (T22.32).
 func TestReadmeConfigKeysMatchExample(t *testing.T) {
 	readme, err := os.ReadFile("../../README.md")
 	if err != nil {
@@ -58,7 +59,13 @@ func TestReadmeConfigKeysMatchExample(t *testing.T) {
 	if m == nil {
 		t.Fatal("README has no toml block under the configuration reference")
 	}
-	got, want := strings.Join(tomlKeys(t, string(m[1])), "\n"), strings.Join(tomlKeys(t, string(example)), "\n")
+	extra := regexp.MustCompile("(?s)\n### Extra Configuration Keys\n.*?```toml\n(.*?)```").FindStringSubmatch(doc(t, "README.md"))
+	if extra == nil {
+		t.Fatal("README has no toml block under the extra configuration keys")
+	}
+	keys := append(tomlKeys(t, string(m[1])), tomlKeys(t, extra[1])...)
+	sort.Strings(keys)
+	got, want := strings.Join(keys, "\n"), strings.Join(tomlKeys(t, string(example)), "\n")
 	if got != want {
 		t.Errorf("README toml keys differ from config.example.toml\nREADME:\n%s\nexample:\n%s", got, want)
 	}
@@ -188,18 +195,19 @@ func cliSource(t *testing.T) (commands, flags map[string]bool) {
 	return commands, flags
 }
 
-// CR-129: the README's CLI block names every command, and for every flag the commands that take it.
+// CR-129: the README's CLI blocks (shared, and extra on this branch) name every command, and for every flag
+// the commands that take it.
 func TestReadmeCLIReference(t *testing.T) {
-	m := regexp.MustCompile("(?s)```\nUsage: hub.*?\nCommands:\n(.*?)\nFlags:\n(.*?)```").FindStringSubmatch(doc(t, "README.md"))
-	if m == nil {
-		t.Fatal("README has no CLI reference block")
+	m := regexp.MustCompile("(?s)```\nUsage: hub.*?\nCommands:\n(.*?)\nFlags:\n(.*?)```").FindAllStringSubmatch(doc(t, "README.md"), -1)
+	if len(m) != 2 {
+		t.Fatalf("README has %d CLI reference blocks, want 2", len(m))
 	}
 	commands, flags := map[string]bool{}, map[string]bool{}
-	for _, l := range regexp.MustCompile(`(?m)^  (\w+) `).FindAllStringSubmatch(m[1], -1) {
+	for _, l := range regexp.MustCompile(`(?m)^  (\w+) `).FindAllStringSubmatch(m[0][1]+"\n"+m[1][1], -1) {
 		commands[l[1]] = true
 	}
 	// "  --flag   text (serve, doctor)" or "(serve only)"
-	for _, l := range regexp.MustCompile(`(?m)^  --(\S+) .*\(([^()]+)\)$`).FindAllStringSubmatch(m[2], -1) {
+	for _, l := range regexp.MustCompile(`(?m)^  --(\S+) .*\(([^()]+)\)$`).FindAllStringSubmatch(m[0][2]+m[1][2], -1) {
 		for _, c := range strings.Split(strings.TrimSuffix(l[2], " only"), ", ") {
 			flags[c+" --"+l[1]] = true
 		}
@@ -219,7 +227,8 @@ func TestReadmeCLIReference(t *testing.T) {
 	}
 }
 
-// CR-131: the README names every `hub user` subcommand and `hub mail test`, and links to the deployment guide.
+// CR-131: the README names every `hub user` subcommand and `hub mail test`, and links to the server guides
+// with full addresses, because the same README is on main, which does not have them.
 func TestReadmeServerMode(t *testing.T) {
 	f, err := parser.ParseFile(token.NewFileSet(), "user.go", nil, 0)
 	if err != nil {
@@ -248,9 +257,17 @@ func TestReadmeServerMode(t *testing.T) {
 	if len(want) == 0 || !slices.Equal(got, want) {
 		t.Errorf("README `hub user` subcommands: %q, source: %q", got, want)
 	}
-	for _, s := range []string{"hub mail test ", "](docs/server-deploy.md)", masterKeyEnv} { // TestDocLinksResolve checks the link
+	for _, s := range []string{"hub mail test ", masterKeyEnv} {
 		if !strings.Contains(readme, s) {
 			t.Errorf("README lacks %q", s)
+		}
+	}
+	for _, f := range []string{"docs/server-deploy.md", "docs/server-local.md"} {
+		if !strings.Contains(readme, "/blob/server/"+f+")") {
+			t.Errorf("README does not link to %s", f)
+		}
+		if _, err := os.Stat("../../" + f); err != nil {
+			t.Error(err)
 		}
 	}
 }
