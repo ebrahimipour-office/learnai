@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"learninghub/internal/accounts"
@@ -81,11 +82,23 @@ func (a *app) adminPage(w http.ResponseWriter, r *http.Request, status int, noti
 		return
 	}
 	v := &adminView{ServerStatus: a.sm.Admin.ServerStatus(), Mail: a.sm.Mail != nil, Link: link, LinkFor: linkFor}
-	for _, u := range us {
-		n, err := a.sm.Admin.UserNumbers(r.Context(), u.ID)
-		if err != nil { // one broken folder must not hide the others
-			slog.Error("reading a user's numbers", "user", u.ID, "error", err)
-		}
+	ns := make([]UserNumbers, len(us))
+	slots := make(chan struct{}, 4) // four folders at a time (CR-138)
+	var wg sync.WaitGroup
+	for i, u := range us {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			n, err := a.sm.Admin.UserNumbers(r.Context(), u.ID)
+			if err != nil { // one broken folder must not hide the others
+				slog.Error("reading a user's numbers", "user", u.ID, "error", err)
+			}
+			ns[i] = n
+		})
+	}
+	wg.Wait()
+	for i, u := range us {
+		n := ns[i]
 		v.Running += n.Running
 		v.Queued += n.Queued
 		v.Users = append(v.Users, adminUser{User: u, UserNumbers: n, Self: u.ID == UserID(r)})

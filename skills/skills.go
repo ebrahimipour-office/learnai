@@ -34,12 +34,15 @@ func Install(root *fsx.Root) (int, error) {
 		if path.Base(p) == "SKILL.md" {
 			dst = SkillRel(path.Dir(p))
 		}
+		if _, err := root.Lstat(dst); err == nil {
+			return nil // user's copy wins; WriteNew would say so too, but after writing a temp file (CR-137)
+		}
 		b, err := FS.ReadFile(p)
 		if err != nil {
 			return err
 		}
 		if err := root.WriteNew(dst, b, 0o644); errors.Is(err, fsx.ErrFileExists) {
-			return nil // user's copy wins
+			return nil
 		} else if err != nil {
 			return err
 		}

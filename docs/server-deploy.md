@@ -193,7 +193,7 @@ version, stop the service, put that file back as `<base_dir>/accounts.db` (remov
 and start the old binary. Account changes made since the upgrade are lost.
 
 `hub backup`, `hub migrate` and `hub rebuild` are for local mode and refuse to run here; each user's database is migrated
-when it is opened.
+when the server starts.
 
 ### Rotate the master key
 
@@ -206,3 +206,48 @@ hub user rotate-master-key /root/new.key --config /etc/learninghub/config.toml  
 install -m 600 -o learninghub /root/new.key /etc/learninghub/master.key
 systemctl start learninghub
 ```
+
+## 8. Capacity
+
+The target is 200 registered users with 20 of them working at once on 4 CPUs and 8 GB. `TestLoad` checks it with a
+stand-in for the Anthropic API. Run it on your own host too, from the repo, while the computer is quiet (about two minutes):
+
+```sh
+LEARNINGHUB_LOAD=1 go test ./cmd/hub -run '^TestLoad$' -v -count=1
+```
+
+Measured on 2026-12-25 on a Windows laptop limited to 4 CPUs, without Caddy. A Linux host has not been measured yet.
+
+| What | Result |
+| --- | --- |
+| Start with 200 user folders | 0.8 s, 75 MB |
+| 20 users, a click a second each, 20 lesson jobs and the first backups at the same time | pages: median 0.03 s, 95% within 0.21 s; no request failed; 0.4 GB; under 1 CPU |
+| 20 sign-ins at the same moment | within 1.0 s; 1.1 GB |
+| First page of 20 users who come back at the same moment | within 1.05 s |
+| `/admin`, first view in a minute | 2.3 s (4 s when all 200 users had about 480 files each), then 0.7 s |
+| Daily backup of 180 users | 24 s in the background; pages 95% within 0.51 s |
+
+- **AI jobs are the first limit users notice.** `max_concurrent_jobs` (4) is shared by everybody, so with 20 lessons of two
+  minutes each the last one is done after about ten minutes. The jobs mostly wait for the provider, so a higher number costs little CPU.
+- **Disk:** plan users × `disk_quota_mb`, plus up to `backup_keep` copies of each database, which count towards the user's storage.
+
+## 9. When something is wrong
+
+Start with `/admin` (server status, key state, jobs) and `journalctl -u learninghub`; log lines carry the user's ID.
+
+| Sign | Likely cause | What to do |
+| --- | --- | --- |
+| The service does not start | config, master key, mail settings, or an `accounts.db` from a newer hub | `hub doctor` (section 1) names it |
+| `/healthz` says `"disk":"fail"` | less than 100 MB free | free or add disk space; quotas do not reserve any |
+| `/healthz` says `"db":"fail"` | `accounts.db` does not answer | check the disk and the log, then restart; if it is damaged, restore it (section 7) |
+| One user gets "Service unavailable" | their database does not open: `Opening user data failed` in the log | restore that user (section 7); the others are not affected |
+| A user's jobs do not start | no valid key, their own daily token budget, or all server slots busy | the job's page says which; for the last one raise `max_concurrent_jobs` and restart |
+| A user cannot create anything | storage is full | `hub user quota` (section 4) |
+| A user cannot sign in | too many wrong passwords (15 minutes), or a disabled account | wait or send a reset link; `/admin` shows disabled users |
+| `Sending an email failed` in the log | the mail server | `hub mail test`; then send the link again, failed mail is not retried |
+| An admin's account or computer is lost or stolen | | `hub user admin <email> --remove`, then `hub user reset-password <email>`, which ends all sessions; read `/admin/audit` with another admin |
+| The master key may have leaked | | rotate it (section 7) and ask users to replace their API keys at their provider |
+
+**Removing a person's data:** they close their account themselves, or you run `hub user delete`. Their files are gone within a
+minute or so, but copies stay in the daily `accounts` backups for `backup_keep` days, in `pre-migrate-accounts-*.db` and in your
+own host backups until you delete those.

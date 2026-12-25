@@ -1507,6 +1507,17 @@ Tests and vet pass on both branches, so none of these is covered by a test yet. 
 - **Branch:** `server`. **Problem:** `freeBytes` returned 4 EB, so `/healthz`, `/admin` and the import check never noticed a full disk. It matters now that the server edition runs on Windows. **Fix:** `GetDiskFreeSpaceEx`. **Test:** `TestFreeBytes`.
 - **CR-134 … CR-136 done (T23.8, 2026-12-25).**
 
+### - [x] CR-137 — P2 — The server serves nobody for 25 s after a start with 200 users
+- **Branch:** `server`. Found by the load check of T24.9.
+- **Problem:** `manager.start` opened every user's tenant before the first request was answered: 24.5 s and 2 GB with 200 users. Opening one tenant also wrote and deleted 14 temporary files, because `skills.Install` tried to write files that were already there.
+- **Fix:** a start checks each database (schema, unfinished jobs) and opens only the users with unfinished jobs; the others open with their first request. `skills.Install` looks first. Now 0.8 s and 75 MB.
+- **Test:** `TestStartOpensOnlyUsersWithJobs`, `TestLoad` (on request).
+- **Done (T24.9, 2026-12-25).**
+
+### - [x] CR-138 — P3 — The first view of `/admin` is slow with many users
+- **Branch:** `server`. **Problem:** the folders of all users were walked one by one, 4 s for 200 users with 480 files each. **Fix:** four at a time; about 2.4 times faster when measured alone on 40 folders; next to the backups of a fresh start it can still take 4 s. A storage number is still kept for a minute. **Test:** `TestLoad`, `TestAdminPages`.
+- **Done (T24.9, 2026-12-25).**
+
 ---
 
 ## INFO — Optional improvements (not defects)

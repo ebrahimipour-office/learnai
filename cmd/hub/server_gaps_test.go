@@ -101,6 +101,27 @@ func TestTokenBudgetPerUser(t *testing.T) {
 	}
 }
 
+// lessonSSE is the provider's streamed answer to a lesson job.
+const lessonSSE = `event: message_start
+data: {"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":1,"output_tokens":1}}}
+
+event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"{\"lesson_markdown\":\"a lesson long enough\",\"keywords\":[{\"term\":\"a\",\"gloss\":\"b\"}],\"suggestions\":[]}"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":0}
+
+event: message_delta
+data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":2}}
+
+event: message_stop
+data: {"type":"message_stop"}
+
+`
+
 // AC-3 in full: after saving a key and running jobs that succeed and fail, neither it nor the master key is in
 // any response, log, file, database or ZIP.
 func TestKeyNeverLeaks(t *testing.T) {
@@ -124,25 +145,7 @@ func TestKeyNeverLeaks(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
-		io.WriteString(w, `event: message_start
-data: {"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":1,"output_tokens":1}}}
-
-event: content_block_start
-data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
-
-event: content_block_delta
-data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"{\"lesson_markdown\":\"a lesson long enough\",\"keywords\":[{\"term\":\"a\",\"gloss\":\"b\"}],\"suggestions\":[]}"}}
-
-event: content_block_stop
-data: {"type":"content_block_stop","index":0}
-
-event: message_delta
-data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":2}}
-
-event: message_stop
-data: {"type":"message_stop"}
-
-`)
+		io.WriteString(w, lessonSSE)
 	}))
 	defer api.Close()
 	t.Setenv("ANTHROPIC_BASE_URL", api.URL)

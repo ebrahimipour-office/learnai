@@ -18,7 +18,7 @@ import (
 // The manager is httpserver.AdminSource. Nothing here opens a tenant, which would start the user's jobs.
 
 // UserNumbers reads the user's folder. The storage number can be a minute old, as on the user's settings page.
-// shortcut: the first view of /admin in a minute walks every folder, one by one (S17 measures 200 users).
+// The first view of /admin in a minute walks every folder; see docs/server-deploy.md §8 for how long that takes.
 func (m *manager) UserNumbers(ctx context.Context, id int64) (n httpserver.UserNumbers, err error) {
 	m.mu.Lock()
 	q := m.sizes[id]
@@ -74,19 +74,30 @@ func (m *manager) OpenView(_ context.Context, id int64) (*httpserver.LearnerView
 	return &httpserver.LearnerView{DB: db, Root: root}, nil
 }
 
-// migrateClosed brings the database of a user whose tenant stays closed to this build's schema, so that
-// OpenView can read it. It starts no job.
-func (m *manager) migrateClosed(id int64) error {
+// checkClosed brings the database of a user whose tenant is closed to this build's schema, so that OpenView
+// can read it, and says whether jobs wait in it. It starts none.
+func (m *manager) checkClosed(id int64) (pending bool, err error) {
 	cfg := m.cfg
 	cfg.BaseDir = m.dir(id)
 	if _, err := os.Stat(dbFile(cfg)); errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return false, nil
 	}
-	db, err := store.Open(dbFile(cfg))
-	if err != nil {
-		return err
+	v := -1
+	db, err := store.OpenReadOnly(dbFile(cfg)) // much faster than Open, which only an old schema needs
+	if err == nil {
+		if v, err = db.UserVersion(); err != nil || v != store.SchemaVersion() {
+			db.Close()
+		}
 	}
-	return db.Close()
+	if err != nil || v != store.SchemaVersion() {
+		if db, err = store.Open(dbFile(cfg)); err != nil {
+			return false, err
+		}
+	}
+	defer db.Close()
+	// An unfinished commit counts too: the runner completes or undoes it when it starts.
+	err = db.Reader().QueryRow(`SELECT EXISTS (SELECT 1 FROM jobs WHERE status IN ('queued', 'running') OR (commit_journal IS NOT NULL AND status != 'succeeded'))`).Scan(&pending)
+	return pending, err
 }
 
 func (m *manager) ServerStatus() (s httpserver.ServerStatus) {

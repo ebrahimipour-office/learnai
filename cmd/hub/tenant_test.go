@@ -3,13 +3,16 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +20,7 @@ import (
 	"learninghub/internal/accounts"
 	"learninghub/internal/config"
 	"learninghub/internal/httpserver"
+	"learninghub/internal/store"
 )
 
 // AC-1 (T23.3): two users share nothing, and deleting an account removes its folder.
@@ -353,5 +357,35 @@ func TestSweepClosesDisabledUser(t *testing.T) {
 	var st string
 	if err := tn.db.Writer().QueryRow(`SELECT status FROM jobs`).Scan(&st); err != nil || st != "queued" {
 		t.Errorf("job after enabling: %q %v", st, err)
+	}
+}
+
+// CR-137: a start opens only the users with unfinished jobs, and brings every database to this schema.
+func TestStartOpensOnlyUsersWithJobs(t *testing.T) {
+	m, acc := serverManager(t)
+	idle, queued, crashed, disabled := addUser(t, acc, "idle@x.org"), addUser(t, acc, "queued@x.org"), addUser(t, acc, "crashed@x.org"), addUser(t, acc, "disabled@x.org")
+	addUser(t, acc, "never@signed.in")
+	due := time.Now().Add(time.Hour).UTC().Format("2006-01-02T15:04:05.000Z")
+	for id, status := range map[int64]string{idle: "succeeded", queued: "queued", crashed: "running", disabled: "queued"} {
+		db := openClosed(t, m.dir(id))
+		mustExec(t, db.Writer(), `INSERT INTO jobs (kind, scope_key, status, not_before) VALUES ('lesson', 'topic:1', '`+status+`', '`+due+`')`)
+		if id == idle { // back to the schema before 0030
+			mustExec(t, db.Writer(), `ALTER TABLE flashcards DROP COLUMN relearn_at`, `ALTER TABLE card_reviews DROP COLUMN relearn`,
+				fmt.Sprintf(`PRAGMA user_version = %d`, store.SchemaVersion()-1))
+		}
+		db.Close()
+	}
+	if err := acc.SetDisabled("disabled@x.org", true); err != nil {
+		t.Fatal(err)
+	}
+	m.start(acc)
+	m.mu.Lock()
+	open := slices.Sorted(maps.Keys(m.ts))
+	m.mu.Unlock()
+	if want := []int64{queued, crashed}; !slices.Equal(open, want) {
+		t.Errorf("open after the start: %v, want %v", open, want)
+	}
+	if v, err := store.FileVersion(filepath.Join(m.dir(idle), "app.db")); err != nil || v != store.SchemaVersion() {
+		t.Errorf("idle user's schema: v%d %v", v, err)
 	}
 }

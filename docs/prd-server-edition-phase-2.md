@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Approved 2026-12-22; tasks T24.1 – T24.9 (S9 – S17) in `PROGRESS.md`. Done as of 2026-12-25: S9, S10, S11, S12 and S15. Open: S13 and S14 (waiting for a host), S16 (provider not chosen) and S17. |
+| Status | Approved 2026-12-22; tasks T24.1 – T24.9 (S9 – S17) in `PROGRESS.md`. Done as of 2026-12-25: S9, S10, S11, S12, S15 and the local part of S17. Open: S13 and S14 (waiting for a host), S16 (provider not chosen), and the load check on a real host (T23.12). |
 | Date | 2026-12-22 |
 | Branch | `server` |
 | Builds on | [Phase 1 PRD](prd-server-edition.md). Numbering continues from it (D8, FR-27, AC-11, S9, …). Everything in Phase 1 still holds unless this document says otherwise. |
@@ -126,7 +126,7 @@ Gaps recorded in `PROGRESS.md` when T23.4–T23.7 were closed.
 | Listening | The hub still listens only on loopback. The sandbox uses a local Unix socket that only the hub's user can open. |
 | Local mode | Without `mode = "server"`, behaviour and tests are unchanged (AC-10). |
 | Database changes | `accounts.db` has no versioned migrations today, only `CREATE TABLE IF NOT EXISTS`. It gets them before any table changes, with a backup first and refusal to open a newer schema. |
-| Scale | Target 200 registered users and 20 active at once on 4 vCPU / 8 GB. This is an assumption; S17 measures it. |
+| Scale | Target 200 registered users and 20 active at once on 4 vCPU / 8 GB. Measured in S17 on a Windows laptop limited to 4 CPUs: met (`server-deploy.md` §8). Still to do on the real host. |
 | Build | `CGO_ENABLED=0`, one binary, no new Go dependency expected. The sandbox needs a Go toolchain and systemd on the host. |
 | Languages | All new pages and emails in Persian (RTL) and English, usable at 390 px. |
 
