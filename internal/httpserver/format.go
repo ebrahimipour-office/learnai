@@ -28,14 +28,14 @@ func faSize(lang string, n int) string {
 	return i18n.T(lang, "unit.kb", digits(lang, strconv.Itoa(n>>10)))
 }
 
-// localTime shows a stored RFC 3339 UTC timestamp in the machine's local zone (B8) in lang's digits,
+// localTime shows a stored RFC 3339 UTC timestamp in loc (B8) in lang's digits,
 // as a Jalali date when the display option is on (O7) and lang is fa; anything unparsable is shown as is.
-func localTime(lang, s string, useJalali bool) string {
+func localTime(lang, s string, useJalali bool, loc *time.Location) string {
 	t, err := time.Parse(time.RFC3339Nano, s)
 	if err != nil {
 		return s
 	}
-	t = t.Local()
+	t = t.In(loc)
 	if !useJalali || lang != "fa" {
 		return digits(lang, t.Format("2006-01-02 15:04"))
 	}

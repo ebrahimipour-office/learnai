@@ -169,7 +169,7 @@ func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int,
 	var today int64
 	budget := a.tokenBudget(r.Context())
 	if budget > 0 {
-		if today, err = jobs.TokensSince(r.Context(), a.settings.DB.Reader(), jobs.DayStart(time.Now())); err != nil {
+		if today, err = jobs.TokensSince(r.Context(), a.settings.DB.Reader(), jobs.DayStart(a.now())); err != nil {
 			slog.Error("summing today's token usage", "error", err)
 			http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 			return
@@ -191,6 +191,13 @@ func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int,
 	}
 	if status == http.StatusUnprocessableEntity && r.PostForm.Has("profile") {
 		profile = []byte(r.PostFormValue("profile")) // keep the user's rejected edit in the box; sha stays the file's
+	}
+	var zone string
+	if loc := a.loc.Load(); loc != nil {
+		zone = loc.String()
+	}
+	if status == http.StatusUnprocessableEntity && r.PostForm.Has("timezone") {
+		zone = r.PostFormValue("timezone") // the rejected name, to correct it
 	}
 	doc := a.doctor()
 	cur := a.current()
@@ -223,7 +230,7 @@ func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int,
 		Backups: backups, BackupsOn: a.settings.Maintenance != nil, BackupNote: a.label("label.backup", r.URL.Query().Get("backup")),
 		CanImport: canImport, ImportLimit: importLimit,
 		Model: ai.ModelFor(a.settings.Adapter, a.settings.Model), Adapter: a.settings.Adapter.Name(), SkipPermissions: a.settings.SkipPermissions,
-		Adapters: a.adapterNames(), PrivacyAck: ack, Jalali: a.jalali.Load(), Privacy: a.privacyText(), SkillUpdates: ups, Usage: usage,
+		Adapters: a.adapterNames(), PrivacyAck: ack, Jalali: a.jalali.Load(), Timezone: zone, Privacy: a.privacyText(), SkillUpdates: ups, Usage: usage,
 		TokensToday: today, TokenBudget: budget, Storage: a.storage(),
 		Profile: string(profile), ProfileSHA: profileSHA, ProfileSaved: r.URL.Query().Get("profile") == "saved",
 		NeedAck: r.URL.Query().Has("need_ack")})
@@ -590,7 +597,7 @@ func (a *app) backupNow(w http.ResponseWriter, r *http.Request) {
 // downloadArchive builds the full ZIP backup (T22.7) in .app/work while no job runs, then sends it.
 // A temp file, not the response, takes the write so a failure is an error page and not a cut-off download.
 func (a *app) downloadArchive(w http.ResponseWriter, r *http.Request) {
-	now := time.Now()
+	now := a.now()
 	rel := fmt.Sprintf(".app/work/archive-%d.zip", now.UnixNano())
 	err := a.root.MkdirAll(".app/work", 0o700)
 	if err == nil {

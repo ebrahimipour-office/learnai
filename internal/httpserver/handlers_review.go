@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"learninghub/internal/domain"
+	"learninghub/internal/jobs"
 	"learninghub/internal/render"
 )
 
@@ -59,12 +60,11 @@ func (a *app) showReview(w http.ResponseWriter, r *http.Request) {
 	if d.CardStats, err = a.topics.CardStats(r.Context(), time.Now().AddDate(0, 0, -30)); err != nil {
 		slog.Error("loading card stats", "error", err) // the session still works without them
 	}
-	if d.Activity, err = a.activityGrid(r.Context(), time.Now()); err != nil {
+	if d.Activity, err = a.activityGrid(r.Context(), a.now()); err != nil {
 		slog.Error("loading activity", "error", err) // the session still works without it
 	}
 	if d.Next != nil {
-		now := time.Now()
-		from := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+		from := jobs.DayStart(a.now())
 		if c, err := r.Cookie("review_from"); err == nil {
 			if sec, err := strconv.ParseInt(c.Value, 10, 64); err == nil && time.Unix(sec, 0).After(from) {
 				from = time.Unix(sec, 0)

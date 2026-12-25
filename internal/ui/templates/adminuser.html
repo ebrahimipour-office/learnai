@@ -5,7 +5,7 @@
 {{template "learner-bar" .User.Email}}
 <dl>
   <dt>{{t "admin.status"}}</dt><dd>{{accountStatus .User.Status}}{{if .User.Admin}} · {{t "admin.flag"}}{{end}}</dd>
-  <dt>{{t "admin.created"}}</dt><dd><bdi class="date">{{localDate (.User.Created.Local.Format "2006-01-02")}}</bdi></dd>
+  <dt>{{t "admin.created"}}</dt><dd><bdi class="date">{{localDate ((inZone .User.Created).Format "2006-01-02")}}</bdi></dd>
   <dt>{{t "admin.seen"}}</dt><dd>{{template "learner-day" .User.Seen}}</dd>
   <dt>{{t "settings.storage"}}</dt><dd>{{if .User.Limit}}{{t "settings.storage.used" (size .User.Used) (size .User.Limit)}}{{else}}{{size .User.Used}}{{end}}</dd>
   <dt>{{t "admin.key"}}</dt><dd>{{keyState .User.Key}}</dd>

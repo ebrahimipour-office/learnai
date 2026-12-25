@@ -85,10 +85,10 @@ func TestTokensSince(t *testing.T) {
 	if n, err := jobs.TokensSince(ctx, db.Reader(), day); err != nil || n != 123 {
 		t.Errorf("TokensSince = %d, %v; want 123", n, err)
 	}
-	if jobs.DailyBudget(db.Reader(), 0) != nil {
+	if jobs.DailyBudget(db.Reader(), 0, time.Local) != nil {
 		t.Error("DailyBudget(0) must be nil (off)")
 	}
-	if !jobs.DailyBudget(db.Reader(), 123)(ctx) || jobs.DailyBudget(db.Reader(), 124)(ctx) {
+	if !jobs.DailyBudget(db.Reader(), 123, time.Local)(ctx) || jobs.DailyBudget(db.Reader(), 124, time.Local)(ctx) {
 		t.Error("DailyBudget: want over at 123, not over at 124")
 	}
 }

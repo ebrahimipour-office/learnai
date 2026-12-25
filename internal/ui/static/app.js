@@ -6,6 +6,19 @@ let msg = {};
 try { msg = JSON.parse(document.getElementById("i18n")?.textContent || "{}"); } catch {}
 const t = (key) => msg[key] ?? key;
 
+// T24.10: a server user without a stored time zone gets the browser's; the server never replaces a stored one.
+const askZone = document.querySelector("body[data-ask-zone]");
+if (askZone) {
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (timezone) fetch("/settings/timezone", {
+    method: "POST",
+    headers: JSON.parse(askZone.getAttribute("hx-headers")),
+    body: new URLSearchParams({ timezone, auto: "1" }),
+  }).catch(() => {}); // the next page tries again
+}
+const zones = document.getElementById("timezones");
+if (zones) for (const z of Intl.supportedValuesOf?.("timeZone") ?? []) zones.append(new Option("", z));
+
 // Copy buttons (T4.5, CR-47, T9.11): CSP forbids inline handlers, so one delegated listener.
 // data-copy buttons copy their path; .copy-code buttons copy the code block right after them.
 // T10.11: print buttons share this listener. T10.14: so does open/close-all for topic groups.

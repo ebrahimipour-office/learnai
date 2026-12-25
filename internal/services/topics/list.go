@@ -76,10 +76,19 @@ type Service struct {
 	root *fsx.Root // topics/ folders, for NextTopicSeq on suggestion accept
 	// Retention is the FSRS target recall (config review.retention); 0 = DefaultRetention.
 	Retention float64
-	notesMu   sync.Mutex // one note save at a time: the sha check and the next file number (T21.5)
+	// Zone is where a day starts, for the pace to a target date; nil = the machine's zone (T24.10).
+	Zone    func() *time.Location
+	notesMu sync.Mutex // one note save at a time: the sha check and the next file number (T21.5)
 }
 
 func (s *Service) retention() float64 { return cmp.Or(s.Retention, DefaultRetention) }
+
+func (s *Service) now() time.Time {
+	if s.Zone == nil {
+		return time.Now()
+	}
+	return time.Now().In(s.Zone())
+}
 
 func NewService(db *store.DB, root *fsx.Root) *Service { return &Service{db: db, root: root} }
 
@@ -247,7 +256,7 @@ func (s *Service) List(ctx context.Context, f Filter) (tree []*Node, matched, to
 	if err := rows.Err(); err != nil {
 		return nil, 0, 0, err
 	}
-	return tree, matched, total, s.progress(ctx, roadmaps, mastery, time.Now())
+	return tree, matched, total, s.progress(ctx, roadmaps, mastery, s.now())
 }
 
 // progress fills the roadmap nodes' T9.8 fields. It ignores the filter on purpose: the bar shows how

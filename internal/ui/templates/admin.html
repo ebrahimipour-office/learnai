@@ -24,8 +24,8 @@
   <tbody>{{range .Users}}<tr>
     <td data-label="{{t "auth.email"}}"><a href="/admin/users/{{.ID}}"><bdi>{{.Email}}</bdi></a></td>
     <td data-label="{{t "admin.status"}}">{{accountStatus .Status}}{{if .Admin}} · {{t "admin.flag"}}{{end}}</td>
-    <td data-label="{{t "admin.created"}}"><bdi class="date">{{localDate (.Created.Local.Format "2006-01-02")}}</bdi></td>
-    <td data-label="{{t "admin.seen"}}">{{if .Seen.IsZero}}–{{else}}<bdi class="date">{{localDate (.Seen.Local.Format "2006-01-02")}}</bdi>{{end}}</td>
+    <td data-label="{{t "admin.created"}}"><bdi class="date">{{localDate ((inZone .Created).Format "2006-01-02")}}</bdi></td>
+    <td data-label="{{t "admin.seen"}}">{{if .Seen.IsZero}}–{{else}}<bdi class="date">{{localDate ((inZone .Seen).Format "2006-01-02")}}</bdi>{{end}}</td>
     <td data-label="{{t "settings.storage"}}">{{if .Limit}}{{t "settings.storage.used" (size .Used) (size .Limit)}}{{else}}{{size .Used}}{{end}}</td>
     <td data-label="{{t "admin.key"}}">{{keyState .Key}}</td>
     <td data-label="{{t "admin.jobs"}}">{{fa .Recent}}</td>

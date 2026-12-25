@@ -33,6 +33,18 @@
 </section>
 {{end}}
 
+{{if .Server}}<section id="timezone">
+<h2>{{t "settings.timezone"}}</h2>
+<form method="post" action="/settings/timezone">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <label>{{t "settings.timezone.label"}}
+    <input type="text" name="timezone" value="{{.Timezone}}" list="timezones" placeholder="Asia/Tehran" dir="ltr" autocomplete="off" spellcheck="false" maxlength="64" required></label>
+  <datalist id="timezones"></datalist>{{/* filled by app.js */}}
+  <button type="submit">{{t "settings.save"}}</button>
+</form>
+<p class="note">{{t "settings.timezone.note"}}</p>
+</section>{{end}}
+
 <section id="language">
 <h2>{{t "settings.language"}}</h2>
 <form method="post" action="/settings/ui-language">
@@ -183,7 +195,7 @@
 {{if or .Err .Caps.Notes}}<details><summary>{{t "common.details"}}</summary>
   {{with .Err}}<pre>{{.}}</pre>{{end}}{{range .Caps.Notes}}<pre>{{.}}</pre>{{end}}
 </details>{{end}}
-<p class="note">{{t "settings.ai.checkedat"}} <bdi>{{.At.Format "2006-01-02 15:04:05"}}</bdi></p>
+<p class="note">{{t "settings.ai.checkedat"}} <bdi>{{(inZone .At).Format "2006-01-02 15:04:05"}}</bdi></p>
 {{else}}
 <p class="note">{{t "settings.ai.notchecked"}}</p>
 {{end}}
@@ -198,7 +210,7 @@
 {{else}}<p class="error" role="alert">{{.Err}}</p>
 <details><summary>{{t "common.details"}}</summary><pre>{{.Detail}}</pre></details>{{end}}
 {{with .RawLogDir}}<p class="note">{{t "settings.live.rawlog"}} <bdi dir="ltr"><code>{{.}}</code></bdi></p>{{end}}
-<p class="note">{{t "settings.live.at"}} <bdi>{{.At.Format "2006-01-02 15:04:05"}}</bdi></p>
+<p class="note">{{t "settings.live.at"}} <bdi>{{(inZone .At).Format "2006-01-02 15:04:05"}}</bdi></p>
 {{end}}
 <form method="post" action="/settings/doctor/live">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">

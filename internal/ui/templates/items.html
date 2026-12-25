@@ -111,4 +111,4 @@
 
 {{/* T25.2: on every page of a learner's work, says whose it is */}}
 {{define "learner-bar"}}<p class="learner-bar" role="note">{{th "admin.view.bar" .}}</p>{{end}}
-{{define "learner-day"}}{{if .IsZero}}–{{else}}<bdi class="date">{{localDate (.Local.Format "2006-01-02")}}</bdi>{{end}}{{end}}
+{{define "learner-day"}}{{if .IsZero}}–{{else}}<bdi class="date">{{localDate ((inZone .).Format "2006-01-02")}}</bdi>{{end}}{{end}}

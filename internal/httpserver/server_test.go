@@ -106,7 +106,7 @@ func newEnv(t *testing.T, opts ...func(*httpserver.Settings)) *env {
 	analyzer := &roadmaps.Analyzer{Drafts: drafts, Adapter: svc, Model: "m1", Timeout: time.Minute, Stall: time.Minute}
 	runner.Register(domain.JobKindRoadmapAnalyze, analyzer.Handle)
 	runner.Register(domain.JobKindChapterDetect, analyzer.DetectChapters)
-	runner.OverBudget = jobs.DailyBudget(db.Reader(), settings.TokenBudget) // as hub serve does (T17.2)
+	runner.OverBudget = jobs.DailyBudget(db.Reader(), settings.TokenBudget, time.Local) // as hub serve does (T17.2)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); runner.Run(ctx) }()

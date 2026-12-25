@@ -37,10 +37,10 @@ func TestLocalTime(t *testing.T) {
 	if strings.ContainsAny(want, "0123456789") {
 		t.Fatalf("want Persian digits, got %q", want)
 	}
-	if got := localTime("fa", in, false); got != want {
+	if got := localTime("fa", in, false, time.Local); got != want {
 		t.Errorf("localTime(%q) = %q, want %q", in, got, want)
 	}
-	if got := localTime("fa", "not a time", true); got != "not a time" {
+	if got := localTime("fa", "not a time", true, time.Local); got != "not a time" {
 		t.Errorf("unparsable input must pass through, got %q", got)
 	}
 }
@@ -61,11 +61,11 @@ func TestJalali(t *testing.T) {
 		}
 	}
 	noon := time.Date(2025, 3, 21, 12, 0, 0, 0, time.Local).UTC().Format(time.RFC3339)
-	if got, want := localTime("fa", noon, true), "۱۴۰۴/۰۱/۰۱ ۱۲:۰۰"; got != want {
+	if got, want := localTime("fa", noon, true, time.Local), "۱۴۰۴/۰۱/۰۱ ۱۲:۰۰"; got != want {
 		t.Errorf("localTime jalali = %q, want %q", got, want)
 	}
 	// English has no Jalali option (§16.9): the setting is ignored and digits stay Latin.
-	if got, want := localTime("en", noon, true), time.Date(2025, 3, 21, 12, 0, 0, 0, time.Local).Format("2006-01-02 15:04"); got != want {
+	if got, want := localTime("en", noon, true, time.Local), time.Date(2025, 3, 21, 12, 0, 0, 0, time.Local).Format("2006-01-02 15:04"); got != want {
 		t.Errorf("localTime en = %q, want %q", got, want)
 	}
 }

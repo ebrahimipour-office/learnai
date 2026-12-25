@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -88,7 +89,9 @@ func (a *app) viewed(w http.ResponseWriter, r *http.Request, user, course, topic
 func (a *app) over(v *LearnerView) *app {
 	la := &app{root: v.Root, topics: topics.NewService(v.DB, v.Root), md: &mdCache{root: v.Root, max: a.md.max, entries: map[mdKey]rendered{}},
 		settings: Settings{DB: v.DB, Server: true, MaxAnswerBytes: a.settings.MaxAnswerBytes, Review: a.settings.Review}}
-	la.lang.Store(a.uiLang()) // for the messages about files
+	la.lang.Store(a.uiLang())                           // for the messages about files
+	la.loc.Store(savedZone(context.Background(), v.DB)) // the pace counts the learner's days
+	la.topics.Zone = la.zone
 	return la
 }
 

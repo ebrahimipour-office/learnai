@@ -75,7 +75,7 @@ func (a *app) batchJobs(w http.ResponseWriter, r *http.Request) {
 		v.Estimate, v.EstimateKnown = int64(v.Queue)*avg, known && err == nil
 		budget := a.tokenBudget(r.Context())
 		if v.BudgetOn = budget > 0; v.BudgetOn {
-			today, err := jobs.TokensSince(r.Context(), db, jobs.DayStart(time.Now()))
+			today, err := jobs.TokensSince(r.Context(), db, jobs.DayStart(a.now()))
 			if err != nil {
 				slog.Error("summing today's tokens", "error", err)
 			}

@@ -106,7 +106,7 @@ auto_retry = 2
 # Wait before each automatic retry (default "2m", minimum "1s").
 retry_delay = "2m"
 # Daily token budget (input + output) of all jobs since local midnight (default 0 = off). In server mode
-# this is the default; each user sets their own on the settings page. Once spent,
+# this is the default; each user sets their own on the settings page, and the day is that of their time zone. Once spent,
 # queued jobs wait until tomorrow. Soft: a running job is never stopped and may go past it. Jobs of a
 # tool that reports no usage count as 0.
 daily_token_budget = 0

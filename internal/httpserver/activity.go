@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"time"
-
-	"learninghub/internal/jobs"
 )
 
 const activityWeeks = 12
@@ -19,16 +17,19 @@ type actDay struct {
 
 // activityGrid counts practice events (card grades, drill answers, evaluated attempts, lesson questions)
 // per local day over the last 12 weeks, in the order of a column-flow grid: one column per week, 7 rows.
-// Day boundaries are local midnight (jobs.DayStart). The week starts on Saturday for a Jalali display, else Sunday.
+// Days are those of now's zone. The week starts on Saturday for a Jalali display, else Sunday.
 func (a *app) activityGrid(ctx context.Context, now time.Time) ([]actDay, error) {
 	lang, useJalali := a.uiLang(), a.jalali.Load()
-	first := jobs.DayStart(now)
+	// Dates are counted in UTC: in some zones a day has no midnight, when summer time starts then (T24.10).
+	y, m, d := now.Date()
+	today := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	first := today
 	off := int(first.Weekday()) // Sunday = 0
 	if useJalali && lang == "fa" {
 		off = (off + 1) % 7 // Saturday = 0
 	}
 	first = first.AddDate(0, 0, -off-7*(activityWeeks-1))
-	since := first.UTC().Format("2006-01-02T15:04:05.000Z")
+	since := time.Date(first.Year(), first.Month(), first.Day(), 0, 0, 0, 0, now.Location()).UTC().Format("2006-01-02T15:04:05.000Z")
 	rows, err := a.settings.DB.Reader().QueryContext(ctx, `
 		SELECT reviewed_at FROM card_reviews WHERE reviewed_at >= ?1
 		UNION ALL SELECT created_at FROM drill_answers WHERE created_at >= ?1
@@ -45,13 +46,12 @@ func (a *app) activityGrid(ctx context.Context, now time.Time) ([]actDay, error)
 			return nil, err
 		}
 		if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
-			perDay[t.Local().Format("2006-01-02")]++
+			perDay[t.In(now.Location()).Format("2006-01-02")]++
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	today := jobs.DayStart(now)
 	grid := make([]actDay, 0, 7*activityWeeks)
 	for i := 0; i < 7*activityWeeks; i++ {
 		d := first.AddDate(0, 0, i)

@@ -50,12 +50,14 @@ type app struct {
 	settings  Settings
 	probeMu   sync.Mutex
 	lastProbe *Doctor
-	lastLive  *Live        // also under probeMu
-	liveMu    sync.Mutex   // one live check at a time (TryLock)
-	editMu    sync.Mutex   // one answer save at a time: the history number and the rename are not interleaved
-	profileMu sync.Mutex   // one profile.md save at a time, so the sha check and the write are not interleaved
-	jalali    atomic.Bool  // meta.calendar == "jalali" (O7); cached so localTime never queries per render
-	lang      atomic.Value // UI language (string): meta.ui_language, else config ui_language (T19.5)
+	lastLive  *Live                         // also under probeMu
+	liveMu    sync.Mutex                    // one live check at a time (TryLock)
+	editMu    sync.Mutex                    // one answer save at a time: the history number and the rename are not interleaved
+	profileMu sync.Mutex                    // one profile.md save at a time, so the sha check and the write are not interleaved
+	jalali    atomic.Bool                   // meta.calendar == "jalali" (O7); cached so localTime never queries per render
+	loc       atomic.Pointer[time.Location] // meta.timezone; nil = none stored, or local mode (T24.10)
+	zoneMu    sync.Mutex                    // one time zone save at a time, so loc ends as the stored one
+	lang      atomic.Value                  // UI language (string): meta.ui_language, else config ui_language (T19.5)
 }
 
 // pageData is shared by all pages; each template uses the fields it needs.
@@ -65,6 +67,7 @@ type pageData struct {
 	Page                                 string // template set name; marks the current nav link
 	Account                              bool   // a signed-in server user: the nav shows sign-out
 	KeyBanner                            bool   // server mode: no valid API key, so AI actions are off (FR-11)
+	AskZone                              bool   // no time zone stored yet: app.js sends the browser's (T24.10)
 	IsAdmin                              bool   // the nav links to /admin
 	Admin                                *adminView
 	Learner                              *learnerPage // /admin/users/{id} and below
@@ -179,6 +182,7 @@ type pageData struct {
 	SkipPermissions     bool                    // settings: agy runs with --dangerously-skip-permissions
 	Adapters            []string                // selectable AI tools on the settings page
 	Privacy, PrivacyAck string                  // notice text; RFC3339 time of acknowledgement or ""
+	Timezone            string                  // settings, server mode: the user's IANA zone; "" = none stored
 	Jalali              bool                    // calendar display option (O7)
 	MergeFrom           []topics.MergeCandidate // archived topics this empty topic can hand its place to (T11.2)
 	NeedAck             bool                    // settings: reached via the first-run gate (T9.7)
@@ -247,7 +251,8 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 		"num":           func(f float64) string { return a.digits(strconv.FormatFloat(f, 'f', 2, 64)) },
 		"pct":           func(n, d int) string { return a.digits(fmt.Sprintf("%d%%", (n*100+d/2)/d)) }, // d > 0: only called with Reviews > 0
 		"fa":            func(v any) string { return a.digits(fmt.Sprint(v)) },                         // display counts only; ids, paths and attribute values stay Latin
-		"localTime":     func(s string) string { return localTime(a.uiLang(), s, a.jalali.Load()) },
+		"localTime":     func(s string) string { return localTime(a.uiLang(), s, a.jalali.Load(), a.zone()) },
+		"inZone":        func(t time.Time) time.Time { return t.In(a.zone()) },
 		"localDate": func(s string) string { // a stored YYYY-MM-DD (T21.9); unparsable is shown as is
 			if d, err := time.Parse(time.DateOnly, s); err == nil {
 				return localDate(a.uiLang(), d, a.jalali.Load())
@@ -298,6 +303,10 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 		lang = saved
 	}
 	a.lang.Store(lang)
+	if settings.Server {
+		a.loc.Store(savedZone(context.Background(), settings.DB))
+	}
+	topicList.Zone = a.zone
 	return a
 }
 
@@ -325,6 +334,7 @@ func (a *app) render(w http.ResponseWriter, status int, page, name string, d *pa
 	d.IsAdmin = isAdmin(w)
 	d.Page, d.Server = page, a.settings.Server
 	d.KeyBanner = a.keyMissing()
+	d.AskZone = d.Server && d.Account && a.loc.Load() == nil
 	var buf bytes.Buffer
 	if err := a.pages[page].ExecuteTemplate(&buf, name, d); err != nil {
 		slog.Error("rendering template", "page", page, "error", err)
@@ -349,7 +359,7 @@ func (a *app) renderNew(w http.ResponseWriter, r *http.Request, status int, msg 
 	rows := make([]draftRow, len(drafts))
 	for i, d := range drafts {
 		rows[i] = draftRow{ID: d.ID, Name: d.SourceName, Reimport: d.RoadmapID != 0,
-			Expires: a.digits(d.ExpiresAt.Local().Format("2006-01-02 15:04"))}
+			Expires: a.digits(d.ExpiresAt.In(a.zone()).Format("2006-01-02 15:04"))}
 	}
 	rid, _ := strconv.ParseInt(r.FormValue("roadmap_id"), 10, 64)
 	a.render(w, status, "new", "layout", &pageData{Title: a.t("msg.title.new"), Error: msg, Roadmaps: list, RoadmapID: rid, Drafts: rows})
@@ -852,7 +862,7 @@ func (a *app) renderDraft(w http.ResponseWriter, r *http.Request, status int, d 
 		Title:        a.t("msg.title.draft"),
 		Error:        errMsg,
 		Draft:        d,
-		Expires:      a.digits(d.ExpiresAt.Local().Format("2006-01-02 15:04")),
+		Expires:      a.digits(d.ExpiresAt.In(a.zone()).Format("2006-01-02 15:04")),
 		RuleValue:    value,
 		Rules:        a.ruleOptions(value),
 		Items:        items,

@@ -12,7 +12,7 @@
 <p><a href="/review?continue=1" class="button primary">{{t "review.session.continue"}}</a> <a href="/topics">{{t "review.session.enough"}}</a></p>
 {{else}}
 {{if $.Left.Waiting.IsZero}}{{if $.Left.AllCards}}<p role="status"><strong>{{t "review.done"}}</strong></p>{{else}}<p role="status">{{t "review.nocards"}} <a href="/topics">{{t "review.nocards.link"}}</a></p>{{end}}
-{{else}}<p role="status">{{t "review.relearn.wait" ($.Left.Waiting.Local.Format "15:04")}}</p>{{end}}
+{{else}}<p role="status">{{t "review.relearn.wait" ((inZone $.Left.Waiting).Format "15:04")}}</p>{{end}}
 {{with $.Review}}<section class="resume review" aria-labelledby="weak-h">
   <h2 id="weak-h">{{t "review.weak"}}</h2>
   {{template "weak-topics" .}}

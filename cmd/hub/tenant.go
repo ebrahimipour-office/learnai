@@ -109,7 +109,7 @@ func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 		runner.Admit, drafts.Admit = job, job
 	}
 	runner.AutoRetry, runner.RetryDelay = cfg.Jobs.AutoRetry, cfg.Jobs.RetryDelay
-	runner.OverBudget = jobs.DailyBudget(db.Reader(), cfg.Jobs.DailyTokenBudget)
+	runner.OverBudget = jobs.DailyBudget(db.Reader(), cfg.Jobs.DailyTokenBudget, time.Local)
 	var keys httpserver.KeyStore
 	if uid > 0 {
 		api, _ := adapter.Get(anthropicapi.Name).(*anthropicapi.Adapter)
@@ -119,7 +119,7 @@ func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 			if kr.missing(ctx) {
 				return true
 			}
-			over := jobs.DailyBudget(db.Reader(), httpserver.SavedTokenBudget(ctx, db, cfg.Jobs.DailyTokenBudget)) // the user's own (FR-27)
+			over := jobs.DailyBudget(db.Reader(), httpserver.SavedTokenBudget(ctx, db, cfg.Jobs.DailyTokenBudget), httpserver.SavedZone(ctx, db)) // the user's own (FR-27), in their day (T24.10)
 			return over != nil && over(ctx)
 		}
 	}

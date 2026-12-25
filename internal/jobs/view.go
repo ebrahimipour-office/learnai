@@ -203,19 +203,19 @@ func AvgTokens(ctx context.Context, db *sql.DB, kind domain.JobKind) (avg int64,
 	return int64(a.Float64 + 0.5), a.Valid, err
 }
 
-// DayStart is local midnight of t: the daily token budget resets then (T17.2).
+// DayStart is midnight of t in t's zone: the daily token budget resets then (T17.2).
 func DayStart(t time.Time) time.Time {
 	y, m, d := t.Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, t.Location())
 }
 
-// DailyBudget returns a Runner.OverBudget that reports today's usage at or over limit; limit <= 0 ⇒ nil (off).
-func DailyBudget(db *sql.DB, limit int64) func(context.Context) bool {
+// DailyBudget returns a Runner.OverBudget that reports today's usage, in loc, at or over limit; limit <= 0 ⇒ nil (off).
+func DailyBudget(db *sql.DB, limit int64, loc *time.Location) func(context.Context) bool {
 	if limit <= 0 {
 		return nil
 	}
 	return func(ctx context.Context) bool {
-		n, err := TokensSince(ctx, db, DayStart(time.Now()))
+		n, err := TokensSince(ctx, db, DayStart(time.Now().In(loc)))
 		if err != nil {
 			slog.Error("Summing today's token usage failed", "error", err)
 			return false // a failed check must not stop every job
