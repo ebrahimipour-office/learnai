@@ -37,7 +37,7 @@
     </div>{{end}}
 
 {{define "drill-reveal"}}<div id="drill-result" class="card-item drill-result" role="status">
-      <p><strong>{{if .Correct}}{{t "items.reveal.right"}}{{else}}{{t "items.reveal.wrong"}}{{end}}</strong>
+      <p><strong>{{if .Correct}}{{icon "check"}} {{t "items.reveal.right"}}{{else}}{{icon "x"}} {{t "items.reveal.wrong"}}{{end}}</strong>
         <span class="note">· <bdi>{{.Concept}}</bdi> · {{template "confidence" .Confidence}} · {{t "items.reveal.nextbox" (fa .Box)}}</span></p>
       <p>{{if eq .Kind "nondeterministic"}}{{t "items.reveal.nondet"}}{{else if eq .Kind "compile_error"}}{{t "items.reveal.compile"}}{{else}}{{t "items.reveal.actual"}}{{end}}</p>
       <pre dir="ltr"><code>{{.Expected}}</code></pre>

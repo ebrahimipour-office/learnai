@@ -99,10 +99,10 @@
 {{define "stepper"}}{{$s := .Panel.Status}}{{$id := .Panel.ID}}
 {{$cur := 5}}{{if eq $s "created"}}{{$cur = 1}}{{else if eq $s "content_ready"}}{{$cur = 2}}{{else if eq $s "exercises_ready"}}{{$cur = 3}}{{else if eq $s "answered"}}{{$cur = 4}}{{end}}
 <nav aria-label="{{t "stepper.label"}}"><ol class="stepper">
-  <li{{if gt $cur 1}} class="done"{{end}}><a href="/topics/{{$id}}/lesson"{{if eq $cur 1}} class="primary" aria-current="step"{{end}}>{{if gt $cur 1}}<span class="sr-only">{{t "stepper.done"}}</span>{{end}}{{t "stepper.1"}}</a></li>
-  <li{{if gt $cur 2}} class="done"{{end}}><a href="/topics/{{$id}}/exercises"{{if eq $cur 2}} class="primary" aria-current="step"{{end}}>{{if gt $cur 2}}<span class="sr-only">{{t "stepper.done"}}</span>{{end}}{{t "stepper.2"}}</a></li>
-  <li{{if gt $cur 3}} class="done"{{end}}><a href="/topics/{{$id}}/answers"{{if eq $cur 3}} class="primary" aria-current="step"{{end}}>{{if gt $cur 3}}<span class="sr-only">{{t "stepper.done"}}</span>{{end}}{{t "stepper.3"}}</a></li>
-  <li{{if gt $cur 4}} class="done"{{end}}><a href="/topics/{{$id}}/reports"{{if eq $cur 4}} class="primary" aria-current="step"{{end}}>{{if gt $cur 4}}<span class="sr-only">{{t "stepper.done"}}</span>{{end}}{{t "stepper.4"}}</a></li>
+  <li{{if gt $cur 1}} class="done"{{end}}><a href="/topics/{{$id}}/lesson"{{if eq $cur 1}} class="primary" aria-current="step"{{end}}>{{if gt $cur 1}}<span class="sr-only">{{t "stepper.done"}}</span>{{end}}{{t "stepper.1"}}{{if gt $cur 1}} {{icon "check"}}{{end}}</a></li>
+  <li{{if gt $cur 2}} class="done"{{end}}><a href="/topics/{{$id}}/exercises"{{if eq $cur 2}} class="primary" aria-current="step"{{end}}>{{if gt $cur 2}}<span class="sr-only">{{t "stepper.done"}}</span>{{end}}{{t "stepper.2"}}{{if gt $cur 2}} {{icon "check"}}{{end}}</a></li>
+  <li{{if gt $cur 3}} class="done"{{end}}><a href="/topics/{{$id}}/answers"{{if eq $cur 3}} class="primary" aria-current="step"{{end}}>{{if gt $cur 3}}<span class="sr-only">{{t "stepper.done"}}</span>{{end}}{{t "stepper.3"}}{{if gt $cur 3}} {{icon "check"}}{{end}}</a></li>
+  <li{{if gt $cur 4}} class="done"{{end}}><a href="/topics/{{$id}}/reports"{{if eq $cur 4}} class="primary" aria-current="step"{{end}}>{{if gt $cur 4}}<span class="sr-only">{{t "stepper.done"}}</span>{{end}}{{t "stepper.4"}}{{if gt $cur 4}} {{icon "check"}}{{end}}</a></li>
 </ol></nav>
 {{end}}
 
@@ -189,7 +189,7 @@
     </dl>
     {{if .Tests}}<table class="grid"><caption>{{t "project.tests.caption"}}</caption><thead><tr><th>{{t "project.col.test"}}</th><th>{{t "project.col.result"}}</th></tr></thead><tbody>
       {{range .Tests}}<tr><td><bdi dir="ltr">{{.Name}}</bdi></td>
-        <td>{{if eq .Status "pass"}}{{t "project.pass"}}{{else if eq .Status "fail"}}{{t "project.fail"}}{{else if eq .Status "skip"}}{{t "project.skip"}}{{else}}{{t "project.notrun"}}{{end}}
+        <td>{{if eq .Status "pass"}}{{icon "check"}} {{t "project.pass"}}{{else if eq .Status "fail"}}{{icon "x"}} {{t "project.fail"}}{{else if eq .Status "skip"}}{{t "project.skip"}}{{else}}{{t "project.notrun"}}{{end}}
           {{with .Output}}<details><summary>{{t "project.output"}}</summary><pre dir="ltr">{{.}}</pre></details>{{end}}</td></tr>{{end}}
     </tbody></table>{{end}}
     {{with .TestsOutput}}<details><summary>{{t "project.gotest"}}</summary><pre dir="ltr">{{.}}</pre></details>{{end}}
@@ -251,7 +251,7 @@
   {{end}}
   <table class="grid"><thead><tr><th>{{t "rep.col.id"}}</th><th>{{t "sug.col.title"}}</th><th>{{t "set.col.status"}}</th><th>{{t "rep.col.points"}}</th><th>{{t "rep.col.report"}}</th></tr></thead>
     <tbody>{{range .AttemptItems}}<tr>
-      <td data-label="{{t "rep.col.id"}}"><code>{{.ExID}}</code></td><td data-label="{{t "sug.col.title"}}"><bdi>{{.Title}}</bdi>{{if .Flags}} <span class="badge warn">{{t "rep.flag"}}</span>{{end}}{{range .Flags}}{{if eq . "compile_failed"}} <span class="badge warn">{{t "rep.flag.compile"}}</span>{{else if eq . "tests_failed"}} <span class="badge warn">{{t "rep.flag.tests"}}</span>{{end}}{{end}}</td>
+      <td data-label="{{t "rep.col.id"}}"><code>{{.ExID}}</code></td><td data-label="{{t "sug.col.title"}}"><bdi>{{.Title}}</bdi>{{if .Flags}} <span class="badge warn">{{icon "triangle-alert"}} {{t "rep.flag"}}</span>{{end}}{{range .Flags}}{{if eq . "compile_failed"}} <span class="badge warn">{{t "rep.flag.compile"}}</span>{{else if eq . "tests_failed"}} <span class="badge warn">{{t "rep.flag.tests"}}</span>{{end}}{{end}}</td>
       <td data-label="{{t "set.col.status"}}">{{if and .Flags (eq .Status "unanswered")}}{{t "rep.manual"}}{{else}}{{itemStatus .Status}}{{end}}{{if .CarriedFrom}} {{t "rep.carried" .CarriedFrom}}{{end}}</td>
       <td data-label="{{t "rep.col.points"}}" class="score" data-ex="{{.ExID}}">{{fa .Score}}{{if .Hints}} <span class="note">{{t "rep.hints" (fa .Hints)}}</span>{{end}}</td>
       <td data-label="{{t "rep.col.report"}}">{{if .ReportRel}}<a href="/topics/{{$.Panel.ID}}/reports?v={{$.Set.Version}}&amp;attempt={{$.Attempt.No}}&amp;ex={{.ExID}}">{{t "rep.col.report"}}</a>
@@ -290,7 +290,7 @@
   <div class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.Answer}}</div>
 </details>{{end}}{{end}}
 
-{{/* T10.13: htmx takes a top-level <title> from a fragment, so the ⏳ prefix follows the job */}}
+{{/* T10.13: htmx takes a top-level <title> from a fragment, so the status prefix follows the job */}}
 {{/* F-25: on the lesson tab every section slot is refreshed, so a card never stays behind in the wrong one */}}
 {{define "job-response"}}<title>{{.Title}} · Learning Hub</title>{{template "job-area" .}}{{if not .Tab}}
 {{if and .Swap (eq .Section "qa")}}{{template "sec-qa" .}}{{else}}<div id="qa-status" hx-swap-oob="innerHTML">{{if eq .Section "qa"}}{{template "job-status" .}}{{end}}</div>{{end}}
@@ -441,7 +441,7 @@
   {{with .Job}}{{if .ShowCard}}
   <div class="job-card job-{{.Status}}"{{if .Active}} aria-busy="true"{{end}}>
     <strong>{{jobKind .Kind}}</strong> <span class="badge">{{jobStatus .Status}}</span>
-    {{if and (eq .Status "succeeded") (not $.Dirty)}}<a href="/topics/{{.TopicID}}{{if eq .Kind "exercises"}}/exercises{{else if eq .Kind "evaluate"}}/reports{{else if eq .Kind "qa"}}{{if .AttemptItemID}}/reports?item={{.AttemptItemID}}{{else}}#qa{{end}}{{else if eq .Kind "flashcards"}}#cards{{else if eq .Kind "drills"}}#drills{{else if eq .Kind "recall"}}#recall{{else if or (eq .Kind "project") (eq .Kind "project_evaluate")}}/project{{end}}">{{t "job.done"}} {{if eq .Kind "exercises"}}{{t "job.view.exercises"}}{{else if eq .Kind "evaluate"}}{{t "job.view.report"}}{{else if eq .Kind "qa"}}{{t "job.view.answer"}}{{else if eq .Kind "flashcards"}}{{t "job.view.cards"}}{{else if eq .Kind "drills"}}{{t "job.view.drills"}}{{else if eq .Kind "recall"}}{{t "job.view.recall"}}{{else if eq .Kind "project"}}{{t "job.view.project"}}{{else if eq .Kind "project_evaluate"}}{{t "job.view.projectresult"}}{{else}}{{t "job.view.lesson"}}{{end}}</a>{{end}}
+    {{if and (eq .Status "succeeded") (not $.Dirty)}}<a href="/topics/{{.TopicID}}{{if eq .Kind "exercises"}}/exercises{{else if eq .Kind "evaluate"}}/reports{{else if eq .Kind "qa"}}{{if .AttemptItemID}}/reports?item={{.AttemptItemID}}{{else}}#qa{{end}}{{else if eq .Kind "flashcards"}}#cards{{else if eq .Kind "drills"}}#drills{{else if eq .Kind "recall"}}#recall{{else if or (eq .Kind "project") (eq .Kind "project_evaluate")}}/project{{end}}">{{icon "check"}} {{t "job.done"}} {{if eq .Kind "exercises"}}{{t "job.view.exercises"}}{{else if eq .Kind "evaluate"}}{{t "job.view.report"}}{{else if eq .Kind "qa"}}{{t "job.view.answer"}}{{else if eq .Kind "flashcards"}}{{t "job.view.cards"}}{{else if eq .Kind "drills"}}{{t "job.view.drills"}}{{else if eq .Kind "recall"}}{{t "job.view.recall"}}{{else if eq .Kind "project"}}{{t "job.view.project"}}{{else if eq .Kind "project_evaluate"}}{{t "job.view.projectresult"}}{{else}}{{t "job.view.lesson"}}{{end}}</a>{{end}}
     {{if .Active}}{{with .Phase}}<span>{{t "job.phase"}} {{jobPhase .}}</span>{{end}}{{end}}
     {{if .Total}}<progress aria-label="{{t "job.progress"}}" value="{{.Done}}" max="{{.Total}}">{{fa .Done}}/{{fa .Total}}</progress>{{end}}
     {{if .Duration}}<span class="note">{{if .Active}}{{t "job.elapsed"}}{{else}}{{t "job.duration"}}{{end}} {{faDuration .Duration}}</span>{{end}}

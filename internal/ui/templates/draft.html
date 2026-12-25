@@ -116,7 +116,7 @@ field presses the form's first button: this one, which only saves, not a confirm
   <h2>{{t "diff.title"}}</h2>
   <p class="count">{{t "diff.count" (fa (len .New)) (fa (len .Changed)) (fa (len .Gone)) (fa .Same)}}</p>
   <p class="note">{{t "diff.note"}}</p>
-  {{with .DupTitles}}<p class="error" role="alert">{{t "diff.dup.pre"}}{{range $i, $t := .}}{{if $i}}{{t "common.sep"}}{{end}}«<bdi>{{$t}}</bdi>»{{end}}{{t "diff.dup.post"}}</p>{{end}}
+  {{with .DupTitles}}<p class="error" role="alert">{{icon "triangle-alert"}} {{t "diff.dup.pre"}}{{range $i, $t := .}}{{if $i}}{{t "common.sep"}}{{end}}«<bdi>{{$t}}</bdi>»{{end}}{{t "diff.dup.post"}}</p>{{end}}
   {{if .GuessSkipped}}<p class="note">{{t "diff.guessskipped"}}</p>{{end}}
   {{if or .New .Changed .Gone}}<table>
     <thead><tr><th>{{t "diff.col.status"}}</th><th>{{t "diff.col.topic"}}</th><th>{{t "diff.col.note"}}</th></tr></thead>

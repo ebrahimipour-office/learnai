@@ -102,7 +102,7 @@ func Report(in ReportInput) ([]byte, schema.ResultItem, []string) {
 	fmt.Fprintf(&b, "# گزارش تصحیح %s\n\n", id)
 	fmt.Fprintf(&b, "- تلاش: %d\n- تاریخ: %s\n- نسخه Rubric: %d\n- نسخه Skill: %s\n\n", in.AttemptNo, in.Date, in.RubricVersion, in.SkillVersion)
 	if len(flags) > 0 {
-		b.WriteString("> **⚠ نیازمند بازبینی**\n")
+		b.WriteString("> **نیازمند بازبینی**\n")
 		for _, f := range flags {
 			fmt.Fprintf(&b, "> - %s\n", flagText[f])
 		}
@@ -252,9 +252,9 @@ func Summary(res *schema.Result, titles map[string]string, flagged map[string]bo
 		case it.Excluded:
 			st = "مستثنا توسط شما (تمرین خراب)"
 		case flagged[it.ExerciseID] && it.Status == "unanswered": // only needs_review flags an unanswered item
-			st = "⚠ نیازمند بازبینی دستی (ارسال نشد؛ نمره ۰)"
+			st = "نیازمند بازبینی دستی (ارسال نشد؛ نمره ۰)"
 		case flagged[it.ExerciseID]:
-			st += " ⚠ نیازمند بازبینی"
+			st += "، نیازمند بازبینی"
 		}
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %d |\n", id, cell(titles[it.ExerciseID]), trimFloat(it.Weight), st, it.Score)
 	}

@@ -122,7 +122,7 @@ func TestShowProject(t *testing.T) {
 	}
 	body = e.get("/topics/1/project").Body.String()
 	for _, want := range []string{"نسخه تازه پروژه", "<strong>یک صف</strong>", `href="/files/902"`, ">queue_test.go<", "/topics/1/jobs/project-evaluate",
-		"۷۶ از ۱۰۰", "۱ از ۲ سبز", "TestPush", "✓ سبز", "✗ قرمز", "want 2", "۷ از ۱۰ امتیاز", "صف خالی", "نام‌گذاری", "<strong>slice</strong>"} {
+		"۷۶ از ۱۰۰", "۱ از ۲ سبز", "TestPush", "</svg> سبز", "</svg> قرمز", "want 2", "۷ از ۱۰ امتیاز", "صف خالی", "نام‌گذاری", "<strong>slice</strong>"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("project tab lacks %q", want)
 		}

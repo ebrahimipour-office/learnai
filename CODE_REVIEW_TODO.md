@@ -167,7 +167,7 @@ There are **no P0 tasks**.
 ### - [x] CR-09 — Record answers that need manual review as "needs review", not "unanswered"
 - **Problem:** answers in `sel.Review` (oversized or binary) become `unanswered` with score 0, with no label.
 - **Affected files:** `internal/services/evaluation/commit.go:90-123,237-245`; `internal/services/evaluation/report.go:209-211`; `internal/services/topics/select.go:47-66`; templates for item status labels.
-- **Expected outcome:** these items carry a `needs_review` flag and show «⚠ نیازمند بازبینی».
+- **Expected outcome:** these items carry a `needs_review` flag and show «![warn] نیازمند بازبینی».
 - **Suggested implementation:** pass `sel.Review` into `carried()`; set `Flags: ["needs_review"]` (the `attempt_items.flags` column already exists); add the label mapping in the UI and in `summary.md`.
 - **Required regression tests:** evaluate q01 and q02; grow q02 past the cap; evaluate again → q02 is flagged `needs_review` and is not labelled unanswered in the result, the summary and the UI.
 - **Acceptance criteria:**
@@ -1149,3 +1149,5 @@ CR-58 ──> CR-13, CR-24 (Windows verification)
 CR-01..CR-04 ──> CR-56 (rebuild dist after Phase 1)
 CR-03, CR-07, CR-41 ──> CR-57 (docs reflect decisions)
 ```
+
+[warn]: docs/icons/triangle-alert.svg

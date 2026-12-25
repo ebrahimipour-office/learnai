@@ -45,17 +45,17 @@ On `/roadmaps/new`, the button reads "Choose File / No file chosen" in the Persi
 
 | Probe | Expected | Got |
 |---|---|---|
-| `Host: evil.com` | 403 | 403 ✅ |
-| `Host: localhost:8787` | allowed | 303 → `/topics` ✅ |
-| POST `/sync/scan`, same Origin, no CSRF | 403 | 403 ✅ |
-| POST `/sync/scan`, `Origin: http://evil.com` | 403 | 403 ✅ |
-| POST `/settings/privacy`, bad CSRF token | 403 | 403 ✅ |
-| `/static/../hub.db` | no file | 307 → `/hub.db` → 404 ✅ |
-| `/static/%2e%2e/go.mod` | 404 | 404 ✅ |
-| `/topics/999999`, `/topics/abc`, `/files/999999`, `/jobs/999999/card`, `/roadmaps/drafts/999999`, `/nope` | 404 | 404 ✅ |
+| `Host: evil.com` | 403 | 403 ![done] |
+| `Host: localhost:8787` | allowed | 303 → `/topics` ![done] |
+| POST `/sync/scan`, same Origin, no CSRF | 403 | 403 ![done] |
+| POST `/sync/scan`, `Origin: http://evil.com` | 403 | 403 ![done] |
+| POST `/settings/privacy`, bad CSRF token | 403 | 403 ![done] |
+| `/static/../hub.db` | no file | 307 → `/hub.db` → 404 ![done] |
+| `/static/%2e%2e/go.mod` | 404 | 404 ![done] |
+| `/topics/999999`, `/topics/abc`, `/files/999999`, `/jobs/999999/card`, `/roadmaps/drafts/999999`, `/nope` | 404 | 404 ![done] |
 
 Response headers on `/`:
-`Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin`, `Cache-Control: no-store` ✅
+`Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin`, `Cache-Control: no-store` ![done]
 
 ## Per-page checks (both profiles)
 For every page the crawler checked: status code, console errors/warnings, failed requests, horizontal overflow, `html[dir=rtl][lang=fa]`, Vazirmatn font applied, number of H1s, inputs without labels (**0**), buttons without names (**0**), images without alt (**0**), and a CSRF field in each POST form.
@@ -93,9 +93,10 @@ Pages covered: `/`, `/topics`, `/sync`, `/settings`, `/roadmaps/new`, and for to
 
 | ID | Severity | Area | Description | Status |
 |---|---|---|---|---|
-| **B1** | Low (Cosmetic) | Console / Network | `favicon.ico` returns 404, logging an error in the Chrome Developer Tools console. | **Fixed ✅** (R18/CR-59) |
-| **B2** | Medium (UX) | Search (`/topics`) | When search returns 0 matches, the UI displays `0 موضوع یافت شد` followed immediately by the large "ورود نقشه راه جدید" button without an informative "no matching results" empty state message. In addition, search queries only match `topics.title_norm` and not group/phase headers. | **Fixed ✅** (R19/CR-60) |
-| **B3** | Medium (BiDi / Typography) | RTL Layout across pages | Multiple BiDi isolation issues when mixing English keywords, punctuation, code tokens, and numbers inside RTL text: (1) Outdated skills list reorders English names and colons (`:chapter-detector`); (2) Config tags like `[adapter]` and `--json-schema` invert surrounding punctuation and parentheses; (3) Draft preview heading flips colon on English filename (`persian.md :پیش‌نمایش ورود`); (4) Inline code with neutral operators in lesson/source (e.g. `:=` and `var`) reverses token sequence. | **Fixed ✅** (R20/CR-61) |
-| **B4** | Low (CSS / Responsive) | Mobile Viewport (`390px`) | On `/settings`, the AI tool select box and "ذخیره" button wrap onto separate lines awkwardly, and the `<dl>` definition list dt/dd elements have inconsistent alignment on narrow viewports. | **Fixed ✅** (R21/CR-62) |
-| **B5** | High (Platform / Windows) | Test suite on Windows | Three Windows-specific compatibility bugs were discovered and fixed during test preparation: (1) `filepath.Dir` in `cancel_test.go:40` generating backslashes rejected by `fsx.ValidateRelPath`; (2) `filepath.FromSlash` required in `exercises_test.go:140,144`; (3) CRLF normalization required in `parse_test.go:49`. | **Fixed ✅** |
+| **B1** | Low (Cosmetic) | Console / Network | `favicon.ico` returns 404, logging an error in the Chrome Developer Tools console. | **Fixed ![done]** (R18/CR-59) |
+| **B2** | Medium (UX) | Search (`/topics`) | When search returns 0 matches, the UI displays `0 موضوع یافت شد` followed immediately by the large "ورود نقشه راه جدید" button without an informative "no matching results" empty state message. In addition, search queries only match `topics.title_norm` and not group/phase headers. | **Fixed ![done]** (R19/CR-60) |
+| **B3** | Medium (BiDi / Typography) | RTL Layout across pages | Multiple BiDi isolation issues when mixing English keywords, punctuation, code tokens, and numbers inside RTL text: (1) Outdated skills list reorders English names and colons (`:chapter-detector`); (2) Config tags like `[adapter]` and `--json-schema` invert surrounding punctuation and parentheses; (3) Draft preview heading flips colon on English filename (`persian.md :پیش‌نمایش ورود`); (4) Inline code with neutral operators in lesson/source (e.g. `:=` and `var`) reverses token sequence. | **Fixed ![done]** (R20/CR-61) |
+| **B4** | Low (CSS / Responsive) | Mobile Viewport (`390px`) | On `/settings`, the AI tool select box and "ذخیره" button wrap onto separate lines awkwardly, and the `<dl>` definition list dt/dd elements have inconsistent alignment on narrow viewports. | **Fixed ![done]** (R21/CR-62) |
+| **B5** | High (Platform / Windows) | Test suite on Windows | Three Windows-specific compatibility bugs were discovered and fixed during test preparation: (1) `filepath.Dir` in `cancel_test.go:40` generating backslashes rejected by `fsx.ValidateRelPath`; (2) `filepath.FromSlash` required in `exercises_test.go:140,144`; (3) CRLF normalization required in `parse_test.go:49`. | **Fixed ![done]** |
 
+[done]: docs/icons/circle-check.svg

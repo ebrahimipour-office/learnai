@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -112,12 +113,12 @@ func TestLessonGenerateFlow(t *testing.T) {
 		t.Fatalf("enqueue: want 202 polling card with disabled button, got %d\n%s", rec.Code, body)
 	}
 	// T10.13: the fragment retitles the browser tab and marks the card busy
-	if !strings.HasPrefix(body, "<title>⏳ درس · ") || !strings.Contains(body, `aria-busy="true"`) {
-		t.Errorf("active job: want ⏳ title and aria-busy card\n%s", body)
+	if !regexp.MustCompile(`^<title>(در صف|در حال اجرا) · درس · `).MatchString(body) || !strings.Contains(body, `aria-busy="true"`) {
+		t.Errorf("active job: want the status in the title and aria-busy card\n%s", body)
 	}
 	time.Sleep(1100 * time.Millisecond) // past the first second so elapsed time is non-zero
-	if card := e.get("/topics/1").Body.String(); !strings.Contains(card, "زمان سپری‌شده: ") || !strings.Contains(card, "<title>⏳ ") {
-		t.Errorf("running card must show elapsed time and ⏳ title\n%s", card)
+	if card := e.get("/topics/1").Body.String(); !strings.Contains(card, "زمان سپری‌شده: ") || !strings.Contains(card, "<title>در حال اجرا · ") {
+		t.Errorf("running card must show elapsed time and the status in the title\n%s", card)
 	}
 
 	// UI is not blocked: another topic opens with its button enabled, the list shows the running job.
@@ -143,7 +144,7 @@ func TestLessonGenerateFlow(t *testing.T) {
 	}
 	page := e.get("/topics/1").Body.String()
 	for _, want := range []string{`<h3 id="h-مقدمه" dir="auto">مقدمه</h3>`, `<pre dir="ltr"><code class="language-go">`, "موفق", "نسخه ۱",
-		`<a href="/topics/1">✓ انجام شد — مشاهده درس</a>`, "مدت: "} {
+		`</svg> انجام شد — مشاهده درس</a>`, "مدت: "} {
 		if !strings.Contains(page, want) {
 			t.Errorf("panel missing %q", want)
 		}
@@ -151,8 +152,8 @@ func TestLessonGenerateFlow(t *testing.T) {
 	if i, k := strings.Index(page, "مقدمه"), strings.Index(page, "کلیدواژه"); k < 0 || k < i {
 		t.Error("keywords section must follow the lesson body")
 	}
-	if strings.Contains(page, "⏳") || strings.Contains(page, "aria-busy") {
-		t.Error("finished job: no ⏳ title or busy card")
+	if !strings.Contains(page, "<title>درس · ") || strings.Contains(page, "aria-busy") {
+		t.Error("finished job: no status in the title or busy card")
 	}
 	if !strings.Contains(page, "بازتولید درس") || strings.Contains(page, `type="submit" disabled`) {
 		t.Error("finished: regenerate button must be enabled")

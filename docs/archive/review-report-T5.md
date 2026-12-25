@@ -26,14 +26,14 @@ There is **one real gap (E1)**: the crash-recovery half of the commit protocol i
 
 | Task | Criteria met | Notes |
 |---|---|---|
-| T5.1 select inputs | ✅ | E2, E5 |
-| T5.2 handler + checkpoints | ✅ | E6 |
-| T5.3 scoring | ✅ | 16 aggregate cases + 5 mismatch cases (≥ 15 required) |
-| T5.4 reports | ✅ | property test R11.2-5 |
-| T5.5 commit + history | ✅ (normal path) | **E1** (crash path) |
-| T5.6 guards | ✅ | E4 |
-| T5.7 reports UI | ✅ | E2 |
-| T5.8 calibration | ⏳ harness only | E3 |
+| T5.1 select inputs | ![done] | E2, E5 |
+| T5.2 handler + checkpoints | ![done] | E6 |
+| T5.3 scoring | ![done] | 16 aggregate cases + 5 mismatch cases (≥ 15 required) |
+| T5.4 reports | ![done] | property test R11.2-5 |
+| T5.5 commit + history | ![done] (normal path) | **E1** (crash path) |
+| T5.6 guards | ![done] | E4 |
+| T5.7 reports UI | ![done] | E2 |
+| T5.8 calibration | ![wait] harness only | E3 |
 
 ---
 
@@ -49,10 +49,10 @@ There is **one real gap (E1)**: the crash-recovery half of the commit protocol i
 ### E2 — Medium: answers held for manual review show as "unanswered" whenever anything else is sent
 - **Where:** `topics/select.go` puts oversized or binary answers in `sel.Review`. `commit.go:carried` then records them as `unanswered` (score 0). The UI (`itemStatusLabels`) has no "needs review" label.
 - **What happens:** the 422 message names the review count only when *nothing* is sent. If one other answer is sent, a 2 MB answer silently counts as 0 and is labeled «بدون پاسخ» (unanswered). That contradicts R3.4/RK17 («نیازمند بازبینی دستی», needs manual review).
-- **Fix:** store the review reason on the item: either a `needs_review` flag in `attempt_items.flags`, which already exists, or a distinct status. Show it with the existing «⚠ نیازمند بازبینی» badge. The score can stay 0.
+- **Fix:** store the review reason on the item: either a `needs_review` flag in `attempt_items.flags`, which already exists, or a distinct status. Show it with the existing «![warn] نیازمند بازبینی» badge. The score can stay 0.
 
 ### E3 — Medium: T5.8 acceptance is not met yet
-- The harness exists (`calibrate_test.go`, `HUB_CALIBRATE=1`). The criteria are not measured yet: at least 4 of 5 answers inside their expected range, and spread ≤ 15 across 3 repeats. PROGRESS.md marks this `[~]`, which is correct. The current-state row says "Phase 5 complete ✅". Keep the "real T5.8 run deferred" caveat visible there until the run is recorded.
+- The harness exists (`calibrate_test.go`, `HUB_CALIBRATE=1`). The criteria are not measured yet: at least 4 of 5 answers inside their expected range, and spread ≤ 15 across 3 repeats. PROGRESS.md marks this `[~]`, which is correct. The current-state row says "Phase 5 complete ![done]". Keep the "real T5.8 run deferred" caveat visible there until the run is recorded.
 
 ### E4 — Low: the injection guard is a phrase list (already documented)
 - `guard.go` carries a `shortcut:` comment that states the limit. Obfuscated or paraphrased injections pass. This is acceptable under RK5, because the answerer is the user themself and the flag never changes the score. No action needed. Listed so the risk is on record.
@@ -83,3 +83,7 @@ There is **one real gap (E1)**: the crash-recovery half of the commit protocol i
 2. E2. This is small: one flag and one label.
 3. The real T5.8 run, recorded in PROGRESS.md.
 4. E5–E7 when convenient.
+
+[done]: ../icons/circle-check.svg
+[wait]: ../icons/hourglass.svg
+[warn]: ../icons/triangle-alert.svg

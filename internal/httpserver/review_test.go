@@ -59,7 +59,7 @@ func TestReviewSession(t *testing.T) {
 	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/review?topic=1&answer=") || !strings.HasSuffix(loc, "#drill-result") {
 		t.Fatalf("answer from /review: %d %s", rec.Code, loc)
 	}
-	if b = page(strings.TrimSuffix(loc, "#drill-result")); !strings.Contains(b, "✓ درست پیش‌بینی کردی") || !strings.Contains(b, `<a href="/review" class="button primary">بعدی</a>`) {
+	if b = page(strings.TrimSuffix(loc, "#drill-result")); !strings.Contains(b, "</svg> درست پیش‌بینی کردی") || !strings.Contains(b, `<a href="/review" class="button primary">بعدی</a>`) {
 		t.Fatalf("reveal on /review\n%s", b)
 	}
 	// Then the oldest card first, with return=review in its form.

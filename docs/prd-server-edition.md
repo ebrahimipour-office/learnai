@@ -44,14 +44,14 @@ Phase 1 is deliberately small: **accounts, one API key per user, and full isolat
 
 ## 4. Key decisions (recommended defaults)
 
-These are the choices this PRD assumes. Items marked **⚠ confirm** are in §11.
+These are the choices this PRD assumes. Items marked **![warn] confirm** are in §11.
 
 | # | Decision | Why |
 |---|---|---|
 | D1 | **One base folder per user** (`<data>/users/<user-id>/`) containing that user's own `app.db`, `topics/`, `roadmaps/` and `.app/`. A small separate **`accounts.db`** holds users, sessions and encrypted keys. | Reuses the whole existing app unchanged (`fsx.Root` per user, existing migrations, `hub backup`/`rebuild` per user). Isolation comes from the folder boundary, not from adding `user_id` to 30 migrations' worth of tables. |
-| D2 | **API adapters only.** Phase 1 ships the existing `anthropic` adapter, with the key passed per job instead of read from the environment. **⚠ confirm** which other providers are needed. | CLI tools read the host's disk and use one host login: unsafe and not per-user. |
+| D2 | **API adapters only.** Phase 1 ships the existing `anthropic` adapter, with the key passed per job instead of read from the environment. **![warn] confirm** which other providers are needed. | CLI tools read the host's disk and use one host login: unsafe and not per-user. |
 | D3 | **Keys encrypted at rest** (AES-256-GCM, master key from an environment variable or file outside the data folder). Jobs decrypt the key only in memory for the duration of the job. | Jobs run in the background and are retried automatically (`jobs.auto_retry`), so a key held only in the browser session would not work. |
-| D4 | **Invite-only sign-up** in Phase 1: the operator creates users with `hub user add`; optional open sign-up behind a config switch, default off. **⚠ confirm** | Users bring their own key, so AI cost is theirs, but disk and CPU are ours. |
+| D4 | **Invite-only sign-up** in Phase 1: the operator creates users with `hub user add`; optional open sign-up behind a config switch, default off. **![warn] confirm** | Users bring their own key, so AI cost is theirs, but disk and CPU are ours. |
 | D5 | **Server still binds to loopback**, behind a reverse proxy (Caddy or nginx) that terminates TLS. The app gets a configured `public_origin` used for Host/Origin checks. | Keeps the existing "loopback only" rule and the existing middleware; the proxy is the only public listener. |
 | D6 | **Long-lived `server` branch**, with server-only code in new packages (`internal/accounts`, `internal/tenant`) and small, guarded hooks in existing code. `main` is merged into `server` regularly. | Keeps merges from `main` cheap. |
 | D7 | **Answers are written in the browser.** The local app expects the learner to edit `answers/vN/qNN.ext` with their own editor; on a server there is no such access. | Without this, users cannot answer exercises or projects. |
@@ -172,3 +172,5 @@ These are the choices this PRD assumes. Items marked **⚠ confirm** are in §11
 ## 12. Later phases (not in Phase 1)
 
 Email verification and reset, OAuth sign-in, more providers, sandboxed code execution for `run_tests`/drills, a code editor component, admin web UI, usage dashboard, sharing roadmaps between users, Postgres/multi-node if scale needs it.
+
+[warn]: icons/triangle-alert.svg

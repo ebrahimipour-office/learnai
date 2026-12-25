@@ -118,7 +118,7 @@ func TestDrills(t *testing.T) {
 		t.Errorf("correct: box %d due in %d days, want 2 and 8 (Easy, first review)", b, d)
 	}
 	reveal := e.get(strings.TrimSuffix(rec.Header().Get("Location"), "#drill-result")).Body.String()
-	if !strings.Contains(reveal, "✓ درست پیش‌بینی کردی") || !strings.Contains(reveal, "<pre dir=\"ltr\"><code>a  \n&lt;b&gt;x&lt;/b&gt;") || !strings.Contains(reveal, "<strong>defer</strong>") || !strings.Contains(reveal, "۲ تمرین از ۳") {
+	if !strings.Contains(reveal, "</svg> درست پیش‌بینی کردی") || !strings.Contains(reveal, "<pre dir=\"ltr\"><code>a  \n&lt;b&gt;x&lt;/b&gt;") || !strings.Contains(reveal, "<strong>defer</strong>") || !strings.Contains(reveal, "۲ تمرین از ۳") {
 		t.Error("reveal: want the verdict, the escaped real output in LTR, the rendered explanation and drill 1 no longer due")
 	}
 	for _, bad := range []string{"<script>alert", "javascript:alert", "onerror=", "<b>x</b>"} {
@@ -139,7 +139,7 @@ func TestDrills(t *testing.T) {
 	if b, d := state("2"); b != 1 || d != 1 {
 		t.Errorf("wrong: box %d due in %d days, want 1 and 1", b, d)
 	}
-	if reveal := e.get(strings.TrimSuffix(rec.Header().Get("Location"), "#drill-result")).Body.String(); !strings.Contains(reveal, "✗ پیش‌بینی درست نبود") || !strings.Contains(reveal, "خروجی این برنامه ثابت نیست") {
+	if reveal := e.get(strings.TrimSuffix(rec.Header().Get("Location"), "#drill-result")).Body.String(); !strings.Contains(reveal, "</svg> پیش‌بینی درست نبود") || !strings.Contains(reveal, "خروجی این برنامه ثابت نیست") {
 		t.Error("wrong reveal: want the verdict and the real kind")
 	}
 	answer("3", "compile_error", "1", "ignored")

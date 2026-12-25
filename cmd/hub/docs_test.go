@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"maps"
 	"net/url"
 	"os"
@@ -53,7 +54,7 @@ func TestReadmeConfigKeysMatchExample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := regexp.MustCompile("(?s)## ⚙️ Configuration Reference.*?```toml\n(.*?)```").
+	m := regexp.MustCompile("(?s)\n## [^\n]*Configuration Reference.*?```toml\n(.*?)```").
 		FindSubmatch(bytes.ReplaceAll(readme, []byte("\r\n"), []byte("\n"))) // a Windows checkout has CRLF
 	if m == nil {
 		t.Fatal("README has no toml block under the configuration reference")
@@ -91,8 +92,9 @@ func doc(t *testing.T, name string) string {
 }
 
 // githubAnchor is GitHub's heading id: lower case, only letters, marks, numbers, "_", "-" and spaces are
-// kept, and spaces become "-". An emoji goes, but its U+FE0F is a mark and stays.
+// kept, and spaces become "-". Of "<img …> Title" the space before the title is left.
 func githubAnchor(heading string) string {
+	heading = regexp.MustCompile(`<[^>]*>`).ReplaceAllString(heading, "")
 	drop := regexp.MustCompile(`[^\p{L}\p{M}\p{N}_\- ]`)
 	return strings.ReplaceAll(drop.ReplaceAllString(strings.ToLower(heading), ""), " ", "-")
 }
@@ -260,6 +262,45 @@ func TestReadmeNamesNotRecovered(t *testing.T) {
 		}
 		if !known {
 			t.Errorf("rebuild does not recover %q: name it in the README and in this test", entry)
+		}
+	}
+}
+
+// T22.33: the app and the documents use Lucide icons, not emoji, and every icon a document names exists.
+// Arrows and the box drawings of diagrams are text, not emoji.
+func TestIconsNotEmoji(t *testing.T) {
+	emoji := regexp.MustCompile(`[\x{1F000}-\x{1FAFF}\x{231A}-\x{23FF}\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{2139}\x{FE0F}]`)
+	icon := regexp.MustCompile(`(?m)(?:<img src="|^\[\w+\]: )([^" \n]*icons/[\w-]+\.svg)`)
+	inCode := regexp.MustCompile("(?s)```.*?```|`[^`\n]*`")
+	check := func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !slices.Contains([]string{".md", ".go", ".html", ".css", ".js"}, filepath.Ext(p)) {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		s := string(b)
+		if filepath.Ext(p) == ".md" {
+			for _, m := range icon.FindAllStringSubmatch(s, -1) {
+				if _, err := os.Stat(filepath.Join(filepath.Dir(p), m[1])); err != nil {
+					t.Errorf("%s names a missing icon: %s", p, m[1])
+				}
+			}
+			s = inCode.ReplaceAllString(s, "") // an icon cannot be shown in code
+		}
+		if e := emoji.FindString(s); e != "" {
+			t.Errorf("%s has the emoji %q; use an icon (docs/icons, ui.Icon)", p, e)
+		}
+		return nil
+	}
+	md, err := filepath.Glob("../../*.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range append(md, "../../docs", "../../internal", "../../skills", "../../cmd") {
+		if err := filepath.WalkDir(p, check); err != nil {
+			t.Fatal(err)
 		}
 	}
 }
