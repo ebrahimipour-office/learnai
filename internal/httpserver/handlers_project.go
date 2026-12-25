@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -90,7 +91,8 @@ type projectView struct {
 
 type projectFile struct {
 	ID   int64
-	Name string
+	Name string // below the project folder
+	Rel  string
 }
 
 type projectError struct{ Severity, Description, Location string }
@@ -120,8 +122,12 @@ func (a *app) showProject(w http.ResponseWriter, r *http.Request) {
 // fillProject loads the latest project of d's topic; none leaves d.Project nil. A missing or edited
 // spec or report file is the user's business: it shows as d.Error and the rest of the tab still renders.
 func (a *app) fillProject(r *http.Request, d *pageData) error {
+	return a.fillProjectAt(r.Context(), d, 0, 0)
+}
+
+// fillProjectAt is fillProject for one version of the project and one of its gradings; 0 = the latest.
+func (a *app) fillProjectAt(ctx context.Context, d *pageData, version, attempt int64) error {
 	db := a.settings.DB.Reader()
-	ctx := r.Context()
 	var err error
 	if d.GoTopic, err = a.topics.GoTopic(ctx, d.Panel.ID, true); err != nil {
 		return err
@@ -130,7 +136,7 @@ func (a *app) fillProject(r *http.Request, d *pageData) error {
 	var specRel string
 	p := &projectView{}
 	err = db.QueryRowContext(ctx, `SELECT p.id, p.version, f.rel_path FROM projects p JOIN files f ON f.id = p.spec_file
-		WHERE p.topic_id = ? ORDER BY p.version DESC LIMIT 1`, d.Panel.ID).Scan(&pid, &p.Version, &specRel)
+		WHERE p.topic_id = ?1 AND ?2 IN (0, p.version) ORDER BY p.version DESC LIMIT 1`, d.Panel.ID, version).Scan(&pid, &p.Version, &specRel)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -149,7 +155,8 @@ func (a *app) fillProject(r *http.Request, d *pageData) error {
 		if err := rows.Scan(&f.ID, &f.Name); err != nil {
 			return err
 		}
-		rels = append(rels, f.Name)
+		f.Rel = f.Name
+		rels = append(rels, f.Rel)
 		p.Files = append(p.Files, f)
 	}
 	if err := rows.Err(); err != nil {
@@ -180,7 +187,7 @@ func (a *app) fillProject(r *http.Request, d *pageData) error {
 
 	var repRel string
 	err = db.QueryRowContext(ctx, `SELECT f.rel_path FROM project_evaluations e JOIN files f ON f.id = e.report_file
-		WHERE e.project_id = ? ORDER BY e.attempt DESC LIMIT 1`, pid).Scan(&repRel)
+		WHERE e.project_id = ?1 AND ?2 IN (0, e.attempt) ORDER BY e.attempt DESC LIMIT 1`, pid, attempt).Scan(&repRel)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}

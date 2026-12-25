@@ -1,0 +1,171 @@
+{{define "content"}}
+{{$l := .Learner}}{{$v := $l.Topic}}{{$base := $v.Base}}{{$p := .Panel}}
+<nav class="crumbs" aria-label="{{t "admin.crumbs"}}"><a href="/admin">{{t "admin.title"}}</a> › <a href="/admin/users/{{$l.User.ID}}"><bdi>{{$l.User.Email}}</bdi></a> › <a href="/admin/users/{{$l.User.ID}}/courses/{{$l.CourseID}}"><bdi>{{$p.Roadmap}}</bdi></a> › <bdi aria-current="page">{{$p.Title}}</bdi></nav>
+<h1><bdi>{{$p.Title}}</bdi></h1>
+{{template "learner-bar" $l.User.Email}}
+<p class="note"><span class="badge status-{{$p.Status}}">{{statusLabel $p.Status}}</span>{{if eq $p.State "archived"}} <span class="badge">{{t "common.archived"}}</span>{{end}}</p>
+<nav class="tabs" aria-label="{{t "topic.tabs"}}">
+  {{if $p.Source}}<a href="{{$base}}/source"{{if eq $v.Tab "source"}} aria-current="page"{{end}}>{{t "admin.topic.tab.source"}}</a>{{end}}
+  <a href="{{$base}}"{{if eq $v.Tab ""}} aria-current="page"{{end}}>{{t "topic.tab.lesson"}}</a>
+  <a href="{{$base}}/exercises"{{if eq $v.Tab "exercises"}} aria-current="page"{{end}}>{{t "admin.topic.tab.exercises"}}</a>
+  <a href="{{$base}}/results"{{if eq $v.Tab "results"}} aria-current="page"{{end}}>{{t "admin.topic.tab.results"}}</a>
+  {{if $p.Children}}<a href="{{$base}}/project"{{if eq $v.Tab "project"}} aria-current="page"{{end}}>{{t "topic.tab.project"}}</a>{{end}}
+  <a href="{{$base}}/more"{{if eq $v.Tab "more"}} aria-current="page"{{end}}>{{t "admin.topic.tab.more"}}</a>
+</nav>
+{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+{{if eq $v.Tab "source"}}{{template "at-source" .}}
+{{else if eq $v.Tab "exercises"}}{{template "at-exercises" .}}
+{{else if eq $v.Tab "results"}}{{template "at-results" .}}
+{{else if eq $v.Tab "project"}}{{template "at-project" .}}
+{{else if eq $v.Tab "more"}}{{template "at-more" .}}
+{{else}}{{template "at-lesson" .}}{{end}}
+{{end}}
+
+{{/* a learnerText: always escaped, never HTML */}}
+{{define "at-text"}}{{if .Err}}<p class="error" role="alert">{{.Err}}</p>
+{{else if not .Text}}<p class="note">{{t "admin.ex.empty"}}</p>
+{{else if .Prose}}<div class="plain" dir="auto">{{.Text}}</div>
+{{else}}<pre dir="ltr"><code>{{.Text}}</code></pre>{{end}}{{end}}
+
+{{define "at-source"}}<section class="source">
+{{if not .Panel.Source}}<p class="note empty">{{t "admin.source.none"}}</p>
+{{else}}<p class="note">{{t "topic.source.lines" .Panel.Source.Start .Panel.Source.End}}</p>
+{{if not .Error}}<article class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.Lesson}}</article>{{end}}{{end}}
+</section>{{end}}
+
+{{define "at-lesson"}}{{$base := .Learner.Topic.Base}}<section class="lesson">
+{{if not .Panel.Lessons}}<p class="note empty">{{t "topic.nolesson"}}</p>
+{{else}}<div class="tools">
+  <details class="versions"><summary>{{t "topic.versions" (fa (len .Panel.Lessons))}}</summary>
+    <ul>{{range .Panel.Lessons}}
+      <li><a href="{{$base}}?v={{.Version}}"{{if and $.Viewing (eq $.Viewing.Version .Version)}} aria-current="true"{{end}}>{{t "topic.version" (fa .Version)}}</a>
+        {{if .Current}}<span class="badge">{{t "common.current"}}</span>{{end}}
+        <span class="note"><bdi>{{localTime .CreatedAt}}</bdi></span></li>{{end}}
+    </ul>
+  </details>
+  {{if ge (len .TOC) 3}}<details class="toc"><summary>{{t "topic.toc"}}</summary>
+    <ul>{{range .TOC}}<li class="toc-{{.Level}}"><a href="#{{.ID}}"><bdi>{{.Text}}</bdi></a></li>{{end}}</ul>
+  </details>{{end}}
+</div>
+{{with .Viewing}}{{if not .Current}}<p class="note">{{t "topic.oldversion" (fa .Version)}} <a href="{{$base}}">{{t "topic.currentversion"}}</a></p>{{end}}{{end}}
+<article class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.Lesson}}</article>{{end}}
+</section>{{end}}
+
+{{define "at-sets"}}{{$to := printf "%s/%s" .Learner.Topic.Base .Learner.Topic.Tab}}
+  {{if gt (len .Sets) 1}}<details class="versions"><summary>{{t "set.sets" (fa (len .Sets))}}</summary>
+    <ul>{{range .Sets}}
+      <li><a href="{{$to}}?v={{.Version}}"{{if eq $.Set.Version .Version}} aria-current="true"{{end}}>{{t "set.set" .Version}}</a>
+        {{if .Current}}<span class="badge">{{t "common.current"}}</span>{{end}}
+        <span class="note"><bdi>{{localTime .CreatedAt}}</bdi></span></li>{{end}}
+    </ul>
+  </details>{{end}}
+  {{if not .Set.Current}}<p class="note">{{t "set.old" .Set.Version}} <a href="{{$to}}">{{t "set.current"}}</a></p>{{end}}{{end}}
+
+{{define "at-exercises"}}{{$v := .Learner.Topic}}<section class="set">
+{{if not .Set}}<p class="note empty">{{t "set.none"}}</p>
+{{else}}{{template "at-sets" .}}
+  <p class="note">{{t "set.answered" (fa .Answered) (fa (len $v.Answers))}}</p>
+  {{with $v.QuestionsErr}}<p class="error" role="alert">{{.}}</p>{{end}}
+  {{if $v.HintsErr}}<p class="error" role="alert">{{t "admin.ex.hints.err"}}</p>{{end}}
+  {{range $x := $v.Answers}}<section class="exercise" id="{{.ExID}}" aria-labelledby="{{.ExID}}-title">
+    <h2 id="{{.ExID}}-title"><code>{{.ExID}}</code> <bdi>{{.Title}}</bdi></h2>
+    <p><span class="badge status-{{.Status}}">{{answerLabel .Status}}</span> <span class="badge">{{exType .Type}}</span> <span class="badge">{{difficulty .Difficulty}}</span> <span class="note">{{t "set.weight" .Weight}}</span>{{if .Minutes}} <span class="note">{{t "exercise.minutes" (fa .Minutes)}}</span>{{end}}{{if .Broken}} <span class="badge warn">{{t "set.broken"}}</span>{{end}}{{if .External}} <span class="badge warn">{{t "set.external"}}</span>{{end}}</p>
+    {{with .External}}<ul class="note">{{range .}}<li><bdi>{{.Topic}}</bdi> — <bdi>{{.Note}}</bdi></li>{{end}}</ul>{{end}}
+    <div class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.Question}}</div>
+    {{with .AllHints}}<details class="hints"><summary>{{t "admin.ex.hints" (fa (len .)) (fa $x.Revealed)}}</summary>
+      <ol>{{range .}}<li>{{if .Opened}}<span class="badge">{{t "admin.ex.opened"}}</span>{{end}}<div class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.HTML}}</div></li>{{end}}</ol></details>{{end}}
+    <h3>{{if .Shown}}{{t "admin.ex.answer.old" (fa .Shown)}}{{else}}{{t "admin.ex.answer"}}{{end}} <code>{{.File.Name}}</code></h3>
+    {{if and (not .Shown) (eq .Status "unanswered")}}<p class="note">{{t "admin.ex.answer.none"}}</p>{{end}}
+    {{template "at-text" .File}}
+    {{if .Old}}<p class="note">{{t "admin.ex.versions"}}{{range $i, $n := .Old}}{{if $i}} ·{{end}} <a href="{{$v.Base}}/exercises?v={{$.Set.Version}}&amp;ex={{$x.ExID}}&amp;old={{.}}#{{$x.ExID}}"{{if eq . $x.Shown}} aria-current="true"{{end}}>{{fa .}}</a>{{end}}
+      · <a href="{{$v.Base}}/exercises?v={{$.Set.Version}}#{{.ExID}}"{{if not .Shown}} aria-current="true"{{end}}>{{t "admin.ex.current"}}</a></p>{{end}}
+    {{if .NoStarter}}<p class="note">{{t "admin.ex.starter.none"}}</p>{{end}}
+    {{with .Starter}}{{if or .Text .Err}}<details><summary>{{t "admin.ex.starter"}}</summary>{{template "at-text" .}}</details>{{else}}<p class="note">{{t "admin.ex.starter.empty"}}</p>{{end}}{{end}}
+  </section>{{end}}
+{{end}}</section>{{end}}
+
+{{define "at-results"}}{{$v := .Learner.Topic}}<section class="set">
+{{if not .Set}}<p class="note empty">{{t "set.none"}}</p>
+{{else}}{{template "at-sets" .}}
+{{if not .Attempts}}<p class="note empty">{{t "rep.none"}}</p>
+{{else}}{{$to := printf "%s/results?v=%d" $v.Base .Set.Version}}
+  <h2>{{t "rep.history"}}</h2>
+  <table class="grid"><thead><tr><th>{{t "rep.col.attempt"}}</th><th>{{t "rep.col.date"}}</th><th>{{t "rep.col.mode"}}</th><th>{{t "rep.col.score"}}</th><th>{{t "rep.col.answered"}}</th></tr></thead>
+    <tbody>{{range .Attempts}}<tr>
+      <td data-label="{{t "rep.col.attempt"}}"><a href="{{$to}}&amp;attempt={{.No}}"{{if eq $.Attempt.No .No}} aria-current="true"{{end}}>{{t "rep.attempt" (fa .No)}}</a></td>
+      <td data-label="{{t "rep.col.date"}}"><bdi>{{localTime .FinishedAt}}</bdi></td><td data-label="{{t "rep.col.mode"}}">{{evalMode .Mode}}</td>
+      <td data-label="{{t "rep.col.score"}}" class="score">{{num .Score}}</td>
+      <td data-label="{{t "rep.col.answered"}}">{{if .Partial}}<span class="badge warn">{{t "rep.partial" (fa .Answered) (fa .Total)}}</span>{{else}}{{t "project.of" (fa .Answered) (fa .Total)}}{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table>
+  <h2>{{t "rep.attempt.title" (fa .Attempt.No)}} <span class="score">{{num .Attempt.Score}}</span></h2>
+  <table class="grid"><thead><tr><th>{{t "rep.col.id"}}</th><th>{{t "sug.col.title"}}</th><th>{{t "set.col.status"}}</th><th>{{t "rep.col.points"}}</th><th>{{t "rep.col.report"}}</th></tr></thead>
+    <tbody>{{range .AttemptItems}}<tr>
+      <td data-label="{{t "rep.col.id"}}"><code>{{.ExID}}</code></td>
+      <td data-label="{{t "sug.col.title"}}"><bdi>{{.Title}}</bdi>{{template "at-flags" .}}</td>
+      <td data-label="{{t "set.col.status"}}">{{if and .Flags (eq .Status "unanswered")}}{{t "rep.manual"}}{{else}}{{itemStatus .Status}}{{end}}{{if .CarriedFrom}} {{t "rep.carried" .CarriedFrom}}{{end}}</td>
+      <td data-label="{{t "rep.col.points"}}" class="score">{{fa .Score}}{{if .Hints}} <span class="note">{{t "rep.hints" (fa .Hints)}}</span>{{end}}</td>
+      <td data-label="{{t "rep.col.report"}}">{{if .ReportRel}}<a href="{{$to}}&amp;attempt={{$.Attempt.No}}&amp;ex={{.ExID}}#report"{{if and $.ReportItem (eq $.ReportItem.ID .ID)}} aria-current="true"{{end}}>{{t "rep.col.report"}}</a>
+        {{else if .CarriedFrom}}<a href="{{$to}}&amp;attempt={{.CarriedFrom}}&amp;ex={{.ExID}}#report">{{t "rep.report.of" (fa .CarriedFrom)}}</a>{{else}}–{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table>
+  {{with $v.Graded}}{{$x := $.ReportItem}}<section id="report" class="graded" aria-labelledby="report-title">
+    <h2 id="report-title"><code>{{$x.ExID}}</code> <bdi>{{$x.Title}}</bdi> — <span class="score">{{t "project.of" (fa $x.Score) (fa 100)}}</span>{{template "at-flags" $x}}</h2>
+    {{if eq .Current "changed"}}<p class="warn-note" role="note">{{t "admin.results.changed"}} <a href="{{$v.Base}}/exercises?v={{$.Set.Version}}#{{$x.ExID}}">{{t "admin.results.current"}}</a></p>
+    {{else if eq .Current "missing"}}<p class="warn-note" role="note">{{t "admin.results.gone"}}</p>{{end}}
+    <div class="side">
+      <div><h3>{{t "admin.results.question"}}</h3>
+        {{with $v.QuestionsErr}}<p class="error" role="alert">{{.}}</p>{{end}}
+        <div class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.Question}}</div></div>
+      <div><h3>{{t "admin.results.answer"}}</h3>
+        {{if .Err}}<p class="error" role="alert">{{.Err}}</p>{{else}}{{template "at-text" .Answer}}{{end}}</div>
+    </div>
+    {{if not .Err}}<h3>{{t "admin.results.feedback"}}</h3>
+    <article class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.Feedback}}</article>{{end}}
+    {{with $.Questions}}<h3>{{t "admin.results.questions"}}</h3>{{template "qa-items" .}}{{end}}
+  </section>{{end}}
+{{end}}{{end}}</section>{{end}}
+
+{{define "at-flags"}}{{if .Flags}} <span class="badge warn">{{t "rep.flag"}}</span>{{end}}{{range .Flags}}{{if eq . "compile_failed"}} <span class="badge warn">{{t "rep.flag.compile"}}</span>{{else if eq . "tests_failed"}} <span class="badge warn">{{t "rep.flag.tests"}}</span>{{end}}{{end}}{{end}}
+
+{{define "at-project"}}{{$v := .Learner.Topic}}<section class="project">
+{{with .Project}}{{$p := .}}
+  <h2>{{t "admin.project.runs"}}</h2>
+  <table class="grid"><thead><tr><th>{{t "admin.project.version"}}</th><th>{{t "rep.col.attempt"}}</th><th>{{t "rep.col.points"}}</th><th>{{t "rep.col.date"}}</th></tr></thead>
+    <tbody>{{range $v.Runs}}<tr>
+      <td data-label="{{t "admin.project.version"}}"><a href="{{$v.Base}}/project?v={{.Version}}{{if .Attempt}}&amp;attempt={{.Attempt}}{{end}}"{{if and (eq .Version $p.Version) (or (not $p.Report) (eq .Attempt $p.Report.Attempt))}} aria-current="true"{{end}}>{{t "topic.version" (fa .Version)}}</a></td>
+      <td data-label="{{t "rep.col.attempt"}}">{{if .Attempt}}{{fa .Attempt}}{{else}}{{t "admin.project.ungraded"}}{{end}}</td>
+      <td data-label="{{t "rep.col.points"}}">{{if .Attempt}}<span class="score">{{fa .Score}}</span>{{else}}–{{end}}</td>
+      <td data-label="{{t "rep.col.date"}}"><bdi>{{localTime .At}}</bdi></td>
+    </tr>{{end}}</tbody>
+  </table>
+  <h2>{{t "topic.tab.project"}} <span class="note">{{t "topic.version" (fa .Version)}}</span></h2>
+  {{with .Brief}}<article class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.}}</article>{{end}}
+  <h3>{{t "project.files"}}</h3>
+  {{range $v.Files}}<details><summary><bdi dir="ltr">{{.Name}}</bdi></summary>{{template "at-text" .}}</details>{{end}}
+  {{template "project-report" .}}
+{{else}}<p class="note empty">{{t "project.none"}}</p>{{end}}
+</section>{{end}}
+
+{{define "at-more"}}{{$v := .Learner.Topic}}<section>
+  <h2>{{t "admin.more.lessonqa"}}</h2>
+  {{if .Questions}}{{template "qa-items" .Questions}}{{else}}<p class="note">{{t "admin.more.qa.none"}}</p>{{end}}
+  {{with $v.ReportQs}}<h2>{{t "admin.more.reportqa"}}</h2>
+  {{range .}}<details class="qa-item"><summary><bdi>{{.Question}}</bdi> <span class="note">· <bdi>{{localTime .CreatedAt}}</bdi></span></summary>
+    <p class="note"><a href="{{$v.Base}}/results?v={{.SetVersion}}&amp;attempt={{.AttemptNo}}&amp;ex={{.ExID}}#report">{{t "admin.more.qa.at" .SetVersion (fa .AttemptNo) .ExID}}</a></p>
+    <div class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.Answer}}</div></details>{{end}}{{end}}
+  {{if .QAMore}}<p><a href="{{$v.Base}}/more?qa=all">{{t "topic.qa.all"}}</a></p>{{end}}
+
+  <h2>{{t "admin.more.note"}}</h2>
+  {{with $v.Note}}{{template "at-text" .}}{{else}}<p class="note">{{t "admin.more.note.none"}}</p>{{end}}
+
+  <h2>{{t "recall.title"}}</h2>
+  {{if .Recalls}}{{template "recall-items" .Recalls}}{{else}}<p class="note">{{t "admin.more.recall.none"}}</p>{{end}}
+
+  <h2>{{t "admin.more.cards"}}</h2>
+  {{if or .Deck.Total $v.CardStats.Reviews}}<dl>
+    <dt>{{t "admin.more.cards.total"}}</dt><dd>{{fa .Deck.Total}}</dd>
+    <dt>{{t "admin.more.cards.due"}}</dt><dd>{{fa (len .Deck.Due)}}</dd>
+    <dt>{{t "admin.more.cards.kept"}}</dt><dd>{{with $v.CardStats}}{{if .Reviews}}{{t "admin.more.cards.reviews" (pct .Known .Reviews) (fa .Known) (fa .Reviews)}}{{else}}–{{end}}{{end}}</dd>
+  </dl>{{else}}<p class="note">{{t "admin.more.cards.none"}}</p>{{end}}
+</section>{{end}}

@@ -201,28 +201,36 @@ func Report(in ReportInput) ([]byte, schema.ResultItem, []string) {
 
 // RawAnswer returns the answer bytes embedded in a report built by Report.
 func RawAnswer(report []byte) ([]byte, bool) {
+	answer, _, ok := SplitReport(report)
+	return answer, ok
+}
+
+// SplitReport returns the answer embedded in a report built by Report, and what follows it: the score,
+// the criteria and the feedback.
+func SplitReport(report []byte) (answer, feedback []byte, ok bool) {
 	i := bytes.Index(report, []byte(rawMarker))
 	if i < 0 {
-		return nil, false
+		return nil, nil, false
 	}
 	rest := report[i:]
 	nl := bytes.IndexByte(rest, '\n')
 	if nl < 0 {
-		return nil, false
+		return nil, nil, false
 	}
 	rest = rest[nl+1:]
 	nl = bytes.IndexByte(rest, '\n')
 	if nl < 0 {
-		return nil, false
+		return nil, nil, false
 	}
 	f := rest[:nl]
 	body := rest[nl+1:]
 	// fence() is longer than any backtick run in the answer, so the first closing fence is ours.
-	end := bytes.Index(body, append(append([]byte("\n"), f...), '\n'))
+	closing := append(append([]byte("\n"), f...), '\n')
+	end := bytes.Index(body, closing)
 	if end < 0 {
-		return nil, false
+		return nil, nil, false
 	}
-	return body[:end], true
+	return body[:end], body[end+len(closing):], true
 }
 
 // Summary builds summary.md: topic score, the «ناقص» label and the exercise table.

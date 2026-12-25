@@ -193,6 +193,29 @@ const qaShown = 30
 
 // fillLesson renders the version in ?v= (default: current). The file is the user's, so it may be gone or edited.
 func (a *app) fillLesson(r *http.Request, d *pageData) {
+	pickLesson(r, d)
+	if d.Viewing == nil {
+		return
+	}
+	a.fillQuestions(r, d)
+	var err error
+	if d.Recalls, err = recall.List(r.Context(), a.settings.DB.Reader(), d.Panel.ID, 5); err != nil {
+		slog.Error("loading recalls", "topic", d.Panel.ID, "error", err)
+	}
+	if d.Deck, err = a.topics.Deck(r.Context(), d.Panel.ID, time.Now()); err != nil {
+		slog.Error("loading flashcards", "topic", d.Panel.ID, "error", err)
+	}
+	if d.Deck != nil {
+		for _, c := range d.Deck.Due {
+			d.Cards = append(d.Cards, cardRow{c.ID, c.Box, c.From, render.Markdown([]byte(c.Front)), render.Markdown([]byte(c.Back))})
+		}
+	}
+	a.fillDrills(r, d)
+	a.readLesson(d)
+}
+
+// pickLesson sets the version in ?v=, by default the current one.
+func pickLesson(r *http.Request, d *pageData) {
 	want, _ := strconv.ParseInt(r.URL.Query().Get("v"), 10, 64)
 	for i := range d.Panel.Lessons {
 		v := &d.Panel.Lessons[i]
@@ -201,9 +224,10 @@ func (a *app) fillLesson(r *http.Request, d *pageData) {
 			break
 		}
 	}
-	if d.Viewing == nil {
-		return
-	}
+}
+
+// fillQuestions loads the questions about the lesson: the newest ones, or all with ?qa=all.
+func (a *app) fillQuestions(r *http.Request, d *pageData) {
 	limit := qaShown + 1 // one extra tells whether «نمایش همه» is needed
 	if r.URL.Query().Get("qa") == "all" {
 		limit = -1
@@ -218,18 +242,9 @@ func (a *app) fillLesson(r *http.Request, d *pageData) {
 	for _, q := range qs {
 		d.Questions = append(d.Questions, qaRow{q.Question, q.CreatedAt, q.Version, render.Markdown([]byte(q.AnswerMD))})
 	}
-	if d.Recalls, err = recall.List(r.Context(), a.settings.DB.Reader(), d.Panel.ID, 5); err != nil {
-		slog.Error("loading recalls", "topic", d.Panel.ID, "error", err)
-	}
-	if d.Deck, err = a.topics.Deck(r.Context(), d.Panel.ID, time.Now()); err != nil {
-		slog.Error("loading flashcards", "topic", d.Panel.ID, "error", err)
-	}
-	if d.Deck != nil {
-		for _, c := range d.Deck.Due {
-			d.Cards = append(d.Cards, cardRow{c.ID, c.Box, c.From, render.Markdown([]byte(c.Front)), render.Markdown([]byte(c.Back))})
-		}
-	}
-	a.fillDrills(r, d)
+}
+
+func (a *app) readLesson(d *pageData) {
 	m, err := a.md.get(d.Viewing.RelPath)
 	if err != nil {
 		slog.Warn("reading lesson file", "path", d.Viewing.RelPath, "error", err)

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -161,6 +162,32 @@ func (a *app) saveEditor(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, f.back(), http.StatusSeeOther)
 }
 
+// answerHistory lists the numbers of the earlier versions replaceAnswer kept of rel, oldest first.
+func (a *app) answerHistory(rel, hist string) []int {
+	es, err := fs.ReadDir(a.root.FS(), hist)
+	if err != nil { // no folder = never saved in the browser
+		return nil
+	}
+	var out []int
+	for _, e := range es {
+		ext := path.Ext(rel)
+		num, ok := strings.CutPrefix(e.Name(), strings.TrimSuffix(path.Base(rel), ext)+".")
+		if num, ok2 := strings.CutSuffix(num, ext); ok && ok2 && e.Type().IsRegular() {
+			if n, err := strconv.Atoi(num); err == nil && historyRel(rel, hist, n) == hist+"/"+e.Name() {
+				out = append(out, n)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// historyRel is where version n of rel is kept.
+func historyRel(rel, hist string, n int) string {
+	ext := path.Ext(rel)
+	return fmt.Sprintf("%s/%s.%04d%s", hist, strings.TrimSuffix(path.Base(rel), ext), n, ext)
+}
+
 // writeAnswer is fsx.Root.WriteNew; tests replace it to make a save fail.
 var writeAnswer = (*fsx.Root).WriteNew
 
@@ -178,7 +205,7 @@ func (a *app) replaceAnswer(rel, hist, data string) error {
 		}
 	}
 	for ; ; n++ {
-		to := fmt.Sprintf("%s/%s.%04d%s", hist, stem, n, ext)
+		to := historyRel(rel, hist, n)
 		if a.root.Exists(to) {
 			continue
 		}

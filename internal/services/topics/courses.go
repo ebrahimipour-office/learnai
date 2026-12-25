@@ -49,6 +49,19 @@ func (s *Service) HasCourse(ctx context.Context, id int64) (ok bool, err error) 
 	return ok, err
 }
 
+// HasTopic tells whether the topic is one of the course's.
+func (s *Service) HasTopic(ctx context.Context, course, topic int64) (ok bool, err error) {
+	err = s.db.Reader().QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM topics WHERE id = ? AND roadmap_id = ?)`, topic, course).Scan(&ok)
+	return ok, err
+}
+
+// TopicRecall counts all card reviews of a topic, retired cards included and relearning steps not, as CardStats does.
+func (s *Service) TopicRecall(ctx context.Context, topicID int64) (c CardStat, err error) {
+	err = s.db.Reader().QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(v.knew), 0) FROM card_reviews v
+		JOIN flashcards f ON f.id = v.card_id WHERE f.topic_id = ? AND v.relearn = 0`, topicID).Scan(&c.Reviews, &c.Known)
+	return c, err
+}
+
 // Courses lists the courses, newest activity first, then those without any by import date.
 func (s *Service) Courses(ctx context.Context, masteryAt float64) ([]Course, error) {
 	tree, _, _, err := s.List(ctx, Filter{Archived: true, MasteryAt: masteryAt})

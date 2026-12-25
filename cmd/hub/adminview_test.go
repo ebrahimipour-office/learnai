@@ -247,12 +247,16 @@ func TestAdminViewChangesNothing(t *testing.T) {
 	boss := signIn(t, h, acc, "boss@x.org")
 	id := addUser(t, acc, "u@x.org")
 	db := openClosed(t, m.dir(id))
-	seedWork(t, m.dir(id), db)
+	seedTopicWork(t, m.dir(id), db, "")
 	mustExec(t, db.Writer(), `INSERT INTO jobs (kind, scope_key, topic_id, status) VALUES ('lesson', 'topic:2', 2, 'queued')`)
 	db.Close() // everything is in app.db now, so its bytes are the whole database
 	before := folder(t, m.dir(id))
 
-	for _, p := range []string{"", "/courses/1", "/courses/2"} {
+	pages := []string{"", "/courses/1", "/courses/2"}
+	for _, tab := range topicTabs {
+		pages = append(pages, topicURL+tab)
+	}
+	for _, p := range pages {
 		if w := boss.do("GET", userPath(id)+p, nil); w.Code != 200 {
 			t.Fatalf("%s: %d", p, w.Code)
 		}
@@ -296,7 +300,7 @@ func TestAdminViewNeedsAudit(t *testing.T) {
 	seedWork(t, m.dir(id), db)
 	db.Close()
 
-	pages := []string{userPath(id), userPath(id) + "/courses/1"}
+	pages := []string{userPath(id), userPath(id) + "/courses/1", userPath(id) + topicURL}
 	for range 2 {
 		for _, p := range pages {
 			if w := boss.do("GET", p, nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Go &lt;web&gt;") {
@@ -305,7 +309,7 @@ func TestAdminViewNeedsAudit(t *testing.T) {
 		}
 	}
 	vs := views(t, acc) // newest first
-	if len(vs) != 2 || vs[1].Course != 0 || vs[0].Course != 1 || vs[0].Topic != 0 || vs[0].Target != id || vs[0].Actor != bossID {
+	if len(vs) != 3 || vs[2].Course != 0 || vs[1].Course != 1 || vs[1].Topic != 0 || vs[0].Course != 1 || vs[0].Topic != 1 || vs[0].Target != id || vs[0].Actor != bossID {
 		t.Fatalf("views: %+v", vs)
 	}
 

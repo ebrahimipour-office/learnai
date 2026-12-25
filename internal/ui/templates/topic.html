@@ -168,7 +168,7 @@
     <button type="submit"{{if or .Panel.Busy $.KeyBanner}} disabled{{end}}{{if not .Project}} class="primary"{{end}}>{{if .Project}}{{t "project.again"}}{{else}}{{t "project.make"}}{{end}}</button>
     <span class="hint">{{if .Project}}{{t "project.again.hint"}}{{else}}{{t "project.make.hint"}}{{end}}</span>
   {{template "key-link" $}}</form>{{else}}<p class="note">{{t "msg.project.go_only"}}</p>{{end}}
-  {{with .Project}}{{$p := .}}
+  {{with .Project}}
   <p class="note">{{t "topic.version" (fa .Version)}}{{with .Dir}} · {{t "project.dir"}} <code dir="ltr">{{.}}</code>{{end}}</p>
   {{with .Brief}}<article class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.}}</article>{{end}}
   <h3>{{t "project.files"}}</h3>
@@ -178,29 +178,7 @@
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="tab" value="project">
     <button type="submit" class="primary"{{if or $.Panel.Busy $.KeyBanner}} disabled{{end}}>{{t "project.evaluate"}}</button>{{template "key-link" $}}
   </form>
-  {{with .Report}}<section class="project-report" aria-labelledby="project-report-title">
-    <h3 id="project-report-title">{{t "project.result"}} <span class="note">{{t "project.attempt" (fa .Attempt)}}</span></h3>
-    <p><strong>{{t "project.score" (fa .Score)}}</strong>{{if not .Tested}} <span class="badge">{{t "project.untested"}}</span>{{end}}</p>
-    <dl>
-      <dt>{{t "project.tests"}}</dt>
-      <dd>{{if .Tested}}<meter min="0" max="{{.TestsTotal}}" value="{{.TestsPassed}}" aria-hidden="true"></meter> {{t "project.tests.passed" (fa .TestsPassed) (fa .TestsTotal)}}
-        {{else}}{{t "project.tests.skip"}}{{with .TestsSkip}} <bdi>{{.}}</bdi>{{end}}{{end}}</dd>
-      <dt>{{if .Tested}}{{t "project.ai.40"}}{{else}}{{t "project.ai.all"}}{{end}}</dt>
-      <dd>{{t "project.ai.points" (fa (index $p.AIPoints 0)) (fa (index $p.AIPoints 1))}}</dd>
-    </dl>
-    {{if .Tests}}<table class="grid"><caption>{{t "project.tests.caption"}}</caption><thead><tr><th>{{t "project.col.test"}}</th><th>{{t "project.col.result"}}</th></tr></thead><tbody>
-      {{range .Tests}}<tr><td><bdi dir="ltr">{{.Name}}</bdi></td>
-        <td>{{if eq .Status "pass"}}{{t "project.pass"}}{{else if eq .Status "fail"}}{{t "project.fail"}}{{else if eq .Status "skip"}}{{t "project.skip"}}{{else}}{{t "project.notrun"}}{{end}}
-          {{with .Output}}<details><summary>{{t "project.output"}}</summary><pre dir="ltr">{{.}}</pre></details>{{end}}</td></tr>{{end}}
-    </tbody></table>{{end}}
-    {{with .TestsOutput}}<details><summary>{{t "project.gotest"}}</summary><pre dir="ltr">{{.}}</pre></details>{{end}}
-    {{if .Criteria}}<table class="grid"><caption>{{t "project.criteria"}}</caption><thead><tr><th>{{t "project.col.criterion"}}</th><th>{{t "project.col.points"}}</th><th>{{t "project.col.comment"}}</th></tr></thead><tbody>
-      {{range .Criteria}}<tr><td><bdi>{{.ID}}</bdi></td><td>{{t "project.of" (fa .Awarded) (fa .Max)}}</td><td dir="auto">{{.Comment}}</td></tr>{{end}}
-    </tbody></table>{{end}}
-    {{with $p.Errors}}<h4>{{t "project.errors"}}</h4><ul>{{range .}}<li dir="auto"><span class="badge">{{if eq .Severity "critical"}}{{t "project.sev.critical"}}{{else if eq .Severity "major"}}{{t "project.sev.major"}}{{else}}{{t "project.sev.minor"}}{{end}}</span> {{.Description}}{{with .Location}} <span class="note">(<bdi>{{.}}</bdi>)</span>{{end}}</li>{{end}}</ul>{{end}}
-    {{with .Strengths}}<h4>{{t "project.strengths"}}</h4><ul>{{range .}}<li dir="auto">{{.}}</li>{{end}}</ul>{{end}}
-    {{with $p.Notes}}<h4>{{t "project.notes"}}</h4><article class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.}}</article>{{end}}
-  </section>{{end}}
+  {{template "project-report" .}}
   {{else}}<p class="note empty">{{t "project.none"}}</p>{{end}}
 </section>{{end}}
 
@@ -286,11 +264,6 @@
 {{end}}
 {{end}}
 
-{{define "qa-items"}}{{range $i, $q := .}}<details class="qa-item"{{if eq $i 0}} open{{end}}>
-  <summary><bdi>{{.Question}}</bdi> <span class="note">· {{t "topic.version" (fa .Version)}} · <bdi>{{localTime .CreatedAt}}</bdi></span></summary>
-  <div class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.Answer}}</div>
-</details>{{end}}{{end}}
-
 {{/* T10.13: htmx takes a top-level <title> from a fragment, so the ⏳ prefix follows the job */}}
 {{/* F-25: on the lesson tab every section slot is refreshed, so a card never stays behind in the wrong one */}}
 {{define "job-response"}}<title>{{.Title}} · Learning Hub</title>{{template "job-area" .}}{{if not .Tab}}
@@ -324,12 +297,7 @@
       <span class="hint">{{t "recall.hint"}}</span>
     </form>
     <div id="recall-status" class="job-status" aria-live="polite">{{if eq $.Section "recall"}}{{template "job-status" $}}{{end}}</div>
-    {{range $i, $r := .Recalls}}<details class="qa-item"{{if eq $i 0}} open{{end}}>
-      <summary>{{t "recall.coverage" (fa $r.Percent) (fa $r.Covered) (fa $r.Total)}} <span class="note">· <bdi>{{$r.File}}</bdi> · {{t "topic.version" (fa $r.Version)}} · <bdi>{{localTime $r.CreatedAt}}</bdi></span></summary>
-      <meter min="0" max="100" value="{{$r.Percent}}" aria-hidden="true"></meter>
-      {{with $r.Missed}}<p>{{t "recall.missed"}}</p><ul>{{range .}}<li><bdi>{{.}}</bdi></li>{{end}}</ul>{{end}}
-      {{with $r.Misconceptions}}<p>{{t "recall.misconceptions"}}</p><ul>{{range .}}<li><bdi>{{.}}</bdi></li>{{end}}</ul>{{end}}
-    </details>{{end}}
+    {{template "recall-items" .Recalls}}
   </section>{{end}}
 {{define "sec-cards"}}  {{with .Deck}}<section id="cards" class="qa" aria-labelledby="cards-title"{{if $.Swap}} hx-swap-oob="true"{{end}}>
     <h2 id="cards-title">{{t "topic.cards"}}</h2>

@@ -59,6 +59,8 @@ func (a *app) adminRoutes(mux *http.ServeMux) {
 	am.HandleFunc("GET /admin/audit", a.showAudit)
 	am.HandleFunc("GET /admin/users/{id}", a.showLearner)
 	am.HandleFunc("GET /admin/users/{id}/courses/{course}", a.showLearnerCourse)
+	am.HandleFunc("GET /admin/users/{id}/courses/{course}/topics/{topic}", a.showLearnerTopic)
+	am.HandleFunc("GET /admin/users/{id}/courses/{course}/topics/{topic}/{tab}", a.showLearnerTopic)
 	am.HandleFunc("POST /admin/invite", a.adminInvite)
 	am.HandleFunc("POST /admin/users/{id}/{action}", a.adminAction)
 	gate := func(w http.ResponseWriter, r *http.Request) {

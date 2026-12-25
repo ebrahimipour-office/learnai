@@ -281,7 +281,7 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 			return itemData{TopicID: topicID, CSRF: csrf, Return: ret, X: x}
 		},
 	}
-	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync", "batch", "review", "insights", "jobs", "login", "forgot", "invite", "account", "aikey", "editor", "admin", "adminuser", "admincourse", "audit"} {
+	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync", "batch", "review", "insights", "jobs", "login", "forgot", "invite", "account", "aikey", "editor", "admin", "adminuser", "admincourse", "admintopic", "audit"} {
 		a.pages[p] = template.Must(template.New(p).Funcs(funcs).ParseFS(ui.FS, "templates/layout.html", "templates/items.html", "templates/"+p+".html"))
 	}
 	var cal string

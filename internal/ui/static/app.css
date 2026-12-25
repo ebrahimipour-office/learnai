@@ -207,6 +207,14 @@ ol.tree-rows .depth-5 { padding-inline-start: 5rem; }
 .crumbs { margin-top: 1rem; color: var(--muted); }
 .learner-bar { background: var(--accent-soft); border-inline-start: 3px solid var(--accent); padding: .5rem .75rem; }
 .course-topics .group th { text-align: start; font-weight: 800; }
+/* T25.3: topic page. .plain is the learner's own text, shown as typed */
+.plain { white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; padding: .75rem 1rem; background: var(--surface-2); border-inline-start: 3px solid var(--line); }
+.exercise, .graded { border-top: 1px solid var(--line); margin-top: 1.5rem; }
+.warn-note { border-inline-start: 3px solid var(--warn); padding: .5rem .75rem; background: var(--surface-2); }
+.side { display: grid; gap: 0 2rem; }
+.side > div { min-width: 0; }
+@media (min-width: 60rem) { .side { grid-template-columns: 1fr 1fr; } }
+.learner-bar ~ section a[aria-current=true] { font-weight: 700; }
 @media (min-width: 40.01rem) { /* on a phone the rows are cards */
   main table.course-topics .depth-1 { padding-inline-start: 1.5rem; } main table.course-topics .depth-2 { padding-inline-start: 2.5rem; }
   main table.course-topics .depth-3 { padding-inline-start: 3.5rem; } main table.course-topics .depth-4 { padding-inline-start: 4.5rem; }

@@ -37,6 +37,35 @@ func (s *Service) Questions(ctx context.Context, topicID, itemID int64, limit in
 	return out, rows.Err()
 }
 
+// ReportQuestion is a question about an exercise's report, with where that report is.
+type ReportQuestion struct {
+	Question
+	SetVersion, AttemptNo int64
+	ExID                  string
+}
+
+// ReportQuestions lists the newest limit questions about any report of the topic, newest first; limit < 0 = all.
+func (s *Service) ReportQuestions(ctx context.Context, topicID int64, limit int) ([]ReportQuestion, error) {
+	rows, err := s.db.Reader().QueryContext(ctx, `SELECT q.question, q.answer_md, v.version, q.created_at, es.version, a.attempt_no, e.ex_id
+		FROM lesson_qa q JOIN lesson_versions v ON v.id = q.lesson_version_id
+			JOIN attempt_items i ON i.id = q.attempt_item_id JOIN attempts a ON a.id = i.attempt_id
+			JOIN exercises e ON e.id = i.exercise_id JOIN exercise_sets es ON es.id = e.set_id
+		WHERE q.topic_id = ? ORDER BY q.id DESC LIMIT ?`, topicID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ReportQuestion
+	for rows.Next() {
+		var q ReportQuestion
+		if err := rows.Scan(&q.Question.Question, &q.AnswerMD, &q.Version, &q.CreatedAt, &q.SetVersion, &q.AttemptNo, &q.ExID); err != nil {
+			return nil, err
+		}
+		out = append(out, q)
+	}
+	return out, rows.Err()
+}
+
 // ReportItem is an attempt item that has its own report file (T18.4).
 type ReportItem struct {
 	ID, SetVersion, AttemptNo int64

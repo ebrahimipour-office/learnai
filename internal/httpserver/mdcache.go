@@ -47,6 +47,20 @@ func (a *app) fileError(err error, missingKey, rel string) string {
 	return a.t(missingKey, rel)
 }
 
+// read returns a file's bytes with the errors of get: no page shows more than max bytes of a file.
+func (c *mdCache) read(rel string) ([]byte, error) {
+	f, err := c.root.Open(rel)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, c.max+1))
+	if err == nil && int64(len(b)) > c.max {
+		return nil, errTooLarge
+	}
+	return b, err
+}
+
 // get returns the rendered file. Errors are fs errors (missing file) or errTooLarge.
 func (c *mdCache) get(rel string) (rendered, error) {
 	f, err := c.root.Open(rel)
