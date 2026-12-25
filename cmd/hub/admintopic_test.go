@@ -323,3 +323,25 @@ func TestAdminTopicEscapes(t *testing.T) {
 		}
 	}
 }
+
+// The answer count of the course page with an oversized answer and without the folder, and the storage number,
+// which is measured once a minute (T25.4).
+func TestAdminCourseCounts(t *testing.T) {
+	m, _, boss, id := adminOver(t, "")
+	path := userPath(id) + "/courses/1"
+	count := func(n string) string { return i18n.T("en", "admin.topic.of", n, "2") }
+	has(t, "one answer", boss.page(path), count("1"))
+	n, err := m.UserNumbers(t.Context(), id)
+	if err != nil || n.Used == 0 {
+		t.Fatalf("used %d, %v", n.Used, err)
+	}
+	put(t, m.dir(id), "exercises/set-01/q02.go", "answered")
+	has(t, "two answers", boss.page(path), count("2"))
+	put(t, m.dir(id), "exercises/set-01/q02.go", strings.Repeat("x", 2<<20))
+	has(t, "a huge answer", boss.page(path), count("1"))
+	if again, _ := m.UserNumbers(t.Context(), id); again.Used != n.Used {
+		t.Errorf("the folder was measured again: %d, then %d", n.Used, again.Used)
+	}
+	os.RemoveAll(filepath.Join(m.dir(id), "topics/01-vars/exercises/set-01"))
+	has(t, "no folder", boss.page(path), count("0"))
+}

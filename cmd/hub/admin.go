@@ -17,10 +17,16 @@ import (
 
 // The manager is httpserver.AdminSource. Nothing here opens a tenant, which would start the user's jobs.
 
-// UserNumbers reads the user's folder.
-// shortcut: walks the whole folder on every view of /admin, cache it if the page gets slow (S17 measures 200 users).
+// UserNumbers reads the user's folder. The storage number can be a minute old, as on the user's settings page.
+// shortcut: the first view of /admin in a minute walks every folder, one by one (S17 measures 200 users).
 func (m *manager) UserNumbers(ctx context.Context, id int64) (n httpserver.UserNumbers, err error) {
-	q := &quota{dir: m.dir(id), limit: func() int64 { return m.sm.Accounts.Quota(id, m.cfg.Server.DiskQuotaMB) << 20 }}
+	m.mu.Lock()
+	q := m.sizes[id]
+	if q == nil {
+		q = &quota{dir: m.dir(id), limit: func() int64 { return m.sm.Accounts.Quota(id, m.cfg.Server.DiskQuotaMB) << 20 }}
+		m.sizes[id] = q
+	}
+	m.mu.Unlock()
 	n.Used, n.Limit = q.usage()
 	cfg := m.cfg
 	cfg.BaseDir = m.dir(id)

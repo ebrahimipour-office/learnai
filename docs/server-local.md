@@ -97,6 +97,18 @@ Passed on 2026-12-25 on Windows with Caddy and a stand-in for the Anthropic API,
 - [x] `/admin` and `/admin/audit`, with links shown once (T24.4)
 - [x] Import a full backup from the local app into an empty account (T24.7)
 
+The admin's view of learners' work (T25.4) passed on 2026-12-25 in the same setup, in Persian and English, at desktop width
+and 390 px:
+
+- [x] From `/admin` by links to every answer and its feedback; answers, feedback, scores and lessons equal the learner's own pages (AC-24)
+- [x] 404 on every one of these addresses for a normal user and for a former admin, and for IDs of another user (AC-25)
+- [x] After opening every page of a disabled user with a queued job: database and files unchanged, job still queued, nothing sent to the provider (AC-26)
+- [x] No key, last digits, session or link hash, raw log or server path on any page (AC-27)
+- [x] One audit row per page and hour; with the audit table gone, a 500 page without content (AC-28)
+- [x] HTML and script in lessons, answers, notes and questions show as text (AC-29)
+- [x] Speed, for a user with 1,000 topics, 6,000 answers and 100 attempts on one topic: course page 0.6 – 0.85 s (median; one
+  request took 1.05 s), user page 0.05 s (0.75 s when the storage number is measured again), topic page below 0.1 s
+
 Still to do, with a real Anthropic key:
 
 - [ ] Accept Caddy's certificate in your own browser and open the app without a warning

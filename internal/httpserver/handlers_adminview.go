@@ -5,8 +5,11 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"path"
 	"slices"
 	"strconv"
+	"sync"
+	"sync/atomic"
 
 	"learninghub/internal/accounts"
 	"learninghub/internal/fsx"
@@ -172,23 +175,58 @@ func (a *app) showLearnerCourse(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	p := &learnerPage{User: adminUser{User: u}, Course: &cs[i], Rows: la.courseRows(nil, cs[i].Items, stats, 0)}
+	p := &learnerPage{User: adminUser{User: u}, Course: &cs[i], Rows: courseRows(nil, cs[i].Items, stats, 0)}
+	la.countAnswers(p.Rows)
 	a.render(w, http.StatusOK, "admincourse", "layout", &pageData{Title: cs[i].Title, Learner: p})
 }
 
-// courseRows flattens the course tree and counts the answers as the learner's answers tab does.
-func (a *app) courseRows(out []courseRow, items []*topics.Node, stats map[int64]*topics.TopicStat, depth int) []courseRow {
+// courseRows flattens the course tree.
+func courseRows(out []courseRow, items []*topics.Node, stats map[int64]*topics.TopicStat, depth int) []courseRow {
 	for _, n := range items {
 		row := courseRow{Node: n, Depth: min(depth, 5)}
 		if n.Kind == "topic" {
 			row.Stat = *cmp.Or(stats[n.ID], &topics.TopicStat{})
-			for _, x := range row.Stat.Answers {
-				if a.answerStatus(&x) == topics.AnswerDone { // without EvaluatedSHA a changed answer is "done" too
-					row.Answered++
-				}
-			}
 		}
-		out = a.courseRows(append(out, row), n.Items, stats, depth+1)
+		out = courseRows(append(out, row), n.Items, stats, depth+1)
 	}
 	return out
+}
+
+// countAnswers counts the answers as the learner's answers tab does. A big course has thousands of files, so
+// each folder is opened once and a few topics are read at a time; more than four at a time is not faster (T25.4).
+func (a *app) countAnswers(rows []courseRow) {
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(4, len(rows)) {
+		wg.Go(func() {
+			for i := next.Add(1) - 1; i < int64(len(rows)); i = next.Add(1) - 1 {
+				rows[i].Answered = a.answered(rows[i].Stat.Answers)
+			}
+		})
+	}
+	wg.Wait()
+}
+
+func (a *app) answered(xs []topics.Exercise) (n int) {
+	if len(xs) == 0 {
+		return 0
+	}
+	folder := path.Dir(xs[0].AnswerRel) // the answers of a set share it
+	d, err := a.root.OpenDir(folder)
+	if err == nil {
+		defer d.Close()
+	}
+	for _, x := range xs {
+		var status string
+		if err == nil && path.Dir(x.AnswerRel) == folder {
+			f, err := d.Open(path.Base(x.AnswerRel))
+			status = a.openAnswerStatus(&x, f, err)
+		} else {
+			status = a.answerStatus(&x)
+		}
+		if status == topics.AnswerDone { // without EvaluatedSHA a changed answer is "done" too
+			n++
+		}
+	}
+	return n
 }

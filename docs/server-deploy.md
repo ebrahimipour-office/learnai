@@ -102,17 +102,29 @@ If you use nginx instead, set `client_max_body_size 210m;`, `proxy_read_timeout 
 ```sh
 hub user add alice@example.com --config /etc/learninghub/config.toml   # emails, or prints, a one-time invite link (7 days)
 hub user list | disable | enable | reset-password | delete <email>
-hub user admin alice@example.com [--remove]   # may use /admin (below); --remove takes it away at once
+hub user admin alice@example.com [--remove]   # may use /admin and read all users' work (below); --remove takes it away at once
 hub user quota alice@example.com 2000   # this user's storage limit in MB; 0 = disk_quota_mb again
 ```
 
 A new quota takes effect at once. The app never deletes learner files, so a user at the limit needs you to raise it.
 
 An admin manages users in the browser at `/admin`: invite, resend an invite, send a reset link (1 hour; the old password
-works until it is used), disable, enable. The page shows account data and numbers (storage, key state, job and token
-counts), never topics, answers or key digits. Without SMTP the admin sees each link once and must pass it on. Every action
-is kept for a year on `/admin/audit` with user IDs, so a deleted account leaves no address there. Granting the flag,
-quotas and deleting accounts stay in the CLI, and CLI commands are not audited.
+works until it is used), disable, enable. The list shows account data and numbers (storage, at most a minute old; key
+state; job and token counts). Without SMTP the admin sees each link once and must pass it on. Granting the flag, quotas and
+deleting accounts stay in the CLI, and CLI commands are not audited.
+
+**An admin can read every user's work.** Each email in the list opens that user's courses, and from there every topic:
+lessons, exercises, answers and their earlier versions, scores and feedback, projects, questions and personal notes.
+
+- It is read-only: looking changes nothing for the user, starts no job and uses no API key. Disabled users can be opened too.
+- Admins never see API keys (not even the last digits), passwords, sessions, raw AI logs or server paths.
+- Users are told in the privacy notice that admins can read their work. They are not told when an admin did.
+- **Give the flag to as few people as possible**, and take it back when it is no longer needed. There is no admin who sees
+  only some users, and whoever gets into an admin's account can read everyone's work.
+
+`/admin/audit` keeps two lists for a year: what admins did, and whose work they opened (user, course and topic; one row per
+page and hour). Both hold IDs, not titles or addresses, so a deleted account leaves none there. If a visit cannot be
+recorded, the page is not shown.
 
 Users can also close their own account (Account page), which works like `delete`. If a user's language is not known yet,
 emails use `ui_language`.

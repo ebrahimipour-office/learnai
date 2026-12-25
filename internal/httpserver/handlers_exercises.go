@@ -257,10 +257,20 @@ func (a *app) flagExercise(broken bool) http.HandlerFunc {
 // answerStatus hashes the answer file only when it is within the evaluation size cap,
 // so a huge file never costs a full read on each page view.
 func (a *app) answerStatus(x *topics.Exercise) string {
-	if fi, err := a.root.Stat(x.AnswerRel); err == nil && a.settings.MaxAnswerBytes > 0 && fi.Size() > a.settings.MaxAnswerBytes {
-		return topics.AnswerTooLarge
+	f, err := a.root.Open(x.AnswerRel)
+	return a.openAnswerStatus(x, f, err)
+}
+
+// openAnswerStatus is answerStatus for the result of opening the file; it closes f.
+func (a *app) openAnswerStatus(x *topics.Exercise, f *os.File, err error) string {
+	var sha string
+	if err == nil {
+		defer f.Close()
+		if fi, err := f.Stat(); err == nil && a.settings.MaxAnswerBytes > 0 && fi.Size() > a.settings.MaxAnswerBytes {
+			return topics.AnswerTooLarge
+		}
+		sha, _, err = fsx.HashReader(f)
 	}
-	sha, _, err := a.root.HashFile(x.AnswerRel)
 	if err != nil {
 		slog.Warn("hashing answer file", "path", x.AnswerRel, "error", err)
 		sha = ""

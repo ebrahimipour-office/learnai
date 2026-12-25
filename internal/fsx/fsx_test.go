@@ -617,3 +617,38 @@ func TestIsBatchShim(t *testing.T) {
 		}
 	}
 }
+
+// T25.4: a folder below the root reads its own files and nothing outside it.
+func TestRoot_OpenDir(t *testing.T) {
+	base := t.TempDir()
+	os.MkdirAll(filepath.Join(base, "a", "b"), 0o700)
+	os.WriteFile(filepath.Join(base, "a", "b", "f.txt"), []byte("x"), 0o600)
+	os.WriteFile(filepath.Join(base, "a", "secret.txt"), []byte("x"), 0o600)
+	r, err := fsx.OpenRoot(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	d, err := r.OpenDir("a/b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	f, err := d.Open("f.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	for _, p := range []string{"../secret.txt", "none.txt", filepath.ToSlash(base) + "/a/secret.txt", ""} {
+		if f, err := d.Open(p); err == nil {
+			f.Close()
+			t.Errorf("opened %q", p)
+		}
+	}
+	for _, p := range []string{"..", "none", "a/../.."} {
+		if d, err := r.OpenDir(p); err == nil {
+			d.Close()
+			t.Errorf("opened folder %q", p)
+		}
+	}
+}

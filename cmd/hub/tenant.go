@@ -269,8 +269,9 @@ type manager struct {
 
 	mu     sync.Mutex
 	ts     map[int64]*tenant
-	busy   map[int64]bool // users whose closed folder backupClosed or importBackup is using; get waits for it
-	backed *sync.Cond     // on mu: busy changed
+	sizes  map[int64]*quota // what /admin shows of each user's storage; ids are never used twice
+	busy   map[int64]bool   // users whose closed folder backupClosed or importBackup is using; get waits for it
+	backed *sync.Cond       // on mu: busy changed
 }
 
 func newManager(ctx context.Context, cfg config.Config, sm *httpserver.SecurityManager) (*manager, error) {
@@ -283,7 +284,7 @@ func newManager(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 	if err != nil {
 		return nil, err
 	}
-	m := &manager{cfg: cfg, sm: sm, ctx: ctx, guest: g, idle: 30 * time.Minute, ts: map[int64]*tenant{}, busy: map[int64]bool{}}
+	m := &manager{cfg: cfg, sm: sm, ctx: ctx, guest: g, idle: 30 * time.Minute, ts: map[int64]*tenant{}, busy: map[int64]bool{}, sizes: map[int64]*quota{}}
 	m.backed = sync.NewCond(&m.mu)
 	sm.Admin = m
 	sm.ImportLimit = m.importLimit

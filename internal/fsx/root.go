@@ -223,6 +223,39 @@ func (r *Root) Open(relPath string) (*os.File, error) {
 	return r.rawRoot.Open(path.Clean(relPath))
 }
 
+// Dir reads files of one folder below a Root. Root.Open walks the whole path for every file, which is slow
+// for thousands of them.
+type Dir struct{ raw *os.Root }
+
+// OpenDir opens a folder for reading several of its files; the caller closes it.
+func (r *Root) OpenDir(relPath string) (*Dir, error) {
+	if err := ValidateRelPath(relPath); err != nil {
+		return nil, err
+	}
+
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if r.closed {
+		return nil, ErrRootClosed
+	}
+
+	raw, err := r.rawRoot.OpenRoot(path.Clean(relPath))
+	if err != nil {
+		return nil, err
+	}
+	return &Dir{raw}, nil
+}
+
+// Open opens a file of the folder read-only.
+func (d *Dir) Open(name string) (*os.File, error) {
+	if err := ValidateRelPath(name); err != nil {
+		return nil, err
+	}
+	return d.raw.Open(path.Clean(name))
+}
+
+func (d *Dir) Close() error { return d.raw.Close() }
+
 // OpenFile opens a file within the root with specified flags.
 func (r *Root) OpenFile(relPath string, flag int, perm os.FileMode) (*os.File, error) {
 	if err := ValidateRelPath(relPath); err != nil {

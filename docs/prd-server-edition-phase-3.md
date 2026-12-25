@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Approved 2026-12-25.** Tasks T25.1 – T25.4 (S18 – S21) in `PROGRESS.md`; technical design and screens in `technical-design-document.md` §19. New requirements can still be added as further sections. |
+| Status | **Done 2026-12-25** (approved the same day). Tasks T25.1 – T25.4 (S18 – S21) in `PROGRESS.md`; technical design and screens in `technical-design-document.md` §19. New requirements can still be added as further sections. |
 | Date | 2026-12-25 |
 | Branch | `server` |
 | Builds on | [Phase 1](prd-server-edition.md) and [Phase 2](prd-server-edition-phase-2.md). Numbering continues from them (G11, D15, FR-67, AC-24, S18). Everything there still holds unless this document says otherwise. |
@@ -101,7 +101,7 @@ Phase 3 lets an admin follow a learner's work: open a user from the list, see th
 | Area | Requirement |
 |---|---|
 | Isolation | Learners still cannot reach each other (AC-1). The admin pages are the only way across, and only for reading. |
-| Speed | User, course and topic pages open in under 1 second for a user with 1,000 topics and 100 attempts. This is a starting target, to be measured in S21. |
+| Speed | User, course and topic pages open in under 1 second for a user with 1,000 topics and 100 attempts. Measured in S21 on a Windows laptop: met, with little to spare on the course page (`server-local.md`). |
 | Local mode | Unchanged (AC-10): no admin pages, no change to its notice. |
 | Languages | Persian (RTL) and English, usable at 390 px; tables turn into cards as on `/admin`. |
 | Times | Shown in the **admin's** time zone once T24.10 is done. |
