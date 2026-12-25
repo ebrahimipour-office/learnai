@@ -206,7 +206,7 @@
 <div id="live">
 <h3>{{t "settings.live"}}</h3>
 {{with .Live}}
-{{if .OK}}<p role="status">{{.OK}} — <bdi>{{.Adapter}}</bdi></p>
+{{if .OK}}<p role="status">{{icon "check"}} {{.OK}} — <bdi>{{.Adapter}}</bdi></p>
 {{else}}<p class="error" role="alert">{{.Err}}</p>
 <details><summary>{{t "common.details"}}</summary><pre>{{.Detail}}</pre></details>{{end}}
 {{with .RawLogDir}}<p class="note">{{t "settings.live.rawlog"}} <bdi dir="ltr"><code>{{.}}</code></bdi></p>{{end}}

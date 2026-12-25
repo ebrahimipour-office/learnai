@@ -227,6 +227,7 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 		sync: &syncsvc.Service{DB: settings.DB, Root: root},
 		md:   &mdCache{root: root, max: cmp.Or(settings.MaxViewBytes, 1<<20), entries: map[mdKey]rendered{}}}
 	funcs := template.FuncMap{
+		"icon":          ui.Icon,
 		"statusLabel":   func(s string) string { return a.label("label.status", s) },
 		"jobStatus":     func(s string) string { return a.label("label.job_status", s) },
 		"jobPhase":      func(s string) string { return cmp.Or(a.label("label.job_phase", s), s) }, // unknown: shown as stored

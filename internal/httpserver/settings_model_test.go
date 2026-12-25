@@ -144,7 +144,7 @@ func TestSettingsLiveCheck(t *testing.T) {
 	if rec := e.post("/settings/doctor/live", nil, false); rec.Code != http.StatusSeeOther {
 		t.Fatalf("live: %d %s", rec.Code, rec.Body.String())
 	}
-	if b := e.settingsPage(false); !strings.Contains(b, "✓ پاسخ در") || !strings.Contains(b, "توکن") {
+	if b := e.settingsPage(false); !strings.Contains(b, "</svg> پاسخ در") || !strings.Contains(b, "توکن") {
 		t.Fatalf("OK result not shown\n%s", b)
 	}
 

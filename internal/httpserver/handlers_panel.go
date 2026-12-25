@@ -68,7 +68,7 @@ func (a *app) panelData(r *http.Request, id int64, tab string, job *jobs.Info) (
 	}
 	title := a.label("label.tab", cmp.Or(tab, "lesson")) + " · " + p.Title
 	if job != nil && job.Active() {
-		title = "⏳ " + title // T10.13: visible on a background browser tab
+		title = a.label("label.job_status", job.Status) + " · " + title // T10.13: visible on a background browser tab
 	}
 	c := a.settings.Exercises
 	d := &pageData{Title: title, Panel: p, Job: job, Tab: tab, CountMin: c.CountMin, CountMax: c.CountMax, MaxQuestion: qa.MaxQuestion}

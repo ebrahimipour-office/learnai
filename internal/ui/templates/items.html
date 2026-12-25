@@ -37,7 +37,7 @@
     </div>{{end}}
 
 {{define "drill-reveal"}}<div id="drill-result" class="card-item drill-result" role="status">
-      <p><strong>{{if .Correct}}{{t "items.reveal.right"}}{{else}}{{t "items.reveal.wrong"}}{{end}}</strong>
+      <p><strong>{{if .Correct}}{{icon "check"}} {{t "items.reveal.right"}}{{else}}{{icon "x"}} {{t "items.reveal.wrong"}}{{end}}</strong>
         <span class="note">· <bdi>{{.Concept}}</bdi> · {{template "confidence" .Confidence}} · {{t "items.reveal.nextbox" (fa .Box)}}</span></p>
       <p>{{if eq .Kind "nondeterministic"}}{{t "items.reveal.nondet"}}{{else if eq .Kind "compile_error"}}{{t "items.reveal.compile"}}{{else}}{{t "items.reveal.actual"}}{{end}}</p>
       <pre dir="ltr"><code>{{.Expected}}</code></pre>
@@ -97,7 +97,7 @@
     </dl>
     {{if .Tests}}<table class="grid"><caption>{{t "project.tests.caption"}}</caption><thead><tr><th>{{t "project.col.test"}}</th><th>{{t "project.col.result"}}</th></tr></thead><tbody>
       {{range .Tests}}<tr><td><bdi dir="ltr">{{.Name}}</bdi></td>
-        <td>{{if eq .Status "pass"}}{{t "project.pass"}}{{else if eq .Status "fail"}}{{t "project.fail"}}{{else if eq .Status "skip"}}{{t "project.skip"}}{{else}}{{t "project.notrun"}}{{end}}
+        <td>{{if eq .Status "pass"}}{{icon "check"}} {{t "project.pass"}}{{else if eq .Status "fail"}}{{icon "x"}} {{t "project.fail"}}{{else if eq .Status "skip"}}{{t "project.skip"}}{{else}}{{t "project.notrun"}}{{end}}
           {{with .Output}}<details><summary>{{t "project.output"}}</summary><pre dir="ltr">{{.}}</pre></details>{{end}}</td></tr>{{end}}
     </tbody></table>{{end}}
     {{with .TestsOutput}}<details><summary>{{t "project.gotest"}}</summary><pre dir="ltr">{{.}}</pre></details>{{end}}

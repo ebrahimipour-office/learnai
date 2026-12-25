@@ -60,9 +60,9 @@
 
 | Task | Claimed | Actual |
 |---|---|---|
-| **T3.1** adapter | ✅, with the real run noted as open | ⚠️ Unchanged since the last report. The checkbox should stay unticked until the real run happens (B1). A1–A12 are all still open. |
-| **T3.2** procgroup | ✅, with the manual Windows test noted as open | ⚠️ The automated criteria are met on Linux. The **required** manual Windows test isn't done, and "no orphan after program exit" has no Unix test (G8). Its note only says a *hard crash* orphans `agy` on Unix, but a terminal hangup does too (G2). |
-| **T3.3** composer | ✅ | ⚠️ The acceptance criteria are met as written. "Real file hashes unchanged after injection" holds, but the fake can't attempt `../` writes or plant links (`os.Root` confines it). So the test proves "Compose copies, it doesn't link", not "an injected agent can't reach real files". C1 shows a concrete way through. |
+| **T3.1** adapter | ![done], with the real run noted as open | ![warn] Unchanged since the last report. The checkbox should stay unticked until the real run happens (B1). A1–A12 are all still open. |
+| **T3.2** procgroup | ![done], with the manual Windows test noted as open | ![warn] The automated criteria are met on Linux. The **required** manual Windows test isn't done, and "no orphan after program exit" has no Unix test (G8). Its note only says a *hard crash* orphans `agy` on Unix, but a terminal hangup does too (G2). |
+| **T3.3** composer | ![done] | ![warn] The acceptance criteria are met as written. "Real file hashes unchanged after injection" holds, but the fake can't attempt `../` writes or plant links (`os.Root` confines it). So the test proves "Compose copies, it doesn't link", not "an injected agent can't reach real files". C1 shows a concrete way through. |
 
 ---
 
@@ -257,3 +257,6 @@
 - **Real `agy`:** whether it starts helpers that hold stdout or call `setsid` (how often A1 hits), how it confines file access (D5), and whether it loads `AGENTS.md` from parent folders.
 - **macOS:** only cross-compiled and vetted.
 - **G2:** found by reading; the SIGHUP orphan was not probed.
+
+[done]: ../icons/circle-check.svg
+[warn]: ../icons/triangle-alert.svg

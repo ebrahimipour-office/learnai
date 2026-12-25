@@ -126,7 +126,7 @@
   </section>{{end}}
 {{end}}{{end}}</section>{{end}}
 
-{{define "at-flags"}}{{if .Flags}} <span class="badge warn">{{t "rep.flag"}}</span>{{end}}{{range .Flags}}{{if eq . "compile_failed"}} <span class="badge warn">{{t "rep.flag.compile"}}</span>{{else if eq . "tests_failed"}} <span class="badge warn">{{t "rep.flag.tests"}}</span>{{end}}{{end}}{{end}}
+{{define "at-flags"}}{{if .Flags}} <span class="badge warn">{{icon "triangle-alert"}} {{t "rep.flag"}}</span>{{end}}{{range .Flags}}{{if eq . "compile_failed"}} <span class="badge warn">{{t "rep.flag.compile"}}</span>{{else if eq . "tests_failed"}} <span class="badge warn">{{t "rep.flag.tests"}}</span>{{end}}{{end}}{{end}}
 
 {{define "at-project"}}{{$v := .Learner.Topic}}<section class="project">
 {{with .Project}}{{$p := .}}

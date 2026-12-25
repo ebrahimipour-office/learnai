@@ -107,7 +107,7 @@ func TestResultJSONAndSummary(t *testing.T) {
 
 	s := string(Summary(res, map[string]string{"q01": "اول", "q02": "دوم"}, map[string]bool{"q02": true}))
 	for _, want := range []string{"HTTP", "نمره موضوع: 55 از ۱۰۰", "ناقص (2 از 3 پاسخ‌داده‌شده)", "[q01](q01-report.md)",
-		"منتقل‌شده از تلاش 1 ⚠ نیازمند بازبینی", "بدون پاسخ", "| q02 | دوم | 2 |"} {
+		"منتقل‌شده از تلاش 1، نیازمند بازبینی", "بدون پاسخ", "| q02 | دوم | 2 |"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("summary lacks %q\n%s", want, s)
 		}

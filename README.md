@@ -1,6 +1,6 @@
 <!-- This file is the same on the branches `main` and `server`. Change it on both. -->
 
-# Learning Hub 🚀
+# <img src="docs/icons/rocket.svg" width="28" alt=""> Learning Hub
 
 > **Autonomous AI Learning Assistant for Software Engineers and Developers: local for one learner, or hosted for many**  
 > Transform standard Markdown roadmaps into interactive, personalized curriculum with autonomous lesson generation, starter code templates, automated evaluation, and rigorous academic scoring.
@@ -12,11 +12,11 @@
 
 ---
 
-## 📖 Table of Contents
+## <img src="docs/icons/book-open.svg" width="22" alt=""> Table of Contents
 - [Overview](#-overview)
 - [Which Branch Do I Need?](#-which-branch-do-i-need)
 - [Key Features](#-key-features)
-- [Architecture & Design Principles](#%EF%B8%8F-architecture--design-principles)
+- [Architecture & Design Principles](#-architecture--design-principles)
 - [Prerequisites: AI CLI Engines](#-prerequisites-ai-cli-engines)
   - [1. Google Antigravity (Default)](#1-google-antigravity-agy--default)
   - [2. Anthropic Claude Code](#2-anthropic-claude-code-claude)
@@ -27,7 +27,7 @@
   - [Option B: Building from Source](#option-b-building-from-source)
 - [Step-by-Step Workflow](#-step-by-step-workflow)
 - [Command Line Interface (CLI)](#-command-line-interface-cli)
-- [Configuration Reference (`config.toml`)](#%EF%B8%8F-configuration-reference-configtoml)
+- [Configuration Reference (`config.toml`)](#-configuration-reference-configtoml)
 - [Server Mode (`server` branch)](#-server-mode-server-branch)
 - [Data Storage & Directory Layout](#-data-storage--directory-layout)
 - [Reliability, Crash Recovery & Security](#-reliability-crash-recovery--security)
@@ -35,7 +35,7 @@
 
 ---
 
-## 🌟 Overview
+## <img src="docs/icons/star.svg" width="22" alt=""> Overview
 
 **Learning Hub** is an open-source platform that turns any programming or engineering syllabus into an end-to-end interactive learning environment.
 
@@ -52,7 +52,7 @@ Unlike conventional AI tools that mutate your disk files, **Learning Hub enforce
 
 ---
 
-## 🌿 Which Branch Do I Need?
+## <img src="docs/icons/git-branch.svg" width="22" alt=""> Which Branch Do I Need?
 
 | | `main` | `server` |
 |---|---|---|
@@ -68,44 +68,44 @@ Use `main` if only you will use the app. Everything in this README applies to `m
 
 ---
 
-## ✨ Key Features
+## <img src="docs/icons/sparkles.svg" width="22" alt=""> Key Features
 
-- 🗺️ **Roadmap Ingestion & AST Parsing:** Upload any Markdown roadmap (GitHub READMEs, personal notes, syllabi). The engine parses AST with `goldmark` using selection rules (`deepest`, `level`, `items`, or `tree`); the AI can also suggest a rule or detect chapters.
-- 🔄 **Intelligent Re-import Diff Engine:** Update your syllabus at any time without losing study history. Fuzzy Levenshtein diffing highlights new, changed, archived, and unchanged topics.
-- 📚 **Comprehensive Lesson Publishing:** Generates deep, contextual lessons in the language set by `language` (Persian by default) with bi-directional (`<bdi>`) isolation for English code and terms, complete with automated XSS sanitization (`bluemonday`) and revision history (`lesson.NNNN.md`).
-- ✍️ **Structured Exercise Sets & Starter Code:** Decomposes lessons into structured practical exercises (`q01`..`qNN`) with language-specific comment headers (`@hub`), starter code, manifest contracts, and evaluation rubrics.
-- 🎯 **Automated Evaluation & Pure Deterministic Scoring:**
+- <img src="docs/icons/map.svg" width="16" alt=""> **Roadmap Ingestion & AST Parsing:** Upload any Markdown roadmap (GitHub READMEs, personal notes, syllabi). The engine parses AST with `goldmark` using selection rules (`deepest`, `level`, `items`, or `tree`); the AI can also suggest a rule or detect chapters.
+- <img src="docs/icons/refresh-cw.svg" width="16" alt=""> **Intelligent Re-import Diff Engine:** Update your syllabus at any time without losing study history. Fuzzy Levenshtein diffing highlights new, changed, archived, and unchanged topics.
+- <img src="docs/icons/library.svg" width="16" alt=""> **Comprehensive Lesson Publishing:** Generates deep, contextual lessons in the language set by `language` (Persian by default) with bi-directional (`<bdi>`) isolation for English code and terms, complete with automated XSS sanitization (`bluemonday`) and revision history (`lesson.NNNN.md`).
+- <img src="docs/icons/pencil.svg" width="16" alt=""> **Structured Exercise Sets & Starter Code:** Decomposes lessons into structured practical exercises (`q01`..`qNN`) with language-specific comment headers (`@hub`), starter code, manifest contracts, and evaluation rubrics.
+- <img src="docs/icons/target.svg" width="16" alt=""> **Automated Evaluation & Pure Deterministic Scoring:**
   - **Incremental & Full Modes:** Grade only modified/new answers while carrying forward unchanged scores.
   - **Independent grading:** Each exercise is graded on its own with persistent checkpoints.
   - **Deterministic Math:** Pure software calculations (`internal/scoring`) sum exact rubric points and calculate weighted topic averages—ignoring any AI hallucinated score totals.
-- 🛡️ **Anti-Cheating & Quality Guards:**
+- <img src="docs/icons/shield.svg" width="16" alt=""> **Anti-Cheating & Quality Guards:**
   - *Prompt Injection Guard:* Flags student answers attempting to hijack evaluation instructions.
   - *Template High Score Guard:* Detects unmodified starter code receiving unwarranted high marks.
   - *Score Mismatch Detection:* Reconciles discrepancies between criterion points and summary numbers.
   - *Confidential Rubrics:* Rubrics remain strictly locked (HTTP 403) until all exercises have been answered and evaluated.
-- 🗃️ **Sync & Disaster Recovery:**
+- <img src="docs/icons/archive.svg" width="16" alt=""> **Sync & Disaster Recovery:**
   - **Sync Service (local mode only):** Scans on-disk user file moves/renames and syncs database metadata atomically via SHA-256 matching.
   - **Database Rebuild (`hub rebuild`, local mode):** Recreates roadmaps, topics, lessons, exercise sets, answers and graded attempts from the files. **Not recovered:** roadmap titles and target dates, hand-archived topics, renames linked in a re-import by an older version, hand-merged topics, lesson keywords, suggestions, lesson questions, review cards and the review log, output-prediction drills, recall results, chapter projects and their gradings (the files stay, the rows do not), revealed hints, broken-exercise marks set or cleared after the last evaluation, review flags other than `compile_failed`/`tests_failed`, settings saved in the app, jobs, and the audit log. For a full backup use **`hub backup`** (local mode) or *Settings → Full backup*, and `hub restore` to unpack it: the ZIP holds the database, topics, roadmaps, profile and your edited skills, but not `config.toml`, logs, the daily backups in `.app/backup` or temporary folders.
-- 🧠 **Learning loop:** a daily **review** session (`/review`, FSRS-scheduled flashcards and, in local mode, output-prediction drills; keys Space and 1–4), **insights** (`/insights`), recall checks, chapter projects, lesson Q&A, exercise hints, and batch generation for a whole roadmap or group with an optional daily token budget.
+- <img src="docs/icons/brain.svg" width="16" alt=""> **Learning loop:** a daily **review** session (`/review`, FSRS-scheduled flashcards and, in local mode, output-prediction drills; keys Space and 1–4), **insights** (`/insights`), recall checks, chapter projects, lesson Q&A, exercise hints, and batch generation for a whole roadmap or group with an optional daily token budget.
 
 ---
 
-## 🏛️ Architecture & Design Principles
+## <img src="docs/icons/landmark.svg" width="22" alt=""> Architecture & Design Principles
 
 ```mermaid
 flowchart TD
-    Browser["🌐 Browser UI\n(127.0.0.1:8787 / HTMX + SSR)"] -->|HTTP / CSRF Token| HTTPServer["🔒 Go HTTP Layer\n(Security Middleware, Host/Origin/CSP)"]
-    HTTPServer --> Services["🧩 Domain Services\n(Roadmaps, Lessons, Exercises, Evaluation, Sync)"]
+    Browser["Browser UI\n(127.0.0.1:8787 / HTMX + SSR)"] -->|HTTP / CSRF Token| HTTPServer["Go HTTP Layer\n(Security Middleware, Host/Origin/CSP)"]
+    HTTPServer --> Services["Domain Services\n(Roadmaps, Lessons, Exercises, Evaluation, Sync)"]
     
-    Services --> DB[("🗄️ SQLite Database\n(modernc WAL, No-CGO)")]
-    Services --> FileJail["📁 Secure File Jail (fsx.Root)\nos.Root Sandbox / WriteNew Never-Overwrite"]
+    Services --> DB[("SQLite Database\n(modernc WAL, No-CGO)")]
+    Services --> FileJail["Secure File Jail (fsx.Root)\nos.Root Sandbox / WriteNew Never-Overwrite"]
     
-    Services --> JobRunner["⚙️ Asynchronous Job Runner\n(Single jobs before batch jobs, CAS, Domain Mutex, Journal Recovery)"]
-    JobRunner --> Switcher["🔀 Multi-Adapter Switch\n(agy | claude | codex | anthropic API)"]
+    Services --> JobRunner["Asynchronous Job Runner\n(Single jobs before batch jobs, CAS, Domain Mutex, Journal Recovery)"]
+    JobRunner --> Switcher["Multi-Adapter Switch\n(agy | claude | codex | anthropic API)"]
     
-    Switcher --> Sandbox["📦 Temporary Sandbox\n(.app/work/<job-id>/)"]
-    Sandbox --> Subprocess["⚡ Headless AI CLI\n(Windows Job Object / Unix pgid tree kill)"]
-    Subprocess -->|NDJSON / JSON Schema| Parser["✅ Schema Validator\n(internal/schema)"]
+    Switcher --> Sandbox["Temporary Sandbox\n(.app/work/<job-id>/)"]
+    Sandbox --> Subprocess["Headless AI CLI\n(Windows Job Object / Unix pgid tree kill)"]
+    Subprocess -->|NDJSON / JSON Schema| Parser["Schema Validator\n(internal/schema)"]
     Parser -->|Validated JSON Data| Services
 ```
 
@@ -118,13 +118,13 @@ flowchart TD
 
 ---
 
-## 🤖 Prerequisites: AI CLI Engines
+## <img src="docs/icons/bot.svg" width="22" alt=""> Prerequisites: AI CLI Engines
 
 > In [server mode](#-server-mode-server-branch) none of these CLIs is used: each user stores an Anthropic API key at `/settings/ai`.
 
 In local mode, Learning Hub executes AI CLI tools in **headless mode**. At least **one** of the following must be ready: a CLI installed, authenticated and in your `PATH`, or an Anthropic API key.
 
-> ⚠️ **Read access differs per tool.** `agy` runs with `--dangerously-skip-permissions` (inside its `--sandbox`), and **Codex's `read-only` sandbox can still read your whole disk**: a hostile roadmap could make it read other files and echo them into its output. Claude Code is limited to read tools in the work folder. With sensitive files on the machine prefer `claude`, and see [`INSTALL.md`](INSTALL.md) for the details.
+> <img src="docs/icons/triangle-alert.svg" width="16" alt="Warning"> **Read access differs per tool.** `agy` runs with `--dangerously-skip-permissions` (inside its `--sandbox`), and **Codex's `read-only` sandbox can still read your whole disk**: a hostile roadmap could make it read other files and echo them into its output. Claude Code is limited to read tools in the work folder. With sensitive files on the machine prefer `claude`, and see [`INSTALL.md`](INSTALL.md) for the details.
 
 ### 1. Google Antigravity (`agy` — Default)
 - **Installation:** Install the Antigravity CLI and verify with `agy --version` (tested on v1.5+).
@@ -160,7 +160,7 @@ In local mode, Learning Hub executes AI CLI tools in **headless mode**. At least
 
 ---
 
-## 📦 Installation Guide
+## <img src="docs/icons/package.svg" width="22" alt=""> Installation Guide
 
 ### Option A: Pre-compiled Single Binary
 
@@ -169,7 +169,7 @@ In local mode, Learning Hub executes AI CLI tools in **headless mode**. At least
    - **Linux:** `hub`
    - macOS builds are cross-compiled but not tested on a Mac.
 2. Create a dedicated directory for your learning hub (e.g., `C:\LearningHub` or `~/learninghub`).
-   > ⚠️ **Important:** Do NOT place this directory inside a cloud-synced folder (such as OneDrive, Dropbox, or Google Drive) to prevent file-locking conflicts with SQLite WAL.
+   > <img src="docs/icons/triangle-alert.svg" width="16" alt="Warning"> **Important:** Do NOT place this directory inside a cloud-synced folder (such as OneDrive, Dropbox, or Google Drive) to prevent file-locking conflicts with SQLite WAL.
 3. Place `hub.exe` or `hub` inside your learning directory (or add it to your system `PATH`).
 4. Run the health check:
    ```bash
@@ -207,7 +207,7 @@ $env:CGO_ENABLED = "0"; go build -o hub.exe ./cmd/hub
 
 ---
 
-## 🚀 Step-by-Step Workflow
+## <img src="docs/icons/rocket.svg" width="22" alt=""> Step-by-Step Workflow
 
 These steps are for local mode, on either branch. To host the hub for several people, start with [Server Mode](#-server-mode-server-branch).
 
@@ -274,7 +274,7 @@ Every AI operation is a job (`/jobs`); one job is active per topic, and single j
 
 ---
 
-## 💻 Command Line Interface (CLI)
+## <img src="docs/icons/terminal.svg" width="22" alt=""> Command Line Interface (CLI)
 
 These commands are on both branches. `hub user` and `hub mail` exist only on `server`; see [Extra Commands](#extra-commands).
 
@@ -319,7 +319,7 @@ hub restore --from learninghub-backup.zip --to ./learninghub-restored
 
 ---
 
-## ⚙️ Configuration Reference (`config.toml`)
+## <img src="docs/icons/settings.svg" width="22" alt=""> Configuration Reference (`config.toml`)
 
 Learning Hub uses the first config file it finds:
 1. The `--config <path>` command-line flag.
@@ -412,7 +412,7 @@ session_size = 20                  # Items per /review session
 
 ---
 
-## 👥 Server Mode (`server` branch)
+## <img src="docs/icons/users.svg" width="22" alt=""> Server Mode (`server` branch)
 
 > Everything in this section needs the **`server` branch** (`git switch server`, then build). `main` has no server mode.
 
@@ -475,7 +475,7 @@ hub mail test you@example.com
 
 ### Extra Configuration Keys
 
-These come on top of the [shared keys](#%EF%B8%8F-configuration-reference-configtoml), with their defaults:
+These come on top of the [shared keys](#-configuration-reference-configtoml), with their defaults:
 
 ```toml
 mode = "local"                     # "local" or "server"; must stand above the first [section]
@@ -496,7 +496,7 @@ password_file = ""                 # Outside base_dir; LEARNINGHUB_SMTP_PASSWORD
 
 ---
 
-## 📂 Data Storage & Directory Layout
+## <img src="docs/icons/folder-open.svg" width="22" alt=""> Data Storage & Directory Layout
 
 The base learning directory maintains an intuitive, human-readable structure (in [server mode](#-server-mode-server-branch) each `<base_dir>/users/<id>/` has it, beside one `<base_dir>/accounts.db`):
 
@@ -551,7 +551,7 @@ The base learning directory maintains an intuitive, human-readable structure (in
 
 ---
 
-## 🔒 Reliability, Crash Recovery & Security
+## <img src="docs/icons/lock.svg" width="22" alt=""> Reliability, Crash Recovery & Security
 
 ### Crash Recovery via Two-Phase Journal
 If the server or machine experiences a sudden power loss, terminal closure, or crash during an AI generation commit:
@@ -573,7 +573,7 @@ When cancelling an ongoing AI job or shutting down the server:
 
 ---
 
-## 🧪 Development & Verification
+## <img src="docs/icons/flask-conical.svg" width="22" alt=""> Development & Verification
 
 Learning Hub features an extensive multi-platform automated test harness covering unit, integration, and concurrency scenarios:
 
@@ -599,6 +599,6 @@ Pushes to `main` and pull requests to any branch run on **Ubuntu Latest** (`gofm
 
 ---
 
-## 📄 License
+## <img src="docs/icons/file-text.svg" width="22" alt=""> License
 
 Released under the [MIT License](LICENSE).

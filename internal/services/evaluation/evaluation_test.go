@@ -685,7 +685,7 @@ func TestEvaluateGuards(t *testing.T) {
 	if r := string(e.read(dir + "/q01-report.md")); !strings.Contains(r, "نیازمند بازبینی") || !strings.Contains(r, "نمره اعلام‌شده توسط AI 70") {
 		t.Errorf("q01 report lacks the review banner or the AI score note")
 	}
-	if r := string(e.read(dir + "/summary.md")); strings.Count(r, "⚠ نیازمند بازبینی") != 2 {
+	if r := string(e.read(dir + "/summary.md")); strings.Count(r, "نیازمند بازبینی") != 2 {
 		t.Errorf("summary should mark q01 and q02 for review:\n%s", r)
 	}
 }

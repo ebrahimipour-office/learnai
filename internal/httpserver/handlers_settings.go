@@ -444,7 +444,7 @@ func (a *app) selectModel(w http.ResponseWriter, r *http.Request) {
 type Live struct {
 	At        time.Time
 	Adapter   string
-	OK        string // «✓ پاسخ در X ثانیه، Y توکن»; "" = failed
+	OK        string // «پاسخ در X ثانیه، Y توکن»; "" = failed
 	Err       string // ai.Message of the failure
 	Detail    string // raw error
 	RawLogDir string

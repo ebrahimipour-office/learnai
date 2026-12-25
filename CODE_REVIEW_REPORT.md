@@ -267,7 +267,7 @@ Each entry gives: **Location**, **Current**, **Why**, **Scenario**, **Impact**, 
 - **Current:** `sel.Review` is never read by the commit.
 - **Why / Scenario:** a previously evaluated answer grows past `max_answer_bytes` (200 KB) or becomes binary. The user evaluates another answer. The large answer's earlier score is replaced by 0 and labelled «بدون پاسخ». R3.4/RK17 require «نیازمند بازبینی دستی».
 - **Impact:** silent score loss and a misleading label.
-- **Fix:** record a `needs_review` flag in `attempt_items.flags` (or a distinct status) and render the existing «⚠ نیازمند بازبینی» badge. Optionally carry the previous score.
+- **Fix:** record a `needs_review` flag in `attempt_items.flags` (or a distinct status) and render the existing «![warn] نیازمند بازبینی» badge. Optionally carry the previous score.
 - **Test:** evaluate q01 and q02; grow q02 past the cap; evaluate q01 again. Assert q02's item is flagged `needs_review` and is not labelled unanswered.
 - **Confidence:** High.
 
@@ -869,7 +869,7 @@ Only issues with measurements or a defensible complexity argument are listed.
 
 | Topic | Linux | Windows | Finding |
 |---|---|---|---|
-| Build / vet | ✅ | ✅ (cross-compiled) | — |
+| Build / vet | ![done] | ![done] (cross-compiled) | — |
 | CGO | none (`CGO_ENABLED=0` in Makefile; modernc sqlite) | same | — |
 | Process trees | process groups (CR-22, CR-23) | Job Objects (CR-24); not run on Windows | PROGRESS.md:67 lists the manual Windows test as open |
 | `.cmd` shims for claude/codex/editor | n/a | likely broken (CR-13) | — |
@@ -1052,3 +1052,6 @@ Sections 1–17 describe commit `f638844` and are historical: CR-01 … CR-58 ar
 | E4 (phrase-list guard) | Accepted risk | CR-I13 |
 | E6 (timestamp formats) | Still open | CR-53 |
 | Process P1 (review reports not linked from continuity docs) | Still open | CR-57 |
+
+[done]: docs/icons/circle-check.svg
+[warn]: docs/icons/triangle-alert.svg

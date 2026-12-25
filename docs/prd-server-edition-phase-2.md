@@ -48,17 +48,17 @@ Phase 2 fixes these three. It also lets a local user bring their data along and,
 
 ## 4. Key decisions (recommended defaults)
 
-Items marked **⚠ confirm** are in §11.
+Items marked **![warn] confirm** are in §11.
 
 | # | Decision | Why |
 |---|---|---|
-| D8 | **Sign-up stays invite-only.** Invites can be sent by email. **⚠ confirm** | An emailed invite already proves the address, so no separate verification flow is needed. Open sign-up would also need abuse protection and terms of use. |
-| D9 | **Email through an operator-supplied SMTP server**, optional. Without it the app works as in Phase 1. **⚠ confirm** | Keeps the app free of a mail vendor. Go's standard library can send it, so no dependency is added. |
-| D10 | **Learner code runs outside the hub process**, in a one-shot sandbox under a different Unix user. systemd starts it for each run through a Unix socket and runs the same `hub` binary. **⚠ confirm** | Today's guard (import allowlist, closed environment, timeout) runs code as the hub's own user. That is acceptable on the learner's computer, but on the server one bypass would expose every user's data and the master key. Resource limits and cleanup come from systemd, with no container runtime to operate. |
+| D8 | **Sign-up stays invite-only.** Invites can be sent by email. **![warn] confirm** | An emailed invite already proves the address, so no separate verification flow is needed. Open sign-up would also need abuse protection and terms of use. |
+| D9 | **Email through an operator-supplied SMTP server**, optional. Without it the app works as in Phase 1. **![warn] confirm** | Keeps the app free of a mail vendor. Go's standard library can send it, so no dependency is added. |
+| D10 | **Learner code runs outside the hub process**, in a one-shot sandbox under a different Unix user. systemd starts it for each run through a Unix socket and runs the same `hub` binary. **![warn] confirm** | Today's guard (import allowlist, closed environment, timeout) runs code as the hub's own user. That is acceptable on the learner's computer, but on the server one bypass would expose every user's data and the master key. Resource limits and cleanup come from systemd, with no container runtime to operate. |
 | D11 | **If the sandbox is missing or broken, code is not run.** Never fall back to running it in the hub. | A silent fallback would undo D10. |
 | D12 | **Admin pages show accounts and numbers, never content.** Deleting another user's account stays CLI-only. | Limits what a stolen admin session can do and keeps the privacy promise simple. **Replaced by D15 in [Phase 3](prd-server-edition-phase-3.md):** admins may read content, read-only. |
 | D13 | **Import replaces an empty account only**, never merges. | Merging two histories is ambiguous and could lose data. |
-| D14 | **At most one new AI provider**, one active provider per user. **⚠ confirm which, or none** | Each provider needs an adapter and testing of structured output for every job kind. |
+| D14 | **At most one new AI provider**, one active provider per user. **![warn] confirm which, or none** | Each provider needs an adapter and testing of structured output for every job kind. |
 
 ## 5. Functional requirements
 
@@ -199,3 +199,5 @@ Gaps recorded in `PROGRESS.md` when T23.4–T23.7 were closed.
 [Phase 3](prd-server-edition-phase-3.md) added the admin view of learners' work. Still later:
 
 Open sign-up, OAuth and MFA; sharing roadmaps between users; a code editor component; the sandbox on its own machine; more languages; billing; Postgres and multiple servers.
+
+[warn]: icons/triangle-alert.svg
