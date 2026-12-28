@@ -100,7 +100,7 @@ func TestLessonGenerateFlow(t *testing.T) {
 	e := newEnv(t)
 	e.seedTopics()
 	e.ad.Scenario, e.ad.Output = fake.Slow, lessonOutput("## مقدمه\n\nمتن درس با `GET /` و کد:\n\n```go\nhttp.ListenAndServe()\n```\n")
-	e.ad.Delay = 1500 * time.Millisecond // long enough to see the running card's elapsed time
+	e.ad.Delay = 4 * time.Second // still running after every check below, also under -race
 
 	rec := e.get("/topics/1")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "تولید درس") {

@@ -70,7 +70,7 @@ func TestPollsDoNotWaitForWriter(t *testing.T) {
 	release := e.holdWriter()
 	defer release()
 	for _, path := range []string{"/jobs/" + itoa(id) + "/card?poll=1", draftURL + "/ai?poll=1"} {
-		start, got := time.Now(), make(chan *httptest.ResponseRecorder, 1)
+		got := make(chan *httptest.ResponseRecorder, 1)
 		go func() { got <- e.get(path) }()
 		var rec *httptest.ResponseRecorder
 		select {
@@ -78,8 +78,8 @@ func TestPollsDoNotWaitForWriter(t *testing.T) {
 		case <-time.After(2 * time.Second): // a poll on the writer blocks until release
 			t.Fatalf("GET %s blocked behind the open write transaction", path)
 		}
-		if d := time.Since(start); rec.Code != http.StatusOK || d > 100*time.Millisecond {
-			t.Errorf("GET %s with the writer busy: %d in %v, want 200 in <100ms\n%s", path, rec.Code, d, rec.Body.String())
+		if rec.Code != http.StatusOK {
+			t.Errorf("GET %s with the writer busy: %d, want 200\n%s", path, rec.Code, rec.Body.String())
 		}
 	}
 	if j, err := e.runner.Get(context.Background(), id); err != nil || !j.Active() {

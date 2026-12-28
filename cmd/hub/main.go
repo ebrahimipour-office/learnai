@@ -494,6 +494,10 @@ func runServe(args []string) error {
 	if n := procgroup.Sweep(filepath.Join(appDir, "work")); n > 0 {
 		slog.Warn("Killed processes left by a previous run", "count", n)
 	}
+	// Graceful shutdown on SIGINT/SIGTERM (and SIGHUP on Unix); before the port opens, so no signal is missed
+	ctx, cancel := signal.NotifyContext(context.Background(), shutdownSignals...)
+	defer cancel()
+
 	// Bind before anything else starts, so a busy port fails fast with a plain sentence (F-29).
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
@@ -507,10 +511,6 @@ func runServe(args []string) error {
 		"base_dir", cfg.BaseDir,
 		"listen", cfg.Listen,
 	)
-
-	// Graceful shutdown on SIGINT/SIGTERM (and SIGHUP on Unix)
-	ctx, cancel := signal.NotifyContext(context.Background(), shutdownSignals...)
-	defer cancel()
 
 	sm, err := httpserver.NewSecurityManager(cfg.Listen)
 	if err != nil {

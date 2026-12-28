@@ -5,7 +5,7 @@
 > **Autonomous AI Learning Assistant for Software Engineers and Developers: local for one learner, or hosted for many**  
 > Transform standard Markdown roadmaps into interactive, personalized curriculum with autonomous lesson generation, starter code templates, automated evaluation, and rigorous academic scoring.
 
-[![Go Version](https://img.shields.io/badge/Go-1.26.4%2B-00ADD8?style=flat&logo=go)](https://go.dev/)
+[![Go Version](https://img.shields.io/badge/Go-1.26.12%2B-00ADD8?style=flat&logo=go)](https://go.dev/)
 [![SQLite](https://img.shields.io/badge/SQLite-WAL%20(No--CGO)-003B57?style=flat&logo=sqlite)](https://modernc.org/sqlite)
 [![UI](https://img.shields.io/badge/Frontend-SSR%20%2B%20HTMX-3366CC?style=flat&logo=htmx)](https://htmx.org/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)](#-installation-guide)
@@ -181,7 +181,7 @@ In local mode, Learning Hub executes AI CLI tools in **headless mode**. At least
 
 ### Option B: Building from Source
 
-**Requirements:** Go 1.26.4 or higher and Make (optional; it needs a POSIX shell such as Git Bash).
+**Requirements:** Go 1.26.12 or higher and Make (optional; it needs a POSIX shell such as Git Bash).
 
 ```bash
 # 1. Clone the repository
