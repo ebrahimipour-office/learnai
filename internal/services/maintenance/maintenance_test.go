@@ -217,23 +217,27 @@ func TestRunSweepsStaleTempFiles(t *testing.T) {
 	}
 	defer root.Close()
 	now := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
-	dir := filepath.Join(base, "topics", "go")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	// name -> age; want removed?
+	// path -> age; want removed?
 	files := map[string]struct {
 		age  time.Duration
 		gone bool
 	}{
-		".lesson.md.tmp-0123456789abcdef": {2 * time.Hour, true},     // WriteNew leftover
-		".tmp-lesson.md-0123456789abcdef": {2 * time.Hour, true},     // WriteAtomic leftover
-		".answer.md.tmp-fedcba9876543210": {10 * time.Minute, false}, // may still be in flight
-		".tmp-notes":                      {2 * time.Hour, false},    // the learner's, not ours
-		"lesson.md":                       {2 * time.Hour, false},
+		"topics/go/.lesson.md.tmp-0123456789abcdef": {2 * time.Hour, true},     // WriteNew leftover
+		"topics/go/.tmp-lesson.md-0123456789abcdef": {2 * time.Hour, true},     // WriteAtomic leftover
+		"topics/go/.answer.md.tmp-fedcba9876543210": {10 * time.Minute, false}, // may still be in flight
+		"topics/go/.tmp-notes":                      {2 * time.Hour, false},    // the learner's, not ours
+		"topics/go/lesson.md":                       {2 * time.Hour, false},
+		".app/work/archive-1763121600000000000.zip": {2 * time.Hour, true}, // CR-141: a crash during a full backup
+		".app/work/snapshot-1763121600000000000.db": {2 * time.Hour, true},
+		".app/work/archive-1763121600000000001.zip": {10 * time.Minute, false}, // may still be downloading
+		".app/work/archive-notes.zip":               {2 * time.Hour, false},
+		"topics/go/archive-1763121600000000000.zip": {2 * time.Hour, false},
 	}
 	for name, f := range files {
-		p := filepath.Join(dir, name)
+		p := filepath.Join(base, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -256,7 +260,7 @@ func TestRunSweepsStaleTempFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, f := range files {
-		_, err := os.Stat(filepath.Join(dir, name))
+		_, err := os.Stat(filepath.Join(base, filepath.FromSlash(name)))
 		if gone := os.IsNotExist(err); gone != f.gone {
 			t.Errorf("%s: removed = %v, want %v", name, gone, f.gone)
 		}
