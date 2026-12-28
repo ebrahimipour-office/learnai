@@ -83,7 +83,7 @@ func (s *Service) sweepTmp(now time.Time, res *Result) error {
 	cutoff := now.Add(-time.Hour)
 	for _, dir := range []string{"topics", "roadmaps", ".app"} {
 		err := fs.WalkDir(s.Root.FS(), dir, func(p string, d fs.DirEntry, err error) error {
-			if err != nil || !d.Type().IsRegular() || !fsx.IsTempName(d.Name()) {
+			if err != nil || !d.Type().IsRegular() || !(fsx.IsTempName(d.Name()) || staleArchive.MatchString(p)) {
 				return nil // missing, unreadable, symlink, directory or not ours
 			}
 			if info, err := d.Info(); err != nil || info.ModTime().After(cutoff) {
@@ -214,6 +214,8 @@ func (s *Service) nonEmpty(rel string) bool {
 var (
 	backupName = regexp.MustCompile(`^app-\d{4}-\d{2}-\d{2}\.db$`)
 	staleTmp   = regexp.MustCompile(`^app-\d{4}-\d{2}-\d{2}\.db\.tmp$`)
+	// staleArchive is what a crash during a full backup leaves (CR-141).
+	staleArchive = regexp.MustCompile(`^\.app/work/(archive-\d+\.zip|snapshot-\d+\.db)$`)
 )
 
 // IsBackupName reports whether n is a name backup gives (app-YYYY-MM-DD.db); the only names served for download.

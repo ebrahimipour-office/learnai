@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20). CR-84 … CR-87, CR-91 and CR-92 are pending (audit of 2026-12-15, Phase 22). CR-127 … CR-130 too (README review, T22.29 and T22.30, 2026-12-24), CR-133 too (T22.31, 2026-12-25). **CR-141 … CR-143 are pending** (review of both branches, 2026-12-28; T22.34).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20). CR-84 … CR-87, CR-91 and CR-92 are pending (audit of 2026-12-15, Phase 22). CR-127 … CR-130 too (README review, T22.29 and T22.30, 2026-12-24), CR-133 too (T22.31, 2026-12-25). CR-141 and CR-142 too (T22.34, 2026-12-28). **CR-143 waits for its first CI run on `server`** (T22.34).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -21,7 +21,7 @@ There are **no P0 tasks**.
 | Phase 22 audit, P2 (CR-77 … CR-81 completed, others pending) | CR-77 … CR-83 |
 | Phase 22 audit, P3 (pending) | CR-88, CR-89 (T22.20) |
 | README review, `main` and `server` (completed, T22.29, T22.30) | CR-127, CR-128 (P2), CR-129, CR-130 (P3) |
-| Second both-branch review, `main` and `server` (pending, T22.34) | CR-141 … CR-143 (P2) |
+| Second both-branch review, `main` and `server` (T22.34; CR-143 waits for a push) | CR-141 … CR-143 (P2) |
 | INFO (optional) | CR-I1 … CR-I14 |
 
 ---
@@ -1122,24 +1122,26 @@ Covers the code changed since the review of 2026-12-22. The tests pass on both b
 
 - **T22.34, on both branches:** CR-142, then CR-143, then CR-141. Fix on `main` first, then port to `server`.
 
-### - [ ] CR-141 — P2 — Leftover backup files are never deleted
+### - [x] CR-141 — P2 — Leftover backup files are never deleted
 - **Branch:** both.
 - **Problem:** `POST /settings/archive` builds `.app/work/archive-<n>.zip` (`handlers_settings.go:507`) and `.app/work/snapshot-<n>.db` (`internal/services/archive/archive.go:63`), and removes them with `defer`. A process that stops in between leaves them, each up to the size of the whole data folder. The hourly cleanup skips them: `clean` only takes folders with a numeric name, and `sweepTmp` only names that `fsx.IsTempName` knows. Reproduced on both branches: files dated a year ago survived `maintenance.Run`. On `server` they also count against the user's quota, and the user cannot delete them.
 - **Fix:** in `sweepTmp` (`internal/services/maintenance/maintenance.go`), which already walks `.app`, also accept a path that matches `^\.app/work/(archive-\d+\.zip|snapshot-\d+\.db)$`. The existing one-hour limit stays. A file that is still being downloaded after an hour is safe on Linux; on Windows the removal fails, is logged and is tried again an hour later.
 - **Note for `server`:** the cleanup of a signed-out user runs only when their database changed (`Due`), otherwise with their next visit. That is enough, because the quota matters to them only then.
 - **Required regression tests:** extend `TestRunSweepsStaleTempFiles`: an old archive and an old snapshot are removed; a fresh one, and an old file with another name in `.app/work`, stay.
 - **Acceptance criteria:**
-  - [ ] The test fails on the old code and passes on the new, on both branches.
+  - [x] The test fails on the old code and passes on the new, on both branches.
+- **Done (2026-12-28, both branches):** `staleArchive` in `maintenance.go`; five cases added to `TestRunSweepsStaleTempFiles`.
 - **Depends on:** none.
 
-### - [ ] CR-142 — P2 — `make lint` fails on a clean checkout
+### - [x] CR-142 — P2 — `make lint` fails on a clean checkout
 - **Branch:** both.
 - **Problem:** `Makefile:19` runs `staticcheck@latest`. The current version, v0.8.2, reports SA1019 for `parser.ParseDir` in `internal/httpserver/jobkinds_test.go:14` and exits with 1. The Linux CI job runs `make lint`, so it should fail too. It is the only finding on either branch. A floating version can break CI again on any day, without a change in this repository.
 - **Fix:** pin `staticcheck@v0.8.2`, as `make vuln` pins `govulncheck`. In the test, replace `ParseDir` with `filepath.Glob("../domain/*.go")` and `parser.ParseFile` for each file.
 - **Required regression tests:** none new; `TestJobKindsCoverDomain` must still find every `JobKind`.
 - **Acceptance criteria:**
-  - [ ] `make lint` exits with 0 on both branches.
-  - [ ] Removing one kind from `jobKinds` still makes the test fail.
+  - [x] `make lint` exits with 0 on both branches.
+  - [x] Removing one kind from `jobKinds` still makes the test fail.
+- **Done (2026-12-28, both branches):** as planned.
 - **Depends on:** none.
 
 ### - [ ] CR-143 — P2 — CI does not run on pushes to `server`
@@ -1150,6 +1152,7 @@ Covers the code changed since the review of 2026-12-22. The tests pass on both b
 - **Required regression tests:** none; the check is the first run on GitHub, after the user agrees to a push.
 - **Acceptance criteria:**
   - [ ] A push to `server` starts both jobs, and both pass.
+- **Changed (2026-12-28, both branches), not verified yet:** `ci.yml` and the CI line in `README.md`. Tick this after the first green run on `server`.
 - **Depends on:** CR-142, otherwise the first run fails on lint.
 
 ---

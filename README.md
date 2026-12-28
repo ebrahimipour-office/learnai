@@ -595,7 +595,7 @@ make vuln
 ```
 
 ### GitHub Actions CI
-Pushes to `main` and pull requests to any branch run on **Ubuntu Latest** (`gofmt`, `go vet`, `go test`, `go test -race`, `staticcheck`, `govulncheck`, and a build of the two macOS binaries) and **Windows Latest** (`gofmt`, `go vet`, `go test`).
+Pushes to `main` or `server` and pull requests to any branch run on **Ubuntu Latest** (`gofmt`, `go vet`, `go test`, `go test -race`, `staticcheck`, `govulncheck`, and a build of the two macOS binaries) and **Windows Latest** (`gofmt`, `go vet`, `go test`).
 
 ---
 
