@@ -106,7 +106,8 @@ func TestProjectEditor(t *testing.T) {
 }
 
 // CR-97: an editor save over the disk quota is refused and changes nothing.
-// CR-98: a save whose write fails puts the old answer back.
+// CR-98: a save whose write fails changes nothing.
+// CR-140: at the moment of the write the old answer is still in place and already in history/.
 func TestAnswerEditorQuotaAndFailedWrite(t *testing.T) {
 	full := false
 	e := newEnv(t, func(s *httpserver.Settings) {
@@ -137,7 +138,15 @@ func TestAnswerEditorQuotaAndFailedWrite(t *testing.T) {
 	check("over quota", 422)
 	full = false
 	orig := *httpserver.WriteAnswer
-	*httpserver.WriteAnswer = func(*fsx.Root, string, []byte, os.FileMode) error { return errors.New("disk full") }
+	*httpserver.WriteAnswer = func(*fsx.Root, string, []byte, os.FileMode) error {
+		if cur, err := os.ReadFile(abs); err != nil || !bytes.Equal(cur, before) {
+			t.Errorf("answer during the write: %q %v", cur, err)
+		}
+		if h, err := os.ReadFile(filepath.Join(hist, "q01-hello.0001.go")); err != nil || !bytes.Equal(h, before) {
+			t.Errorf("history during the write: %q %v", h, err)
+		}
+		return errors.New("disk full")
+	}
 	defer func() { *httpserver.WriteAnswer = orig }()
 	check("failed write", 500)
 }

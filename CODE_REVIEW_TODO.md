@@ -1529,7 +1529,7 @@ Covers the code changed since the review of 2026-12-22, plus the server core. Th
 - **T22.34, on both branches:** CR-142, then CR-143, then CR-141. Fix on `main` first, then port to `server`.
 - **T23.13, only on `server`:** CR-139, CR-140, then CR-144. Do CR-139 and CR-140 before anyone else gets access (T23.12).
 
-### - [ ] CR-139 — P2 — Rejected uploads stay in the server's temp folder
+### - [x] CR-139 — P2 — Rejected uploads stay in the server's temp folder
 - **Branch:** `server`. `main` never copies the request, so it is not affected.
 - **Problem:** `internal/httpserver/middleware.go:110` replaces the request with a copy (`r.WithContext`), and line 191 parses the form on that copy. `net/http` deletes a form's temp files only for the request it created itself, so every uploaded file over 1 MiB stays in the OS temp folder. Only `importArchive` deletes its own. Reproduced: `POST /settings/import` with an old CSRF token returned 403 and left the 30 MB file; `/roadmaps/drafts` left its file too. One try can leave a whole import upload (up to `sm.ImportLimit`), outside the user's quota, so a signed-in user can fill the disk.
 - **Fix:**
@@ -1538,11 +1538,12 @@ Covers the code changed since the review of 2026-12-22, plus the server core. Th
 - **Not covered:** a crash in the middle of an upload still leaves that one file until the OS cleans its temp folder.
 - **Required regression tests:** `TestUploadTempFilesRemoved` through a real `httptest.NewServer` (a `ResponseRecorder` never runs the `net/http` cleanup), with `TMPDIR`, `TMP` and `TEMP` set to an empty folder.
 - **Acceptance criteria:**
-  - [ ] The temp folder is empty after an import with a stale token (403), an accepted import, and a roadmap upload over 1 MiB.
-  - [ ] `TestImportLocalBackup` still passes.
+  - [x] The temp folder is empty after an import with a stale token (403), an accepted import, and a roadmap upload over 1 MiB.
+  - [x] `TestImportLocalBackup` still passes.
+- **Done (T23.13, 2026-12-28):** the middleware removes the files; `importArchive` no longer does. `TestUploadTempFilesRemoved` fails on the old code.
 - **Depends on:** none.
 
-### - [ ] CR-140 — P2 — A crash during a save locks the learner out of their answer
+### - [x] CR-140 — P2 — A crash during a save locks the learner out of their answer
 - **Branch:** `server` (the editor also runs in local mode there; `main` has no editor).
 - **Problem:** `replaceAnswer` (`internal/httpserver/handlers_editor.go:195`) renames the answer into `history/` and then writes the new file. If the process stops between the two steps, the answer file does not exist. Reproduced: the editor then opens empty with "file missing", and every later save returns 404, because `saveEditor` must read the old file first. The old text is still in `history/`, but the learner cannot reach it.
 - **Fix:** never let the answer's name disappear.
@@ -1554,8 +1555,9 @@ Covers the code changed since the review of 2026-12-22, plus the server core. Th
 - **Not covered:** an answer already lost this way before the fix; copy its newest `history/` file back by hand.
 - **Required regression tests:** extend `editor_test.go`: replace `writeAnswer` with a function that checks, at the moment of the write, that the answer still has its old text and that the history copy exists.
 - **Acceptance criteria:**
-  - [ ] That test fails on the old code and passes on the new.
-  - [ ] `TestAnswerEditor` (7 history entries after 5 concurrent saves), `TestAnswerEditorQuotaAndFailedWrite` and `TestProjectEditor` pass unchanged.
+  - [x] That test fails on the old code and passes on the new.
+  - [x] `TestAnswerEditor` (7 history entries after 5 concurrent saves), `TestAnswerEditorQuotaAndFailedWrite` and `TestProjectEditor` pass unchanged.
+- **Done (T23.13, 2026-12-28):** copy with `WriteNew`, then `WriteAtomic`. The check at the moment of the write is in `TestAnswerEditorQuotaAndFailedWrite`; it fails on the old code.
 - **Depends on:** none.
 
 ### - [x] CR-141 — P2 — Leftover backup files are never deleted
@@ -1591,7 +1593,7 @@ Covers the code changed since the review of 2026-12-22, plus the server core. Th
 - **Changed (2026-12-28, both branches), not verified yet:** `ci.yml` and the CI line in `README.md`. Tick this after the first green run on `server`.
 - **Depends on:** CR-142, otherwise the first run fails on lint.
 
-### - [ ] CR-144 — P3 — A late 401 for the old API key marks the new key invalid
+### - [x] CR-144 — P3 — A late 401 for the old API key marks the new key invalid
 - **Branch:** `server`.
 - **Problem:** the adapter reports a 401/403 without saying which key was refused (`internal/ai/anthropicapi/adapter.go:184`), and the callback marks whatever key is stored now (`cmd/hub/keyring.go:74`). Reproduced: a job started with the old key, the user saved a valid new key, then the 401 for the old one arrived. The new key was marked invalid, and all of the user's jobs waited until they saved it again. The user also gets a wrong "key invalid" email.
 - **Fix:**
@@ -1601,8 +1603,9 @@ Covers the code changed since the review of 2026-12-22, plus the server core. Th
   - Remove the field `Config.OnAuthRejected`: nothing sets or reads it.
 - **Required regression tests:** `TestLateRejectionKeepsNewKey` in `cmd/hub`: a fake API holds the first request, `Save` stores a new key, then the 401 is sent; the new key stays valid and no email goes out. Adapt `TestPerUserKey` to the new callback and check that it receives the refused key.
 - **Acceptance criteria:**
-  - [ ] A 401 for the current key still marks it invalid and sends one email (`mail_test.go`).
-  - [ ] `go test -race ./cmd/hub ./internal/ai/anthropicapi` is clean.
+  - [x] A 401 for the current key still marks it invalid and sends one email (`mail_test.go`).
+  - [x] `go test -race ./cmd/hub ./internal/ai/anthropicapi` is clean.
+- **Done (T23.13, 2026-12-28):** as planned. `TestLateRejectionKeepsNewKey` fails on the old code.
 - **Depends on:** none.
 
 ---

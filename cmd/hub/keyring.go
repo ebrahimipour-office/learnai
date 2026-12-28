@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"learninghub/internal/accounts"
 	"learninghub/internal/ai"
@@ -60,6 +61,9 @@ type keyring struct {
 	api    *anthropicapi.Adapter
 	runner *jobs.Runner
 	mail   func(userID int64, to, kind, token string) // nil = no SMTP
+
+	mu  sync.Mutex // held over a change of the saved key and the adapter's key, and over marking it invalid
+	cur string     // the key in use; a late 401 for an earlier one is ignored (CR-144)
 }
 
 // newKeyring loads the saved key into api and wires the 401/403 handling.
@@ -70,9 +74,10 @@ func newKeyring(sm *httpserver.SecurityManager, uid int64, api *anthropicapi.Ada
 	if err != nil && err != accounts.ErrNoKey {
 		slog.Error("Loading the user's API key failed", "user", uid, "error", err)
 	}
+	k.cur = key
 	api.SetKey(key) // "" when none: the host's environment key must never serve a user
-	api.OnAuthRejected(func() {
-		first, err := acc.MarkKeyInvalid(uid)
+	api.OnAuthRejected(func(refused string) {
+		first, err := k.reject(refused)
 		if err != nil {
 			slog.Error("Marking the API key invalid failed", "user", uid, "error", err)
 		} else if first {
@@ -80,6 +85,28 @@ func newKeyring(sm *httpserver.SecurityManager, uid int64, api *anthropicapi.Ada
 		}
 	})
 	return k
+}
+
+// reject marks the saved key invalid if it is the refused one; first is false when nothing changed.
+func (k *keyring) reject(refused string) (first bool, err error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if refused != k.cur {
+		return false, nil
+	}
+	return k.acc.MarkKeyInvalid(k.uid)
+}
+
+// change runs save and switches the adapter to key, with no 401 handled in between.
+func (k *keyring) change(key string, save func() error) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if err := save(); err != nil {
+		return err
+	}
+	k.cur = key
+	k.api.SetKey(key)
+	return nil
 }
 
 func (k *keyring) notify(kind string) {
@@ -114,10 +141,9 @@ func (k *keyring) Save(ctx context.Context, key string) error {
 		return err
 	}
 	_, replaced := k.Info()
-	if err := k.acc.SaveKey(k.uid, key); err != nil {
+	if err := k.change(key, func() error { return k.acc.SaveKey(k.uid, key) }); err != nil {
 		return err
 	}
-	k.api.SetKey(key)
 	if replaced {
 		k.notify("key_replaced")
 	}
@@ -125,10 +151,9 @@ func (k *keyring) Save(ctx context.Context, key string) error {
 }
 
 func (k *keyring) Delete(ctx context.Context) error {
-	if err := k.acc.DeleteKey(k.uid); err != nil {
+	if err := k.change("", func() error { return k.acc.DeleteKey(k.uid) }); err != nil {
 		return err
 	}
-	k.api.SetKey("")
 	n, err := k.runner.CancelAllQueued(ctx, "key_removed", "The API key was deleted.")
 	if n > 0 {
 		slog.Info("Canceled queued jobs after key deletion", "user", k.uid, "count", n)

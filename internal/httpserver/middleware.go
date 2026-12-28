@@ -188,7 +188,11 @@ func (sm *SecurityManager) SecurityMiddleware(next http.Handler) http.Handler {
 			// so that MaxBytesReader triggers 413 instead of FormValue silently dropping data.
 			ct := r.Header.Get("Content-Type")
 			if strings.HasPrefix(ct, "application/x-www-form-urlencoded") || strings.HasPrefix(ct, "multipart/form-data") {
-				if err := r.ParseMultipartForm(1 << 20); err != nil {
+				err := r.ParseMultipartForm(1 << 20)
+				if r.MultipartForm != nil { // net/http cleans up only its own request, and r may be a copy (CR-139)
+					defer r.MultipartForm.RemoveAll()
+				}
+				if err != nil {
 					var tooBig *http.MaxBytesError
 					if errors.As(err, &tooBig) {
 						sm.tooLarge(w, r)

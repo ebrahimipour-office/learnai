@@ -106,8 +106,8 @@ func (a *app) editorPage(w http.ResponseWriter, r *http.Request, f *editFile, st
 	a.render(w, status, "editor", "layout", d)
 }
 
-// saveEditor stores the text as the new answer. The previous version moves to history/ first and the new
-// one goes in through WriteNew, so nothing the learner wrote is ever overwritten.
+// saveEditor stores the text as the new answer. The previous version is copied to history/ first, so
+// nothing the learner wrote is ever lost.
 func (a *app) saveEditor(w http.ResponseWriter, r *http.Request) {
 	f, ok, err := a.editTarget(r)
 	if err != nil || !ok {
@@ -153,7 +153,7 @@ func (a *app) saveEditor(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if err := a.replaceAnswer(f.Rel, f.histDir(), head+text); err != nil {
+		if err := a.replaceAnswer(f.Rel, f.histDir(), old, head+text); err != nil {
 			slog.Error("saving answer file", "path", f.Rel, "error", err)
 			http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 			return
@@ -188,14 +188,13 @@ func historyRel(rel, hist string, n int) string {
 	return fmt.Sprintf("%s/%s.%04d%s", hist, strings.TrimSuffix(path.Base(rel), ext), n, ext)
 }
 
-// writeAnswer is fsx.Root.WriteNew; tests replace it to make a save fail.
-var writeAnswer = (*fsx.Root).WriteNew
+// writeAnswer is fsx.Root.WriteAtomic; tests replace it to make a save fail.
+var writeAnswer = (*fsx.Root).WriteAtomic
 
-// replaceAnswer moves rel to the next free <hist>/<name>.NNNN.<ext> and writes data in its place.
-func (a *app) replaceAnswer(rel, hist, data string) error {
-	name := path.Base(rel)
-	ext := path.Ext(name)
-	stem := strings.TrimSuffix(name, ext)
+// replaceAnswer copies old, the current content of rel, to the next free <hist>/<name>.NNNN.<ext> and then
+// replaces rel in one step, so a crash in between never leaves the answer missing (CR-140).
+func (a *app) replaceAnswer(rel, hist string, old []byte, data string) error {
+	stem := strings.TrimSuffix(path.Base(rel), path.Ext(rel))
 	n := 1
 	if es, err := fs.ReadDir(a.root.FS(), hist); err == nil {
 		for _, e := range es {
@@ -206,18 +205,16 @@ func (a *app) replaceAnswer(rel, hist, data string) error {
 	}
 	for ; ; n++ {
 		to := historyRel(rel, hist, n)
-		if a.root.Exists(to) {
+		err := a.root.WriteNew(to, old, 0o644)
+		if errors.Is(err, fsx.ErrFileExists) {
 			continue
 		}
-		if err := a.root.MkdirAll(hist, 0o755); err != nil {
-			return err
-		}
-		if err := a.root.Rename(rel, to); err != nil {
+		if err != nil {
 			return err
 		}
 		if err := writeAnswer(a.root, rel, []byte(data), 0o644); err != nil {
-			if e := a.root.Rename(to, rel); e != nil { // put the answer back so it is not lost (CR-98)
-				slog.Error("restoring answer after failed save", "path", rel, "error", e)
+			if e := a.root.Remove(to); e != nil { // a failed save changes nothing (CR-98)
+				slog.Error("removing history copy after failed save", "path", to, "error", e)
 			}
 			return err
 		}

@@ -644,9 +644,6 @@ var (
 
 // importArchive replaces an empty server account with an uploaded local backup ZIP (FR-57..FR-61).
 func (a *app) importArchive(w http.ResponseWriter, r *http.Request) {
-	if r.MultipartForm != nil {
-		defer r.MultipartForm.RemoveAll()
-	}
 	f, _, err := r.FormFile("file")
 	if err != nil {
 		a.renderSettings(w, r, http.StatusUnprocessableEntity, a.t("settings.import.missing"))

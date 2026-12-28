@@ -52,7 +52,7 @@ type app struct {
 	lastProbe *Doctor
 	lastLive  *Live                         // also under probeMu
 	liveMu    sync.Mutex                    // one live check at a time (TryLock)
-	editMu    sync.Mutex                    // one answer save at a time: the history number and the rename are not interleaved
+	editMu    sync.Mutex                    // one answer save at a time: the history number and the replace are not interleaved
 	profileMu sync.Mutex                    // one profile.md save at a time, so the sha check and the write are not interleaved
 	jalali    atomic.Bool                   // meta.calendar == "jalali" (O7); cached so localTime never queries per render
 	loc       atomic.Pointer[time.Location] // meta.timezone; nil = none stored, or local mode (T24.10)

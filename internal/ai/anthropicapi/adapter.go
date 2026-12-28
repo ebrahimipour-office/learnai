@@ -35,11 +35,9 @@ type Config struct {
 	// ANTHROPIC_AUTH_TOKEN, an `ant auth login` profile). The key itself is never stored or logged.
 	APIKeyEnv string
 	// APIKey is a per-user key (server mode); it wins over APIKeyEnv. Change it later with SetKey.
-	APIKey string
-	// OnAuthRejected runs when the API answers 401/403 to a job, so the owner can mark the key invalid.
-	OnAuthRejected func()
-	BaseURL        string    // tests only
-	Logs           *fsx.Root // base-dir root for .app/logs/jobs; nil disables logging
+	APIKey  string
+	BaseURL string    // tests only
+	Logs    *fsx.Root // base-dir root for .app/logs/jobs; nil disables logging
 }
 
 const DefaultModel = "claude-opus-5-5"
@@ -47,7 +45,7 @@ const DefaultModel = "claude-opus-5-5"
 type Adapter struct {
 	cfg    Config
 	key    atomic.Pointer[string] // nil = APIKeyEnv / SDK lookup; set (even "") = only this key, never the host's
-	onAuth func()
+	onAuth func(key string)
 }
 
 var _ ai.Adapter = (*Adapter)(nil)
@@ -62,8 +60,9 @@ func New(cfg Config) *Adapter {
 	return a
 }
 
-// OnAuthRejected sets fn, run when a job gets 401/403 (the key owner marks the key invalid). Call it before Run.
-func (a *Adapter) OnAuthRejected(fn func()) { a.onAuth = fn }
+// OnAuthRejected sets fn, run with the refused key when a job gets 401/403 (the key owner marks it invalid).
+// Call it before Run; never log the key.
+func (a *Adapter) OnAuthRejected(fn func(key string)) { a.onAuth = fn }
 
 // SetKey replaces the key used from the next request on. After the first call the host's environment is never used.
 func (a *Adapter) SetKey(k string) { a.key.Store(&k) }
@@ -71,25 +70,27 @@ func (a *Adapter) SetKey(k string) { a.key.Store(&k) }
 func (a *Adapter) Name() string  { return Name }
 func (a *Adapter) Model() string { return a.cfg.Model }
 
-func (a *Adapter) client() *anthropic.Client {
+// client also returns the key set with SetKey that it uses ("" when none is set).
+func (a *Adapter) client() (c anthropic.Client, key string) {
 	var opts []option.RequestOption
 	if k := a.key.Load(); k != nil {
-		opts = append(opts, option.WithAPIKey(*k))
+		key = *k
+		opts = append(opts, option.WithAPIKey(key))
 	} else if a.cfg.APIKeyEnv != "" {
 		opts = append(opts, option.WithAPIKey(os.Getenv(a.cfg.APIKeyEnv)))
 	}
 	if a.cfg.BaseURL != "" {
 		opts = append(opts, option.WithBaseURL(a.cfg.BaseURL))
 	}
-	c := anthropic.NewClient(opts...)
-	return &c
+	return anthropic.NewClient(opts...), key
 }
 
 // Probe lists the account's models: that one call proves the key works and fills Models.
 func (a *Adapter) Probe(ctx context.Context) (ai.Capabilities, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	page, err := a.client().Models.List(ctx, anthropic.ModelListParams{Limit: anthropic.Int(100)})
+	c, _ := a.client()
+	page, err := c.Models.List(ctx, anthropic.ModelListParams{Limit: anthropic.Int(100)})
 	if err != nil {
 		return ai.Capabilities{}, mapErr(ctx, ctx, err)
 	}
@@ -140,7 +141,8 @@ func (a *Adapter) Run(ctx context.Context, req ai.Request, events chan<- ai.Even
 	}
 	defer cancel()
 	start := time.Now()
-	stream := a.client().Beta.Messages.NewStreaming(runCtx, params)
+	c, key := a.client()
+	stream := c.Beta.Messages.NewStreaming(runCtx, params)
 	defer stream.Close()
 	var msg anthropic.BetaMessage
 	var last time.Time
@@ -182,7 +184,7 @@ func (a *Adapter) Run(ctx context.Context, req ai.Request, events chan<- ai.Even
 	} else {
 		err = mapErr(ctx, runCtx, err)
 		if errors.Is(err, ai.ErrAuthRequired) && a.onAuth != nil {
-			a.onAuth()
+			a.onAuth(key)
 		}
 	}
 	resp.RawLogDir = a.log(req, model, &msg, resp.Duration, err)

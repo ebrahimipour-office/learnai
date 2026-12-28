@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -312,5 +313,68 @@ func TestRecoverImports(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(users, "3", "new.txt")); err != nil || string(b) != "imported" {
 		t.Errorf("user 3 live overwritten: %q %v", b, err)
+	}
+}
+
+// CR-139: uploads over 1 MiB leave no file in the OS temp folder, whether refused or accepted. It needs a real
+// server: a ResponseRecorder never runs the net/http cleanup.
+func TestUploadTempFilesRemoved(t *testing.T) {
+	m, acc := serverManager(t)
+	tok, err := acc.AddUser("a@x.org", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := acc.RedeemInvite(tok, "long-passphrase-123"); err != nil {
+		t.Fatal(err)
+	}
+	cookie, sess, err := acc.Login("a@x.org", "long-passphrase-123", "ip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	big := make([]byte, 2<<20)
+	rand.Read(big) // incompressible, so the ZIP stays over 1 MiB
+	backup := buildLocalBackupZIP(t, func(_ *store.DB, src string) {
+		p := filepath.Join(src, "topics", "01-x", "big.bin")
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, big, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if len(backup) <= 1<<20 {
+		t.Fatalf("backup is only %d bytes", len(backup))
+	}
+	tmp := t.TempDir()
+	for _, k := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(k, tmp)
+	}
+	for _, c := range []struct {
+		name, path, csrf string
+		data             []byte
+		want             int
+	}{
+		{"import with a stale token", "/settings/import", "stale", backup, http.StatusForbidden},
+		{"roadmap over 1 MiB", "/roadmaps/drafts", sess.CSRF, bytes.Repeat([]byte("a"), 1<<20+1000), http.StatusRequestEntityTooLarge},
+		{"accepted import", "/settings/import", sess.CSRF, backup, http.StatusSeeOther},
+	} {
+		srv := httptest.NewServer(m.sm.SecurityMiddleware(m))
+		body, ct := multipartUpload(t, c.csrf, c.data)
+		req, _ := http.NewRequest(http.MethodPost, srv.URL+c.path, body)
+		req.Host = "hub.example.org"
+		req.Header.Set("Content-Type", ct)
+		req.AddCookie(&http.Cookie{Name: "hub_session", Value: cookie})
+		resp, err := http.DefaultTransport.RoundTrip(req) // no redirects
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		srv.Close() // waits for the handler
+		if resp.StatusCode != c.want {
+			t.Errorf("%s: %d, want %d", c.name, resp.StatusCode, c.want)
+		}
+		if es, _ := os.ReadDir(tmp); len(es) != 0 {
+			t.Errorf("%s: left %v in the temp folder", c.name, es)
+		}
 	}
 }

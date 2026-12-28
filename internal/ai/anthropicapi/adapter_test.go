@@ -348,10 +348,10 @@ func TestPerUserKey(t *testing.T) {
 	}
 
 	b, _ := server(t, apiError(401, "authentication_error"))
-	rejected := 0
+	var rejected []string
 	b.SetKey("sk-bad")
-	b.OnAuthRejected(func() { rejected++ })
-	if _, err := b.Run(context.Background(), sandbox(t), nil); ai.Code(err) != "auth_required" || rejected != 1 {
-		t.Errorf("401: code %q, callbacks %d", ai.Code(err), rejected)
+	b.OnAuthRejected(func(key string) { rejected = append(rejected, key) })
+	if _, err := b.Run(context.Background(), sandbox(t), nil); ai.Code(err) != "auth_required" || len(rejected) != 1 || rejected[0] != "sk-bad" {
+		t.Errorf("401: code %q, refused keys %q", ai.Code(err), rejected)
 	}
 }
