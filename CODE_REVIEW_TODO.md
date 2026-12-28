@@ -1153,6 +1153,11 @@ Covers the code changed since the review of 2026-12-22. The tests pass on both b
 - **Acceptance criteria:**
   - [ ] A push to `server` starts both jobs, and both pass.
 - **Changed (2026-12-28, both branches), not verified yet:** `ci.yml` and the CI line in `README.md`. Tick this after the first green run on `server`.
+- **First runs (2026-12-28):** both jobs started on `server` and failed, on `main` too, for two older reasons:
+  - Windows: without `.gitattributes`, Git checks files out with CRLF and `gofmt -l` lists 302 of them. Fixed with `* text=auto eol=lf`.
+  - Linux: `make test`, the race step and lint passed; `make vuln` failed because `go.mod` asked for Go 1.26.4, whose standard library has 28 known vulnerabilities this code can reach. Fixed with `go 1.26.12` (and the README). A local `make vuln` missed this: `govulncheck` switched to a newer toolchain by itself.
+  - Race step (failed on `server` at `fbd23af`; the public API does not show which test): a local `-race` run found three timing problems. `serve` opened its port before it handled signals, so a signal in between killed it without a graceful shutdown (`cmd/hub/main.go`, `TestServeShutsDownGracefullyOnSIGHUP`): the handler now comes first. `TestLessonGenerateFlow` and `TestPollsDoNotWaitForWriter` had limits too tight for `-race`. The step now has `-timeout 20m`, because `internal/httpserver` took up to 537 s here.
+  - Not seen yet: `go vet` and the tests on Windows, which were skipped after `gofmt` failed.
 - **Depends on:** CR-142, otherwise the first run fails on lint.
 
 ---
