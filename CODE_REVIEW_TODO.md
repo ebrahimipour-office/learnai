@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20), CR-84 … CR-87, CR-91, CR-92 and CR-94 too. CR-95 … CR-102 too (server branch review, T23.9, 2026-12-22). CR-103 … CR-122 too (review of both branches, 2026-12-22; T23.10 and T22.26), CR-123 too (T22.27). CR-127 … CR-130 too (T22.29 and T22.30, 2026-12-24). CR-131 and CR-132 too (T23.11, 2026-12-24).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20), CR-84 … CR-87, CR-91, CR-92 and CR-94 too. CR-95 … CR-102 too (server branch review, T23.9, 2026-12-22). CR-103 … CR-122 too (review of both branches, 2026-12-22; T23.10 and T22.26), CR-123 too (T22.27). CR-127 … CR-130 too (T22.29 and T22.30, 2026-12-24). CR-131 and CR-132 too (T23.11, 2026-12-24). CR-133 … CR-138 too (T22.31, T23.8 and T24.9, 2026-12-25). **CR-139 … CR-144 are pending** (review of both branches, 2026-12-28; T22.34 and T23.13).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -25,6 +25,8 @@ There are **no P0 tasks**.
 | Both-branch review, `main` and `server` (pending, T22.26) | CR-114 (P1), CR-115 … CR-120 (P2), CR-121, CR-122 (P3) |
 | README review, `main` and `server` (completed, T22.29, T22.30) | CR-127, CR-128 (P2), CR-129, CR-130 (P3) |
 | README review, only `server` (completed, T23.11) | CR-131 (P2), CR-132 (P3) |
+| Second both-branch review, `main` and `server` (pending, T22.34) | CR-141 … CR-143 (P2) |
+| Second both-branch review, only `server` (pending, T23.13) | CR-139, CR-140 (P2), CR-144 (P3) |
 | INFO (optional) | CR-I1 … CR-I14 |
 
 ---
@@ -1520,6 +1522,88 @@ Tests and vet pass on both branches, so none of these is covered by a test yet. 
 
 ---
 
+## Second review of both branches (2026-12-28, `main` at `154cf51`, `server` at `5036dd3`) — T22.34 and T23.13
+
+Covers the code changed since the review of 2026-12-22, plus the server core. The tests pass on both branches, so none of these is covered by a test. CR-143 was found by reading `ci.yml`; the others were reproduced.
+
+- **T22.34, on both branches:** CR-142, then CR-143, then CR-141. Fix on `main` first, then port to `server`.
+- **T23.13, only on `server`:** CR-139, CR-140, then CR-144. Do CR-139 and CR-140 before anyone else gets access (T23.12).
+
+### - [ ] CR-139 — P2 — Rejected uploads stay in the server's temp folder
+- **Branch:** `server`. `main` never copies the request, so it is not affected.
+- **Problem:** `internal/httpserver/middleware.go:110` replaces the request with a copy (`r.WithContext`), and line 191 parses the form on that copy. `net/http` deletes a form's temp files only for the request it created itself, so every uploaded file over 1 MiB stays in the OS temp folder. Only `importArchive` deletes its own. Reproduced: `POST /settings/import` with an old CSRF token returned 403 and left the 30 MB file; `/roadmaps/drafts` left its file too. One try can leave a whole import upload (up to `sm.ImportLimit`), outside the user's quota, so a signed-in user can fill the disk.
+- **Fix:**
+  - In the middleware, right after `ParseMultipartForm`: if `r.MultipartForm != nil`, `defer r.MultipartForm.RemoveAll()`. It runs after the handler returns, and also on the 403 path and after a panic.
+  - Remove the same `defer` from `importArchive` (`handlers_settings.go:647`); one place owns the cleanup.
+- **Not covered:** a crash in the middle of an upload still leaves that one file until the OS cleans its temp folder.
+- **Required regression tests:** `TestUploadTempFilesRemoved` through a real `httptest.NewServer` (a `ResponseRecorder` never runs the `net/http` cleanup), with `TMPDIR`, `TMP` and `TEMP` set to an empty folder.
+- **Acceptance criteria:**
+  - [ ] The temp folder is empty after an import with a stale token (403), an accepted import, and a roadmap upload over 1 MiB.
+  - [ ] `TestImportLocalBackup` still passes.
+- **Depends on:** none.
+
+### - [ ] CR-140 — P2 — A crash during a save locks the learner out of their answer
+- **Branch:** `server` (the editor also runs in local mode there; `main` has no editor).
+- **Problem:** `replaceAnswer` (`internal/httpserver/handlers_editor.go:195`) renames the answer into `history/` and then writes the new file. If the process stops between the two steps, the answer file does not exist. Reproduced: the editor then opens empty with "file missing", and every later save returns 404, because `saveEditor` must read the old file first. The old text is still in `history/`, but the learner cannot reach it.
+- **Fix:** never let the answer's name disappear.
+  - Copy first: write the bytes `saveEditor` already read (`old`) to the next free `historyRel` with `fsx.WriteNew`; on `fsx.ErrFileExists` try the next number.
+  - Then replace the answer in one step with `fsx.WriteAtomic`, the way `lessons.go:455` replaces `lesson.md`. `writeAnswer` becomes `(*fsx.Root).WriteAtomic`.
+  - If the replace fails, remove the history copy just made, so a failed save changes nothing (CR-98). The rename back is no longer needed.
+  - A crash between the two steps now leaves the old answer in place and one extra, identical history entry. That is harmless.
+  - `AGENTS.md:34` says the new version is written with `fsx.WriteNew`. Change it to: the old version is copied to `history/` with `fsx.WriteNew`, then the answer is replaced with `fsx.WriteAtomic`. The rule itself, no answer is ever lost, stays.
+- **Not covered:** an answer already lost this way before the fix; copy its newest `history/` file back by hand.
+- **Required regression tests:** extend `editor_test.go`: replace `writeAnswer` with a function that checks, at the moment of the write, that the answer still has its old text and that the history copy exists.
+- **Acceptance criteria:**
+  - [ ] That test fails on the old code and passes on the new.
+  - [ ] `TestAnswerEditor` (7 history entries after 5 concurrent saves), `TestAnswerEditorQuotaAndFailedWrite` and `TestProjectEditor` pass unchanged.
+- **Depends on:** none.
+
+### - [ ] CR-141 — P2 — Leftover backup files are never deleted
+- **Branch:** both.
+- **Problem:** `POST /settings/archive` builds `.app/work/archive-<n>.zip` (`handlers_settings.go:601`) and `.app/work/snapshot-<n>.db` (`internal/services/archive/archive.go:63`), and removes them with `defer`. A process that stops in between leaves them, each up to the size of the whole data folder. The hourly cleanup skips them: `clean` only takes folders with a numeric name, and `sweepTmp` only names that `fsx.IsTempName` knows. Reproduced on both branches: files dated a year ago survived `maintenance.Run`. On `server` they also count against the user's quota, and the user cannot delete them.
+- **Fix:** in `sweepTmp` (`internal/services/maintenance/maintenance.go`), which already walks `.app`, also accept a path that matches `^\.app/work/(archive-\d+\.zip|snapshot-\d+\.db)$`. The existing one-hour limit stays. A file that is still being downloaded after an hour is safe on Linux; on Windows the removal fails, is logged and is tried again an hour later.
+- **Note for `server`:** the cleanup of a signed-out user runs only when their database changed (`Due`), otherwise with their next visit. That is enough, because the quota matters to them only then.
+- **Required regression tests:** extend `TestRunSweepsStaleTempFiles`: an old archive and an old snapshot are removed; a fresh one, and an old file with another name in `.app/work`, stay.
+- **Acceptance criteria:**
+  - [ ] The test fails on the old code and passes on the new, on both branches.
+- **Depends on:** none.
+
+### - [ ] CR-142 — P2 — `make lint` fails on a clean checkout
+- **Branch:** both.
+- **Problem:** `Makefile:19` runs `staticcheck@latest`. The current version, v0.8.2, reports SA1019 for `parser.ParseDir` in `internal/httpserver/jobkinds_test.go:14` and exits with 1. The Linux CI job runs `make lint`, so it should fail too. It is the only finding on either branch. A floating version can break CI again on any day, without a change in this repository.
+- **Fix:** pin `staticcheck@v0.8.2`, as `make vuln` pins `govulncheck`. In the test, replace `ParseDir` with `filepath.Glob("../domain/*.go")` and `parser.ParseFile` for each file.
+- **Required regression tests:** none new; `TestJobKindsCoverDomain` must still find every `JobKind`.
+- **Acceptance criteria:**
+  - [ ] `make lint` exits with 0 on both branches.
+  - [ ] Removing one kind from `jobKinds` still makes the test fail.
+- **Depends on:** none.
+
+### - [ ] CR-143 — P2 — CI does not run on pushes to `server`
+- **Branch:** the gap is on `server`. `ci.yml` is the same file on both branches, so change it on both.
+- **Problem:** `.github/workflows/ci.yml:4` lists only `main`. A push to `server` runs no race, lint, vulnerability or Windows check, unless a pull request is open.
+- **Fix:** `branches: [main, server]`.
+- **Watch for:** under `-race`, `internal/httpserver` took 394 s here, next to other test runs, and `go test` stops a package after 10 minutes. If the first CI run comes near that, add `-timeout 20m` to the race step.
+- **Required regression tests:** none; the check is the first run on GitHub, after the user agrees to a push.
+- **Acceptance criteria:**
+  - [ ] A push to `server` starts both jobs, and both pass.
+- **Depends on:** CR-142, otherwise the first run fails on lint.
+
+### - [ ] CR-144 — P3 — A late 401 for the old API key marks the new key invalid
+- **Branch:** `server`.
+- **Problem:** the adapter reports a 401/403 without saying which key was refused (`internal/ai/anthropicapi/adapter.go:184`), and the callback marks whatever key is stored now (`cmd/hub/keyring.go:74`). Reproduced: a job started with the old key, the user saved a valid new key, then the 401 for the old one arrived. The new key was marked invalid, and all of the user's jobs waited until they saved it again. The user also gets a wrong "key invalid" email.
+- **Fix:**
+  - `client()` also returns the key it used; `Run` passes it on: `OnAuthRejected(fn func(key string))`. Never log it.
+  - `keyring` gets a mutex and the current key. `Save` holds the mutex over `SaveKey` + `SetKey`, and `Delete` over `DeleteKey` + `SetKey`; the probe stays outside. The callback takes the mutex and does nothing when the refused key is not the current one. Without the mutex, a 401 between `SaveKey` and `SetKey` would still mark the new key.
+  - Send the email after the mutex is released.
+  - Remove the field `Config.OnAuthRejected`: nothing sets or reads it.
+- **Required regression tests:** `TestLateRejectionKeepsNewKey` in `cmd/hub`: a fake API holds the first request, `Save` stores a new key, then the 401 is sent; the new key stays valid and no email goes out. Adapt `TestPerUserKey` to the new callback and check that it receives the refused key.
+- **Acceptance criteria:**
+  - [ ] A 401 for the current key still marks it invalid and sends one email (`mail_test.go`).
+  - [ ] `go test -race ./cmd/hub ./internal/ai/anthropicapi` is clean.
+- **Depends on:** none.
+
+---
+
 ## INFO — Optional improvements (not defects)
 
 - [x] **CR-I1** — Remove the port-less `Origin` entries; optionally require the configured port in the Host check (`internal/httpserver/middleware.go:47-54,88-93`).
@@ -1553,6 +1637,7 @@ CR-09 ──> CR-35          CR-21 ──> CR-58 (govulncheck in CI)
 CR-58 ──> CR-13, CR-24 (Windows verification)
 CR-01..CR-04 ──> CR-56 (rebuild dist after Phase 1)
 CR-03, CR-07, CR-41 ──> CR-57 (docs reflect decisions)
+CR-142 ──> CR-143 (lint must pass before CI runs on server)
 ```
 
 [warn]: docs/icons/triangle-alert.svg
