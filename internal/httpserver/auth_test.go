@@ -119,6 +119,12 @@ func TestServerModeLoginFlow(t *testing.T) {
 	if rec, c := login(t, e, "wrong-password"); c != "" || rec.Code != 422 || !strings.Contains(rec.Body.String(), `role="alert"`) {
 		t.Errorf("wrong password: %d cookie=%q", rec.Code, c)
 	}
+	// CR-155: a failed sign-in keeps the typed address, escaped.
+	pre := csrfOf(t, e.req("GET", "/login", "", nil))
+	bad := e.req("POST", "/login", "", url.Values{"csrf_token": {pre}, "email": {`a"<b>@x.org`}, "password": {"wrong-password"}})
+	if !strings.Contains(bad.Body.String(), `value="a&#34;&lt;b&gt;@x.org"`) {
+		t.Errorf("failed login: the email is not kept: %d", bad.Code)
+	}
 	rec, cookie := login(t, e, "correct-horse")
 	if rec.Code != 303 || cookie == "" {
 		t.Fatalf("login: %d", rec.Code)

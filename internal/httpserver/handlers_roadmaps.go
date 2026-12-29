@@ -88,6 +88,7 @@ type pageData struct {
 	Question                             template.HTML
 	QuestionOpen                         bool
 	Saved                                string // draft key of the answer just saved: the tab says so
+	LoginEmail                           string // typed in a sign-in that failed (CR-155)
 	LoginNext                            string // where to go after signing in, checked by safeNext
 	TopicID                              int64
 
@@ -890,7 +891,7 @@ func (a *app) renderDraft(w http.ResponseWriter, r *http.Request, status int, d 
 	}
 	name := "layout"
 	if r.Header.Get("HX-Request") == "true" {
-		name = "draft-form"
+		name = "draft-selection"
 	}
 	a.render(w, status, "draft", name, data)
 }

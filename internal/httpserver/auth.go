@@ -50,6 +50,7 @@ func (a *app) loginPage(w http.ResponseWriter, r *http.Request, status int, errK
 	}
 	if errKey != "" {
 		d.Error = a.t(errKey)
+		d.LoginEmail = r.PostFormValue("email")
 	}
 	a.render(w, status, "login", "layout", d)
 }

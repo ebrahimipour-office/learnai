@@ -20,7 +20,7 @@ func TestTreeUI(t *testing.T) {
 
 	page := e.do(httptest.NewRequest(http.MethodGet, draft, nil)).Body.String()
 	for _, want := range []string{`class="chapters tree-rows"`, `class="topic depth-0"`, `class="topic depth-1"`,
-		`name="ch_title" value="Types"`, "خط 2 تا 3"} {
+		`name="ch_title" value="Types"`, "خط ۲ تا ۳"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("tree preview lacks %q", want)
 		}

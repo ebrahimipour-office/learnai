@@ -39,11 +39,24 @@ func TestGolden(t *testing.T) {
 <pre dir="ltr"><code class="language-go">fmt.Println(&#34;&lt;b&gt;&#34;)
 </code></pre>
 <p dir="auto"><a href="https://go.dev" rel="noreferrer noopener" target="_blank">بیرونی</a> <a href="/topics" rel="noreferrer">داخلی</a> </p>
-<blockquote dir="auto"><p dir="auto">نقل</p>
+<blockquote>
+<p dir="auto">نقل</p>
 </blockquote>
 `
 	if got := string(Markdown([]byte(src))); got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// CR-153: text inside a paragraph hides from the item's own dir="auto", so only a tight item gets one.
+func TestListItemDir(t *testing.T) {
+	for src, want := range map[string]string{
+		"- یک\n- دو\n":   `<li dir="auto">یک</li>`,
+		"- یک\n\n- دو\n": "<li>\n<p dir=\"auto\">یک</p>\n</li>",
+	} {
+		if got := string(Markdown([]byte(src))); !strings.Contains(got, want) {
+			t.Errorf("%q: got %s, want %s", src, got, want)
+		}
 	}
 }
 

@@ -171,8 +171,14 @@ func (dirTransformer) Transform(doc *ast.Document, reader text.Reader, _ parser.
 		if !entering {
 			return ast.WalkContinue, nil
 		}
-		switch n.(type) {
-		case *ast.Paragraph, *ast.Heading, *ast.ListItem, *ast.Blockquote, *east.TableCell:
+		switch n := n.(type) {
+		// CR-153: dir="auto" skips children that have their own dir, so a quote or a loose list's item, whose text is
+		// in paragraphs, would fall back to LTR; they take the article's direction instead.
+		case *ast.ListItem:
+			if list, ok := n.Parent().(*ast.List); ok && list.IsTight {
+				n.SetAttributeString("dir", []byte(blockDir(n, src)))
+			}
+		case *ast.Paragraph, *ast.Heading, *east.TableCell:
 			n.SetAttributeString("dir", []byte(blockDir(n, src)))
 		case *ast.Image:
 			images = append(images, n)

@@ -13,10 +13,14 @@ field presses the form's first button: this one, which only saves, not a confirm
   {{if .Draft.RoadmapID}}<label><input type="checkbox" name="replace_title" value="1" form="draft-form"{{if .Draft.Title}} checked{{end}}> {{t "draft.replacetitle"}}</label>
   <p class="note">{{t "draft.replacetitle.note"}}</p>{{else}}
   <p class="note">{{t "draft.title.default"}}</p>{{end}}
-  <button type="submit" class="primary" form="draft-form" formaction="/roadmaps/drafts/{{.Draft.ID}}/confirm" name="confirm" value="1"{{if or (not .Draft.AI) (and .Job .Job.Active)}} disabled{{end}}>{{t "draft.confirm"}}</button>
+  {{template "confirm-button" .}}
   {{if not .Draft.AI}}<p class="note">{{t "draft.confirm.wait"}}</p>{{end}}
 </div>
 {{end}}
+
+{{/* CR-155: a changed selection also swaps the confirm button, which is off while no topic is selected. */}}
+{{define "confirm-button"}}<button id="confirm-button" hx-swap-oob="true" type="submit" class="primary" form="draft-form" formaction="/roadmaps/drafts/{{.Draft.ID}}/confirm" name="confirm" value="1"{{if or (eq .Included 0) (not .Draft.AI) (and .Job .Job.Active)}} disabled{{end}}>{{t "draft.confirm"}}</button>{{end}}
+{{define "draft-selection"}}{{template "draft-form" .}}{{template "confirm-button" .}}{{end}}
 
 {{define "draft-form"}}
 <form id="draft-form" method="post" action="/roadmaps/drafts/{{.Draft.ID}}/selection"
@@ -42,7 +46,7 @@ field presses the form's first button: this one, which only saves, not a confirm
       <input type="hidden" name="ch_line" value="{{.Line}}">
       <input type="checkbox" id="inc-{{.Key}}" name="include" value="{{.Key}}"{{if .Included}} checked{{end}} aria-label="{{t "draft.tree.pick" (fa .N)}}">
       <input type="text" id="ttl-{{.N}}" name="ch_title" value="{{.Title}}" maxlength="200" dir="auto" aria-label="{{t "draft.tree.title" (fa .N)}}">
-      <span class="note">{{if .EndLine}}{{t "draft.lines" .Line .EndLine}}{{else}}{{t "draft.line" .Line}}{{end}}</span>
+      <span class="note">{{if .EndLine}}{{t "draft.lines" (fa .Line) (fa .EndLine)}}{{else}}{{t "draft.line" (fa .Line)}}{{end}}</span>
     </li>{{end}}
   </ol>
   {{else if .Chapters}}
@@ -53,7 +57,7 @@ field presses the form's first button: this one, which only saves, not a confirm
       <input type="hidden" name="ch_line" value="{{.Line}}"><input type="hidden" name="ch_end" value="{{.EndLine}}">
       <label><input type="checkbox" id="inc-{{.Key}}" name="include" value="{{.Key}}"{{if .Included}} checked{{end}}> {{t "draft.ch.n" (fa .N)}}</label>
       <input type="text" id="ttl-{{.N}}" name="ch_title" value="{{.Title}}" maxlength="200" dir="auto" aria-label="{{t "draft.ch.title" (fa .N)}}">
-      <span class="note">{{t "draft.lines" .Line .EndLine}}</span>
+      <span class="note">{{t "draft.lines" (fa .Line) (fa .EndLine)}}</span>
       {{if not .Last}}<button type="submit" name="merge" value="{{.N}}">{{t "draft.ch.merge"}}</button>{{end}}
     </li>{{end}}
   </ol>

@@ -69,7 +69,7 @@
   {{if $v.HintsErr}}<p class="error" role="alert">{{t "admin.ex.hints.err"}}</p>{{end}}
   {{range $x := $v.Answers}}<section class="exercise" id="{{.ExID}}" aria-labelledby="{{.ExID}}-title">
     <h2 id="{{.ExID}}-title"><code>{{.ExID}}</code> <bdi>{{.Title}}</bdi></h2>
-    <p><span class="badge status-{{.Status}}">{{answerLabel .Status}}</span> <span class="badge">{{exType .Type}}</span> <span class="badge">{{difficulty .Difficulty}}</span> <span class="note">{{t "set.weight" .Weight}}</span>{{if .Minutes}} <span class="note">{{t "exercise.minutes" (fa .Minutes)}}</span>{{end}}{{if .Broken}} <span class="badge warn">{{t "set.broken"}}</span>{{end}}{{if .External}} <span class="badge warn">{{t "set.external"}}</span>{{end}}</p>
+    <p><span class="badge status-{{.Status}}">{{answerLabel .Status}}</span> <span class="badge">{{exType .Type}}</span> <span class="badge">{{difficulty .Difficulty}}</span> <span class="note">{{t "set.weight" (fa .Weight)}}</span>{{if .Minutes}} <span class="note">{{t "exercise.minutes" (fa .Minutes)}}</span>{{end}}{{if .Broken}} <span class="badge warn">{{t "set.broken"}}</span>{{end}}{{if .External}} <span class="badge warn">{{t "set.external"}}</span>{{end}}</p>
     {{with .External}}<ul class="note">{{range .}}<li><bdi>{{.Topic}}</bdi> — <bdi>{{.Note}}</bdi></li>{{end}}</ul>{{end}}
     <div class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.Question}}</div>
     {{with .AllHints}}<details class="hints"><summary>{{t "admin.ex.hints" (fa (len .)) (fa $x.Revealed)}}</summary>
@@ -103,7 +103,7 @@
     <tbody>{{range .AttemptItems}}<tr>
       <td data-label="{{t "rep.col.id"}}"><code>{{.ExID}}</code></td>
       <td data-label="{{t "sug.col.title"}}"><bdi>{{.Title}}</bdi>{{template "at-flags" .}}</td>
-      <td data-label="{{t "set.col.status"}}">{{if and .Flags (eq .Status "unanswered")}}{{t "rep.manual"}}{{else}}{{itemStatus .Status}}{{end}}{{if .CarriedFrom}} {{t "rep.carried" .CarriedFrom}}{{end}}</td>
+      <td data-label="{{t "set.col.status"}}">{{if and .Flags (eq .Status "unanswered")}}{{t "rep.manual"}}{{else}}{{itemStatus .Status}}{{end}}{{if .CarriedFrom}} {{t "rep.carried" (fa .CarriedFrom)}}{{end}}</td>
       <td data-label="{{t "rep.col.points"}}" class="score">{{fa .Score}}{{if .Hints}} <span class="note">{{t "rep.hints" (fa .Hints)}}</span>{{end}}</td>
       <td data-label="{{t "rep.col.report"}}">{{if .ReportRel}}<a href="{{$to}}&amp;attempt={{$.Attempt.No}}&amp;ex={{.ExID}}#report"{{if and $.ReportItem (eq $.ReportItem.ID .ID)}} aria-current="true"{{end}}>{{t "rep.col.report"}}</a>
         {{else if .CarriedFrom}}<a href="{{$to}}&amp;attempt={{.CarriedFrom}}&amp;ex={{.ExID}}#report">{{t "rep.report.of" (fa .CarriedFrom)}}</a>{{else}}–{{end}}</td>

@@ -34,7 +34,7 @@
 {{with .Saved}}<p class="note" role="status" data-saved="{{.}}" data-url="/topics/{{$.Panel.ID}}/{{$.Tab}}">{{t "editor.saved"}}</p>{{end}}
 {{if eq .Tab "source"}}{{with .Panel.Source}}
 <section class="source">
-  <p class="note">{{t "topic.source.lines" .Start .End}} · <a href="/files/{{.FileID}}"><bdi>source.md</bdi></a></p>
+  <p class="note">{{t "topic.source.lines" (fa .Start) (fa .End)}} · <a href="/files/{{.FileID}}"><bdi>source.md</bdi></a></p>
   {{if not $.Error}}<article class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{$.Lesson}}</article>{{end}}
 </section>
 {{end}}{{else}}
@@ -124,7 +124,7 @@
   {{if .SetMinutes}}<p class="note">{{t "exercise.total" (fa .SetMinutes)}}</p>{{end}}
   <ol class="ex-list">{{range .Exercises}}
     <li><a href="#h-{{.ExID}}"><code>{{.ExID}}</code> <bdi>{{.Title}}</bdi></a>
-      <span class="badge">{{exType .Type}}</span> <span class="badge">{{difficulty .Difficulty}}</span> <span class="note">{{t "set.weight" .Weight}}</span>{{if .Minutes}} <span class="note">{{t "exercise.minutes" (fa .Minutes)}}</span>{{end}}
+      <span class="badge">{{exType .Type}}</span> <span class="badge">{{difficulty .Difficulty}}</span> <span class="note">{{t "set.weight" (fa .Weight)}}</span>{{if .Minutes}} <span class="note">{{t "exercise.minutes" (fa .Minutes)}}</span>{{end}}
       <a class="button small" href="/files/{{.AnswerFileID}}/edit" aria-label="{{t "editor.write"}}: {{.ExID}}">{{t "editor.write"}}</a>
       {{if .External}}<span class="badge warn">{{t "set.external"}}</span>
       <ul class="note">{{range .External}}<li><bdi>{{.Topic}}</bdi> — <bdi>{{.Note}}</bdi></li>{{end}}</ul>{{end}}
@@ -132,10 +132,10 @@
       <form method="post" action="/topics/{{$.Panel.ID}}/exercises/{{.ExID}}/unflag" class="inline">
         <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit" class="small">{{t "set.unflag"}}</button></form>
       {{else if $.Set.Current}}<form method="post" action="/topics/{{$.Panel.ID}}/exercises/{{.ExID}}/flag" class="inline">
-        <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input name="reason" maxlength="500" placeholder="{{t "set.flag.reason"}}" aria-label="{{t "set.flag.reason"}}">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="text" name="reason" maxlength="500" placeholder="{{t "set.flag.reason"}}" aria-label="{{t "set.flag.reason"}}">
         <button type="submit" class="small">{{t "set.flag"}}</button></form>{{end}}
       {{if .HintTotal}}<div class="hints" id="hint-{{.ExID}}">
-        {{with .Hints}}<ol>{{range .}}<li class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.}}</li>{{end}}</ol>{{end}}
+        {{with .Hints}}<ol dir="{{contentDir}}" lang="{{contentLang}}">{{range .}}<li class="md">{{.}}</li>{{end}}</ol>{{end}}
         {{if le .NextHint .HintTotal}}<form method="post" action="/topics/{{$.Panel.ID}}/exercises/{{.ExID}}/hints" class="inline">
           <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="level" value="{{.NextHint}}">
           <button type="submit" class="small">{{t "set.hint" (fa .NextHint) (fa .HintTotal)}}</button></form>{{end}}
@@ -233,10 +233,10 @@
   <table class="grid"><thead><tr><th>{{t "rep.col.id"}}</th><th>{{t "sug.col.title"}}</th><th>{{t "set.col.status"}}</th><th>{{t "rep.col.points"}}</th><th>{{t "rep.col.report"}}</th></tr></thead>
     <tbody>{{range .AttemptItems}}<tr>
       <td data-label="{{t "rep.col.id"}}"><code>{{.ExID}}</code></td><td data-label="{{t "sug.col.title"}}"><bdi>{{.Title}}</bdi>{{if .Flags}} <span class="badge warn">{{icon "triangle-alert"}} {{t "rep.flag"}}</span>{{end}}{{range .Flags}}{{if eq . "compile_failed"}} <span class="badge warn">{{t "rep.flag.compile"}}</span>{{else if eq . "tests_failed"}} <span class="badge warn">{{t "rep.flag.tests"}}</span>{{end}}{{end}}</td>
-      <td data-label="{{t "set.col.status"}}">{{if and .Flags (eq .Status "unanswered")}}{{t "rep.manual"}}{{else}}{{itemStatus .Status}}{{end}}{{if .CarriedFrom}} {{t "rep.carried" .CarriedFrom}}{{end}}</td>
+      <td data-label="{{t "set.col.status"}}">{{if and .Flags (eq .Status "unanswered")}}{{t "rep.manual"}}{{else}}{{itemStatus .Status}}{{end}}{{if .CarriedFrom}} {{t "rep.carried" (fa .CarriedFrom)}}{{end}}</td>
       <td data-label="{{t "rep.col.points"}}" class="score" data-ex="{{.ExID}}">{{fa .Score}}{{if .Hints}} <span class="note">{{t "rep.hints" (fa .Hints)}}</span>{{end}}</td>
-      <td data-label="{{t "rep.col.report"}}">{{if .ReportRel}}<a href="/topics/{{$.Panel.ID}}/reports?v={{$.Set.Version}}&amp;attempt={{$.Attempt.No}}&amp;ex={{.ExID}}">{{t "rep.col.report"}}</a>
-        {{else if .CarriedFrom}}<a href="/topics/{{$.Panel.ID}}/reports?v={{$.Set.Version}}&amp;attempt={{.CarriedFrom}}&amp;ex={{.ExID}}">{{t "rep.report.of" (fa .CarriedFrom)}}</a>{{end}}</td>
+      <td data-label="{{t "rep.col.report"}}">{{if .ReportRel}}<a href="/topics/{{$.Panel.ID}}/reports?v={{$.Set.Version}}&amp;attempt={{$.Attempt.No}}&amp;ex={{.ExID}}#report">{{t "rep.col.report"}}</a>
+        {{else if .CarriedFrom}}<a href="/topics/{{$.Panel.ID}}/reports?v={{$.Set.Version}}&amp;attempt={{.CarriedFrom}}&amp;ex={{.ExID}}#report">{{t "rep.report.of" (fa .CarriedFrom)}}</a>{{end}}</td>
     </tr>{{end}}</tbody>
   </table>
   {{if $.Attempt}}<form method="post" action="/topics/{{$.Panel.ID}}/jobs/flashcards" hx-post="/topics/{{$.Panel.ID}}/jobs/flashcards" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">

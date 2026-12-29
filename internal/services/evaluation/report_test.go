@@ -61,13 +61,22 @@ func TestReportRawAnswerByteExact(t *testing.T) {
 	}
 }
 
+// CR-154: reports written before the visible sha256 line was dropped are never rewritten, so they must stay readable.
+func TestRawAnswerOldReport(t *testing.T) {
+	md, _, _ := Report(ReportInput{Question: []byte("## [q01] t\n"), Answer: []byte("x"), Rubric: testRubric, Eval: testEval(t)})
+	old := strings.Replace(string(md), rawMarker, "sha256: `"+fsx.HashBytes([]byte("x"))+"`\n\n"+rawMarker, 1)
+	if got, ok := RawAnswer([]byte(old)); !ok || string(got) != "x" {
+		t.Fatalf("got %q, %v", got, ok)
+	}
+}
+
 func TestReportSectionsAndScore(t *testing.T) {
 	md, item, _ := Report(ReportInput{Weight: 2, Question: []byte("## [q01] عنوان\n\nصورت\n"), Answer: []byte("x"),
 		Rubric: testRubric, Eval: testEval(t), AttemptNo: 3, RubricVersion: 2, SkillVersion: "1.2.0", Date: "2026-11-07T10:00:00Z"})
 	s := string(md)
-	for _, want := range []string{"## [q01] عنوان", "صورت", "sha256: `" + fsx.HashBytes([]byte("x")), "## نمره: 80 از ۱۰۰",
-		"نمره اعلام‌شده توسط AI 95", `درستی \| منطق`, "### مفهومی", "### جاافتادگی", "`line 3`", "## نقاط قوت",
-		"````go\nx := 1\n```\n````", "**نکته**", "تلاش: 3", "نسخه Rubric: 2", "نسخه Skill: 1.2.0", "2026-11-07T10:00:00Z"} {
+	for _, want := range []string{"## [q01] عنوان", "صورت", "<!-- raw-answer sha256=" + fsx.HashBytes([]byte("x")), "## نمره: 80 از 100",
+		"نمره اعلام‌شده توسط AI 95", `درستی \| منطق`, "### مفهومی", "**[جزئی]** x", "### جاافتادگی", "**[مهم]** nil", "`line 3`", "## نقاط قوت",
+		"````go\nx := 1\n```\n````", "**نکته**", "تلاش: 3", "نسخه Rubric: 2", "نسخه Skill: 1.2.0", "`2026-11-07 10:00 UTC`"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("report lacks %q", want)
 		}
@@ -106,7 +115,7 @@ func TestResultJSONAndSummary(t *testing.T) {
 	}
 
 	s := string(Summary(res, map[string]string{"q01": "اول", "q02": "دوم"}, map[string]bool{"q02": true}))
-	for _, want := range []string{"HTTP", "نمره موضوع: 55 از ۱۰۰", "ناقص (2 از 3 پاسخ‌داده‌شده)", "[q01](q01-report.md)",
+	for _, want := range []string{"HTTP", "نمره موضوع: 55 از 100", "ناقص (2 از 3 پاسخ‌داده‌شده)", "[q01](q01-report.md)",
 		"منتقل‌شده از تلاش 1، نیازمند بازبینی", "بدون پاسخ", "| q02 | دوم | 2 |"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("summary lacks %q\n%s", want, s)

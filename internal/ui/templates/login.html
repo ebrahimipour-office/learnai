@@ -5,8 +5,8 @@
 <form method="post" action="/login">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="next" value="{{.LoginNext}}">
-  <label>{{t "auth.email"}} <input type="email" name="email" required autocomplete="username" autofocus></label>
-  <label>{{t "auth.password"}} <input type="password" name="password" required autocomplete="current-password"></label>
+  <label>{{t "auth.email"}} <input type="email" name="email" value="{{.LoginEmail}}" required autocomplete="username"{{if not .LoginEmail}} autofocus{{end}}></label>
+  <label>{{t "auth.password"}} <input type="password" name="password" required autocomplete="current-password"{{if .LoginEmail}} autofocus{{end}}></label>
   <button class="primary">{{t "auth.login.submit"}}</button>
 </form>
 <p><a href="/forgot">{{t "auth.forgot.link"}}</a></p>

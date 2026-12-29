@@ -33,7 +33,7 @@
 <form method="post" action="/account/close">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <label>{{t "auth.password.current"}} <input type="password" name="current" required autocomplete="current-password"></label>
-  <button>{{t "auth.close.submit"}}</button>
+  <button class="danger">{{t "auth.close.submit"}}</button>
 </form>
 </section>
 {{end}}

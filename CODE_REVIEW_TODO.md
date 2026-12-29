@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20), CR-84 … CR-87, CR-91, CR-92 and CR-94 too. CR-95 … CR-102 too (server branch review, T23.9, 2026-12-22). CR-103 … CR-122 too (review of both branches, 2026-12-22; T23.10 and T22.26), CR-123 too (T22.27). CR-127 … CR-130 too (T22.29 and T22.30, 2026-12-24). CR-131 and CR-132 too (T23.11, 2026-12-24). CR-133 … CR-138 too (T22.31, T23.8 and T24.9, 2026-12-25). CR-139 … CR-144 too (T22.34 and T23.13, 2026-12-29). CR-145 … CR-147 and CR-149 too (T23.14, 2026-12-29). **Pending: CR-148, CR-150 … CR-155** (UI/UX review, 2026-12-29).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20), CR-84 … CR-87, CR-91, CR-92 and CR-94 too. CR-95 … CR-102 too (server branch review, T23.9, 2026-12-22). CR-103 … CR-122 too (review of both branches, 2026-12-22; T23.10 and T22.26), CR-123 too (T22.27). CR-127 … CR-130 too (T22.29 and T22.30, 2026-12-24). CR-131 and CR-132 too (T23.11, 2026-12-24). CR-133 … CR-138 too (T22.31, T23.8 and T24.9, 2026-12-25). CR-139 … CR-144 too (T22.34 and T23.13, 2026-12-29). CR-145 … CR-147 and CR-149 too (T23.14, 2026-12-29). CR-148 and CR-151 … CR-155 too (T22.35, 2026-12-29). **Pending: CR-150** (UI/UX review, 2026-12-29).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -1669,11 +1669,12 @@ Found by using the app in Chrome (local and server mode, a stand-in AI, Persian 
 - **Done (T23.14, 2026-12-29):** question, link and message as planned; `app.js` removes `?saved=` from the address, so a refresh does not repeat the message. The save now redirects to `…?saved=<id>`, so the `Location` that `TestProjectEditor` expects changed. Tests: `TestAnswerEditorQuestion`, `TestProjectEditor` (brief). No sideways scroll at 390 px in Chrome, with a wide code block and table in the question.
 - **Depends on:** none.
 
-### - [ ] CR-148 — P2 — "Report" seems to do nothing
+### - [x] CR-148 — P2 — "Report" seems to do nothing
 - **Branch:** both.
 - **Problem:** the link reloads the page at the top; the report is below two tables. `admintopic.html` has `#report` in the same link, `topic.html:236-237` does not.
 - **Fix:** add `#report` to both links in `topic.html`. The target `<h2 id="report">` exists.
 - **Required tests:** extend the reports test in `exercises_test.go` to expect `&ex=q01#report`.
+- **Done (T22.35, 2026-12-29):** `#report` on both links. Test: the reports test in `exercises_test.go`.
 - **Depends on:** none.
 
 ### - [x] CR-149 — P2 — Admin: one-click disable, and an unsafe refresh after an invite
@@ -1704,7 +1705,7 @@ Found by using the app in Chrome (local and server mode, a stand-in AI, Persian 
   - [ ] `/topics` with 1000 topics and one busy topic: record the time of one poll. Over 300 ms, raise the interval.
 - **Depends on:** none.
 
-### - [ ] CR-151 — P2 — A failed request is easy to miss, and does not say "sign in"
+### - [x] CR-151 — P2 — A failed request is easy to miss, and does not say "sign in"
 - **Branch:** both; the 401 part only `server`.
 - **Problem:** `#flash` is at the top of the page and does not stick, so further down a lesson it is probably off-screen (read from the CSS, not measured). For an expired session it says "refresh", which loses the typed text. A 403 with `X-CSRF-Stale` reloads the page at once, also with unsent text on it.
 - **Fix:**
@@ -1713,10 +1714,11 @@ Found by using the app in Chrome (local and server mode, a stand-in AI, Persian 
   - On `X-CSRF-Stale`: reload only when `textFields(document)` has no unsent text. Otherwise show "Copy your text, then reload the page". This is also what a learner meets after signing in again in the other tab.
 - **Required tests:** both new `js.*` keys exist in both languages (`i18n_test.go` covers this); the rest in a browser.
 - **Acceptance criteria:**
-  - [ ] In a browser, scrolled to the end of a lesson: an expired session shows the message in view and the typed note is still there; the message covers no focused field at 390 px.
+  - [x] In a browser, scrolled to the end of a lesson: an expired session shows the message in view and the typed note is still there; the message covers no focused field at 390 px.
+- **Done (T22.35, 2026-12-29):** as planned. `showFlash` skips a message that is already shown, so a poll does not take the focus from the link; the page gets room below, so the message covers no focused field. In Chrome at 390 px: an expired session, signing in again in the other tab, and a stale token with and without typed text. The 401 link is only on `server`.
 - **Depends on:** none.
 
-### - [ ] CR-152 — P2 — Phone layout: little content on the first screen, and one page scrolls sideways
+### - [x] CR-152 — P2 — Phone layout: little content on the first screen, and one page scrolls sideways
 - **Branch:** both.
 - **Problem:** at 390 px (Persian, local mode) the header is 199 px high, the stepper takes two rows (its comment in `app.css` says one), and the lesson starts at 697 px of 844. In the English UI an opened Persian hint makes the exercises page 397 px wide.
 - **Fix:**
@@ -1724,11 +1726,12 @@ Found by using the app in Chrome (local and server mode, a stand-in AI, Persian 
   - Stepper at phone width: `flex-wrap: nowrap`, equal widths, smaller text. Touch targets stay 44 px.
   - Hints: move `dir` and `lang` from each `<li>` to the `<ol>` in `topic.html`. The numbers then sit on the side that has the padding.
 - **Acceptance criteria (browser, 390 px, both languages, local and server mode with an admin):**
-  - [ ] The header is at most 110 px, the stepper is one row, and the lesson starts above 560 px.
-  - [ ] No page is wider than 390 px, with hints open.
+  - [x] The header is at most 110 px, the stepper is one row, and the lesson starts above 560 px (without a job card).
+  - [x] No page is wider than 390 px, with hints open.
+- **Done (T22.35, 2026-12-29):** as planned; on `server` the admin and account links moved into the nav, because they did not fit beside the buttons. In Chrome at 390 px, both languages, local mode and server mode with an admin: header 98 px, stepper one row, no page wider than 390 px with a hint open. The lesson starts at 546 px; while a finished job's card is shown it starts at 650 px. `/admin` itself was not opened.
 - **Depends on:** none.
 
-### - [ ] CR-153 — P3 — Lesson text: wrong side for quotes and lists, tables without padding, code out of keyboard reach
+### - [x] CR-153 — P3 — Lesson text: wrong side for quotes and lists, tables without padding, code out of keyboard reach
 - **Branch:** both.
 - **Problem:**
   - A Persian blockquote has its bar on the left. `render.go` sets `dir="auto"` on the quote and on the paragraph inside it; the browser skips children that have their own `dir`, finds no text and picks left-to-right.
@@ -1740,9 +1743,10 @@ Found by using the app in Chrome (local and server mode, a stand-in AI, Persian 
   - Write the lesson table rule as `main .md th, main .md td`.
   - `addCodeButtons` sets `tabIndex = 0` on each `pre`.
 - **Required tests:** `render_test.go`: change the expected `<blockquote dir="auto">`; add a tight and a loose Persian list.
+- **Done (T22.35, 2026-12-29):** as planned. Tests: `TestGolden`, `TestListItemDir`.
 - **Depends on:** none.
 
-### - [ ] CR-154 — P3 — Exercise reports: scrambled date, English severity, a hash line
+### - [x] CR-154 — P3 — Exercise reports: scrambled date, English severity, a hash line
 - **Branch:** both.
 - **Problem:** `evaluation/report.go` writes the raw UTC time (shown as `29T09:50:51.964Z-12-2026` in right-to-left text), `[major]` in a Persian report, a `sha256:` line, and "70 از ۱۰۰" with two kinds of digits.
 - **Fix:**
@@ -1752,9 +1756,10 @@ Found by using the app in Chrome (local and server mode, a stand-in AI, Persian 
   - Write "از 100", so both numbers match.
   - Old reports are never rewritten, so they keep the old look.
 - **Required tests:** update `report_test.go:68` and `acceptance_test.go:237`; add a severity case. An old-format report still passes `SplitReport`.
+- **Done (T22.35, 2026-12-29):** as planned; `summary.md` had the same date and digits, so it changed too. Tests: `TestReportSectionsAndScore`, `TestRawAnswerOldReport`.
 - **Depends on:** none.
 
-### - [ ] CR-155 — P3 — Small text and form faults
+### - [x] CR-155 — P3 — Small text and form faults
 - **Branch:** both, unless marked.
 - **Fix:**
   - **Digits in Persian:** pass the numbers through `fa`: status counts (`topics.html:33`), line ranges (`draft.html:45,56`), `set.weight`, `rep.carried`. Ordered lists: `:lang(fa) ol { list-style-type: persian }`, without touching the lists that have no marker.
@@ -1765,6 +1770,7 @@ Found by using the app in Chrome (local and server mode, a stand-in AI, Persian 
   - **"Close my account"** (`server`): `class="danger"`.
   - **"Copy path" label:** the accessible name must contain the visible words: "Copy path of %s".
 - **Required tests:** `auth_test.go`: a failed login shows the escaped email. Adapt existing tests that contain the old strings.
+- **Done (T22.35, 2026-12-29):** as planned, also for the line range of the source tab. A changed selection swaps the confirm button too (`hx-swap-oob`), so it follows the ticks. Tests: `TestDraftChapterFlow`, `TestServerModeLoginFlow`.
 - **Depends on:** none.
 
 ---

@@ -400,6 +400,9 @@ func TestReportsTab(t *testing.T) {
 		t.Errorf("topics list score must match the reports tab: want %q", want)
 	}
 
+	if !strings.Contains(e.get("/topics/1/reports").Body.String(), "&amp;ex=q01#report\">") {
+		t.Error("the report link must open the page at the report (CR-148)")
+	}
 	// Exercise report page: the committed qNN-report.md with the raw answer.
 	rep := e.get("/topics/1/reports?attempt=1&ex=q01").Body.String()
 	if !strings.Contains(rep, "RAW-ANSWER") || !strings.Contains(rep, "q01-report.md") {
