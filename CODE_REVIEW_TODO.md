@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20), CR-84 … CR-87, CR-91, CR-92 and CR-94 too. CR-95 … CR-102 too (server branch review, T23.9, 2026-12-22). CR-103 … CR-122 too (review of both branches, 2026-12-22; T23.10 and T22.26), CR-123 too (T22.27). CR-127 … CR-130 too (T22.29 and T22.30, 2026-12-24). CR-131 and CR-132 too (T23.11, 2026-12-24). CR-133 … CR-138 too (T22.31, T23.8 and T24.9, 2026-12-25). CR-139 … CR-144 too (T22.34 and T23.13, 2026-12-29). CR-145 … CR-147 and CR-149 too (T23.14, 2026-12-29). CR-148 and CR-151 … CR-155 too (T22.35, 2026-12-29). **Pending: CR-150** (UI/UX review, 2026-12-29).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20), CR-84 … CR-87, CR-91, CR-92 and CR-94 too. CR-95 … CR-102 too (server branch review, T23.9, 2026-12-22). CR-103 … CR-122 too (review of both branches, 2026-12-22; T23.10 and T22.26), CR-123 too (T22.27). CR-127 … CR-130 too (T22.29 and T22.30, 2026-12-24). CR-131 and CR-132 too (T23.11, 2026-12-24). CR-133 … CR-138 too (T22.31, T23.8 and T24.9, 2026-12-25). CR-139 … CR-144 too (T22.34 and T23.13, 2026-12-29). CR-145 … CR-147 and CR-149 too (T23.14, 2026-12-29). CR-148 and CR-151 … CR-155 too (T22.35, 2026-12-29). CR-150 too (T22.36, 2026-12-29).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -28,7 +28,7 @@ There are **no P0 tasks**.
 | Second both-branch review, `main` and `server` (T22.34, done) | CR-141 … CR-143 (P2) |
 | Second both-branch review, only `server` (pending, T23.13) | CR-139, CR-140 (P2), CR-144 (P3) |
 | UI/UX review, only `server` (T23.14, done) | CR-145, CR-146 (P1), CR-147, CR-149 (P2) |
-| UI/UX review, `main` and `server` (pending, T22.35, T22.36) | CR-148, CR-150 … CR-152 (P2), CR-153 … CR-155 (P3) |
+| UI/UX review, `main` and `server` (T22.35, T22.36) | CR-148, CR-150 … CR-152 (P2), CR-153 … CR-155 (P3) |
 | INFO (optional) | CR-I1 … CR-I14 |
 
 ---
@@ -1691,7 +1691,7 @@ Found by using the app in Chrome (local and server mode, a stand-in AI, Persian 
 - **Done (T23.14, 2026-12-29):** as planned. `data-url` marks both the admin page and the message of CR-147. Test: `TestAdminPages`. In Chrome: a refresh after an invite sends no POST; Cancel on "Disable" does nothing.
 - **Depends on:** none.
 
-### - [ ] CR-150 — P2 — `/jobs`, a job's page and `/topics` stay stale while a job runs
+### - [x] CR-150 — P2 — `/jobs`, a job's page and `/topics` stay stale while a job runs
 - **Branch:** both.
 - **Problem:** only a topic's own page polls. The other three show "running" until the user reloads.
 - **Fix:** poll only while something is active, so an idle page sends nothing.
@@ -1701,8 +1701,9 @@ Found by using the app in Chrome (local and server mode, a stand-in AI, Persian 
 - **Known limit:** with a status filter on, a row that no longer matches keeps its old badge until the next search or reload.
 - **Required tests:** `poll_test.go`: each of the three pages has the poll attributes with an active job and none without; filters and page number are in the poll URL.
 - **Acceptance criteria:**
-  - [ ] In a browser, on each page: a finished job shows without a reload; an open group, an open `<details>`, a half-filled target date and the keyboard focus survive a poll.
-  - [ ] `/topics` with 1000 topics and one busy topic: record the time of one poll. Over 300 ms, raise the interval.
+  - [x] In a browser, on each page: a finished job shows without a reload; an open group, an open `<details>`, a half-filled target date and the keyboard focus survive a poll.
+  - [x] `/topics` with 1000 topics and one busy topic: record the time of one poll. Over 300 ms, raise the interval.
+- **Done (T22.36, 2026-12-29):** as planned; on a job's page the technical details moved below the actions, so they stay outside the refreshed part. A poll does not touch the groups (`app.js` restores them only after a search), and an error of a still active job is not announced again on every poll. Test: `TestListPagesPollWhileActive`. In Chrome on both branches (local mode, English, desktop width): all the points above. One poll of `/topics` with 1000 topics and one busy: median 31 ms on `main`, 43 ms on `server` (20 polls, at most 70 ms), so the interval stays 10 s.
 - **Depends on:** none.
 
 ### - [x] CR-151 — P2 — A failed request is easy to miss, and does not say "sign in"

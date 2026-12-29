@@ -236,3 +236,51 @@ func TestSectionJobFeedback(t *testing.T) {
 		t.Errorf("no JS: %d Location=%q, want 303 to /topics/1#qa", rec.Code, rec.Header().Get("Location"))
 	}
 }
+
+// CR-150: /jobs, a job's page and /topics poll only while a job runs, with the filters and page in the URL.
+func TestListPagesPollWhileActive(t *testing.T) {
+	e := newEnv(t)
+	e.seedTopics()
+	e.ad.Output = lessonOutput("درس")
+	e.post("/topics/1/jobs/lesson", nil, true)
+	id, _ := e.lastJob()
+	e.pollUntilDone(id)
+	idle := func(paths ...string) {
+		t.Helper()
+		for _, p := range paths {
+			if body := e.get(p).Body.String(); strings.Contains(body, `hx-trigger="every`) {
+				t.Errorf("GET %s polls with no active job\n%s", p, body)
+			}
+		}
+	}
+	idle("/jobs", "/jobs/"+itoa(id), "/topics")
+
+	id = e.startSlowRegenerate()
+	for path, want := range map[string]string{
+		"/jobs?kind=lesson&topic=1": `<div id="job-list" hx-get="/jobs?status=&amp;kind=lesson&amp;topic=1&amp;page=0" hx-trigger="every 5s" hx-select="#job-list"`,
+		"/jobs/" + itoa(id):         `<div id="job-live" hx-get="/jobs/` + itoa(id) + `" hx-trigger="every 5s" hx-select="#job-live"`,
+		"/topics?q=http&archived=1": `<div id="topic-poll" hx-get="/topics?q=http&amp;status=&amp;archived=1" hx-trigger="every 10s" hx-select="#topic-poll"`,
+		"/topics?q=http":            `hx-select-oob="#steps-1,#score-1,#badges-1"`, // the busy topic only
+		"/topics":                   `<span class="badges" id="badges-1">`,
+	} {
+		if body := e.get(path).Body.String(); !strings.Contains(body, want) {
+			t.Errorf("GET %s: want %s\n%s", path, want, body)
+		}
+	}
+	idle("/jobs?status=succeeded", "/topics?q="+url.QueryEscape("مسیریابی")) // the active job is not in the list
+
+	// A later page keeps its number; a query is escaped, so it cannot add parameters.
+	if _, err := e.db.Writer().Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 60)
+		INSERT INTO jobs (kind, scope_key, params, status, enqueued_at) SELECT 'lesson', 'x:' || i, '{}', 'succeeded', '2026-01-01T00:00:00Z' FROM n`); err != nil {
+		t.Fatal(err)
+	}
+	if body := e.get("/jobs?page=1").Body.String(); !strings.Contains(body, `topic=0&amp;page=1" hx-trigger="every 5s"`) {
+		t.Errorf("page 1 with the active job: want its number in the poll URL\n%s", body)
+	}
+	if _, err := e.db.Writer().Exec(`UPDATE topics SET title = 'a&b=c', title_norm = 'a&b=c' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if body := e.get("/topics?q=a%26b%3Dc").Body.String(); !strings.Contains(body, `hx-get="/topics?q=a%26b%3Dc&amp;status="`) {
+		t.Errorf("want the query escaped in the poll URL\n%s", body)
+	}
+}

@@ -113,6 +113,7 @@ type pageData struct {
 	Archived            bool // topic list: archived topics shown (T9.12)
 	Statuses            []ruleOption
 	Topics              []*topics.Node
+	BusyTopics          []int64 // of Topics, those with a queued or running job (CR-150)
 	Matched, TopicTotal int
 	FirstRun            bool              // T22.14: no lesson yet, so /topics shows the three starting steps
 	Resume              *topics.Resume    // T10.4: last opened topic; nil = none

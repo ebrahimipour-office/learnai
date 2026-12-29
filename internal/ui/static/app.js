@@ -175,7 +175,8 @@ document.addEventListener("toggle", (ev) => {
 }, true);
 document.body.addEventListener("htmx:afterSwap", (ev) => {
   addCodeButtons(ev.detail.target);
-  restoreGroups(document); // the search swaps #topic-results outerHTML, so target is the removed node
+  // The search swaps #topic-results outerHTML, so target is the removed node. A poll (CR-150) leaves the groups alone.
+  if (ev.detail.target.id === "topic-results") restoreGroups(document);
 });
 
 // CR-20: htmx drops non-swapped errors silently; surface them, and reload on a stale CSRF token (server restart).
