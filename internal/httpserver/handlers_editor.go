@@ -1,9 +1,12 @@
 package httpserver
 
 import (
+	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -15,13 +18,18 @@ import (
 	"unicode/utf8"
 
 	"learninghub/internal/fsx"
+	"learninghub/internal/render"
+	"learninghub/internal/schema"
+	"learninghub/internal/services/topics"
 )
 
 // editFile is an exercise answer or chapter project file the learner may edit in the browser (T23.5, FR-15).
 type editFile struct {
+	ID      int64
 	Rel     string
 	TopicID int64
 	Owner   string // exercise | project
+	OwnerID int64
 }
 
 // histDir is where earlier versions go. A project file's history sits outside the Go module
@@ -46,15 +54,25 @@ func (f *editFile) back() string {
 	return "/topics/" + strconv.FormatInt(f.TopicID, 10) + tab
 }
 
+// draftKey names the unsaved text of f in the browser (CR-145). It has the path, not the file id, which a
+// backup import can change, and the user, so nobody else who signs in in the same tab gets the text.
+func (f *editFile) draftKey(r *http.Request) string {
+	return strconv.FormatInt(UserID(r), 10) + ":" + f.Rel
+}
+
 func (a *app) editTarget(r *http.Request) (*editFile, bool, error) {
 	id, ok := pathID(r)
 	if !ok {
 		return nil, false, nil
 	}
-	f := &editFile{}
-	err := a.settings.DB.Reader().QueryRowContext(r.Context(),
-		`SELECT rel_path, topic_id, owner_type FROM files WHERE id = ? AND kind = 'answer' AND owner_type IN ('exercise', 'project')`, id).
-		Scan(&f.Rel, &f.TopicID, &f.Owner)
+	return a.editFileOf(r.Context(), id)
+}
+
+func (a *app) editFileOf(ctx context.Context, id int64) (*editFile, bool, error) {
+	f := &editFile{ID: id}
+	err := a.settings.DB.Reader().QueryRowContext(ctx,
+		`SELECT rel_path, topic_id, owner_type, COALESCE(owner_id, 0) FROM files WHERE id = ? AND kind = 'answer' AND owner_type IN ('exercise', 'project')`, id).
+		Scan(&f.Rel, &f.TopicID, &f.Owner, &f.OwnerID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -94,16 +112,71 @@ func (a *app) editorFail(w http.ResponseWriter, r *http.Request, err error) {
 
 // editorPage renders the editor; text, when set, is what the learner typed (shown again after an error).
 func (a *app) editorPage(w http.ResponseWriter, r *http.Request, f *editFile, status int, msg string, text *string) {
-	d := &pageData{Title: a.t("editor.title"), Error: msg, EditFile: path.Base(f.Rel), EditID: r.PathValue("id"), EditBack: f.back()}
+	d := a.editorData(r, f, msg)
 	if text != nil {
-		d.EditText = *text
+		// The sent base, not the file's: a version saved in another tab meanwhile must still be a conflict (CR-146).
+		d.EditText, d.EditBase, d.EditUnsaved = *text, r.FormValue("base"), true
 	} else if raw, err := a.root.ReadFile(f.Rel); err != nil {
 		slog.Warn("reading answer file", "path", f.Rel, "error", err)
 		d.Error = a.t("msg.file.missing")
 	} else {
 		_, d.EditText = editable(raw)
+		d.EditBase = fsx.HashBytes(raw)
 	}
 	a.render(w, status, "editor", "layout", d)
+}
+
+func (a *app) editorData(r *http.Request, f *editFile, msg string) *pageData {
+	d := &pageData{Title: a.t("editor.title"), Error: msg, EditFile: path.Base(f.Rel), EditID: r.PathValue("id"), EditBack: f.back(),
+		EditKey: f.draftKey(r), QuestionOpen: f.Owner == "exercise"}
+	var err error
+	if d.QuestionTitle, d.Question, err = a.question(r.Context(), f); err != nil {
+		slog.Warn("reading the question of an answer file", "path", f.Rel, "error", err) // the editor still opens
+	}
+	return d
+}
+
+// question is what f answers: its exercise, or the brief of its chapter project (CR-147).
+func (a *app) question(ctx context.Context, f *editFile) (title string, text template.HTML, err error) {
+	db := a.settings.DB.Reader()
+	var rel string
+	if f.Owner == "exercise" {
+		var exID string
+		if err := db.QueryRowContext(ctx, `SELECT x.ex_id, x.title, f.rel_path FROM exercises x JOIN exercise_sets s ON s.id = x.set_id
+			JOIN files f ON f.id = s.exercises_file WHERE x.answer_file_id = ?`, f.ID).Scan(&exID, &title, &rel); err != nil {
+			return "", "", err
+		}
+		get, _ := a.questionsOf(&topics.SetVersion{ExercisesRel: rel}) // logs a file it cannot read
+		return exID + " · " + title, get(exID), nil
+	}
+	if err := db.QueryRowContext(ctx, `SELECT f.rel_path FROM projects p JOIN files f ON f.id = p.spec_file WHERE p.id = ?`, f.OwnerID).Scan(&rel); err != nil {
+		return "", "", err
+	}
+	b, err := a.root.ReadFile(rel)
+	if err != nil {
+		return "", "", err
+	}
+	var spec schema.Project
+	if err := json.Unmarshal(b, &spec); err != nil {
+		return "", "", err
+	}
+	return a.t("topic.tab.project"), render.Markdown([]byte(spec.Brief)), nil
+}
+
+// savedKey is the draft key of the file in ?saved= when it belongs to the topic; "" = no message to show.
+func (a *app) savedKey(r *http.Request, topicID int64) string {
+	id, err := strconv.ParseInt(r.URL.Query().Get("saved"), 10, 64)
+	if err != nil {
+		return ""
+	}
+	f, ok, err := a.editFileOf(r.Context(), id)
+	if err != nil {
+		slog.Error("loading the saved answer file", "file", id, "error", err) // only the message is missing
+	}
+	if err != nil || !ok || f.TopicID != topicID {
+		return ""
+	}
+	return f.draftKey(r)
 }
 
 // saveEditor stores the text as the new answer. The previous version is copied to history/ first, so
@@ -147,6 +220,13 @@ func (a *app) saveEditor(w http.ResponseWriter, r *http.Request) {
 	}
 	head, prev := editable(old)
 	if prev != text {
+		if base := r.FormValue("base"); base != "" && base != fsx.HashBytes(old) { // saved elsewhere since this page was opened (CR-146)
+			d := a.editorData(r, f, a.t("editor.err.conflict"))
+			// text, not typed: a refused upload is shown in the box, so the next Save sends it and not the old text.
+			d.EditText, d.EditBase, d.EditUnsaved, d.EditConflict, d.EditOther = text, fsx.HashBytes(old), true, true, prev
+			a.render(w, http.StatusConflict, "editor", "layout", d)
+			return
+		}
 		if a.settings.Admit != nil { // the old version stays in history/, so the whole new file is growth
 			if err := a.settings.Admit(int64(len(head) + len(text))); err != nil {
 				a.editorPage(w, r, f, http.StatusUnprocessableEntity, a.t("editor.err.quota"), &typed)
@@ -159,7 +239,7 @@ func (a *app) saveEditor(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	http.Redirect(w, r, f.back(), http.StatusSeeOther)
+	http.Redirect(w, r, f.back()+"?saved="+strconv.FormatInt(f.ID, 10), http.StatusSeeOther)
 }
 
 // answerHistory lists the numbers of the earlier versions replaceAnswer kept of rel, oldest first.

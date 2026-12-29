@@ -31,6 +31,7 @@
   {{if .Panel.Children}}<a href="/topics/{{.Panel.ID}}/project"{{if eq .Tab "project"}} aria-current="page"{{end}}>{{t "topic.tab.project"}}</a>{{end}}
 </nav>
 {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+{{with .Saved}}<p class="note" role="status" data-saved="{{.}}" data-url="/topics/{{$.Panel.ID}}/{{$.Tab}}">{{t "editor.saved"}}</p>{{end}}
 {{if eq .Tab "source"}}{{with .Panel.Source}}
 <section class="source">
   <p class="note">{{t "topic.source.lines" .Start .End}} · <a href="/files/{{.FileID}}"><bdi>source.md</bdi></a></p>
@@ -69,7 +70,7 @@
 {{end}}
   <section id="notes" class="qa" aria-labelledby="notes-title">
     <h2 id="notes-title">{{t "notes.title"}}</h2>
-    <form method="post" action="/topics/{{.Panel.ID}}/notes">
+    <form method="post" action="/topics/{{.Panel.ID}}/notes"{{if ne .NoteText .Note.Text}} data-unsaved{{end}}>
       <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="sha" value="{{.Note.SHA}}">
       <label for="notes-text" class="sr-only">{{t "notes.title"}}</label>
       <textarea id="notes-text" name="note" rows="6" dir="auto">{{.NoteText}}</textarea>
@@ -124,6 +125,7 @@
   <ol class="ex-list">{{range .Exercises}}
     <li><a href="#h-{{.ExID}}"><code>{{.ExID}}</code> <bdi>{{.Title}}</bdi></a>
       <span class="badge">{{exType .Type}}</span> <span class="badge">{{difficulty .Difficulty}}</span> <span class="note">{{t "set.weight" .Weight}}</span>{{if .Minutes}} <span class="note">{{t "exercise.minutes" (fa .Minutes)}}</span>{{end}}
+      <a class="button small" href="/files/{{.AnswerFileID}}/edit" aria-label="{{t "editor.write"}}: {{.ExID}}">{{t "editor.write"}}</a>
       {{if .External}}<span class="badge warn">{{t "set.external"}}</span>
       <ul class="note">{{range .External}}<li><bdi>{{.Topic}}</bdi> — <bdi>{{.Note}}</bdi></li>{{end}}</ul>{{end}}
       {{if .Broken}}<span class="badge warn">{{t "set.broken"}}</span>

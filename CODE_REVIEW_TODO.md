@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20), CR-84 … CR-87, CR-91, CR-92 and CR-94 too. CR-95 … CR-102 too (server branch review, T23.9, 2026-12-22). CR-103 … CR-122 too (review of both branches, 2026-12-22; T23.10 and T22.26), CR-123 too (T22.27). CR-127 … CR-130 too (T22.29 and T22.30, 2026-12-24). CR-131 and CR-132 too (T23.11, 2026-12-24). CR-133 … CR-138 too (T22.31, T23.8 and T24.9, 2026-12-25). CR-139 … CR-144 too (T22.34 and T23.13, 2026-12-29).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20), CR-84 … CR-87, CR-91, CR-92 and CR-94 too. CR-95 … CR-102 too (server branch review, T23.9, 2026-12-22). CR-103 … CR-122 too (review of both branches, 2026-12-22; T23.10 and T22.26), CR-123 too (T22.27). CR-127 … CR-130 too (T22.29 and T22.30, 2026-12-24). CR-131 and CR-132 too (T23.11, 2026-12-24). CR-133 … CR-138 too (T22.31, T23.8 and T24.9, 2026-12-25). CR-139 … CR-144 too (T22.34 and T23.13, 2026-12-29). CR-145 … CR-147 and CR-149 too (T23.14, 2026-12-29). **Pending: CR-148, CR-150 … CR-155** (UI/UX review, 2026-12-29).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -27,6 +27,8 @@ There are **no P0 tasks**.
 | README review, only `server` (completed, T23.11) | CR-131 (P2), CR-132 (P3) |
 | Second both-branch review, `main` and `server` (T22.34, done) | CR-141 … CR-143 (P2) |
 | Second both-branch review, only `server` (pending, T23.13) | CR-139, CR-140 (P2), CR-144 (P3) |
+| UI/UX review, only `server` (T23.14, done) | CR-145, CR-146 (P1), CR-147, CR-149 (P2) |
+| UI/UX review, `main` and `server` (pending, T22.35, T22.36) | CR-148, CR-150 … CR-152 (P2), CR-153 … CR-155 (P3) |
 | INFO (optional) | CR-I1 … CR-I14 |
 
 ---
@@ -1615,6 +1617,158 @@ Covers the code changed since the review of 2026-12-22, plus the server core. Th
 
 ---
 
+## UI/UX review — 2026-12-29 (CR-145 … CR-155)
+
+Found by using the app in Chrome (local and server mode, a stand-in AI, Persian and English, 1280 and 390 px, light and dark). Work order: T23.14 (`server` only), then T22.35 and T22.36 (`main` first, then `server`). Rules for every fix here: no inline script or style (CSP), every new string in both `fa.go` and `en.go`, and the page still works with JavaScript off.
+
+### - [x] CR-145 — P1 — Text typed in the answer editor is lost
+- **Branch:** `server`.
+- **Problem:** two ways to lose an answer, both reproduced.
+  - The session ends while the learner writes (14 days idle, 30 days in all, "sign out other sessions", a password reset). Save goes to `/login`, the text is gone, and signing in leads to `/topics` (`middleware.go`, step 2b; `auth.go:97`).
+  - The learner follows a link or closes the tab with unsaved text. Nothing warns them; `app.js` has no `beforeunload`.
+- **Fix:**
+  - **Draft in the tab.** `editor.html` gets `data-draft="<user id>:<file rel path>"` on the form. `app.js` stores `{text, base}` under that key in `sessionStorage`, 500 ms after typing stops and again on submit. `sessionStorage`, not `localStorage`: it survives the trip to `/login` in the same tab and is gone when the tab closes, so an answer does not stay on a shared computer. The key uses the path, not the file id, because ids can change after a backup import.
+  - **Restore.** When the editor opens and the draft differs from the text on the page, put the draft and its `base` (CR-146) back and show "Your unsaved text was restored" with a "Discard it" button. When they are equal, delete the draft.
+  - **Clear.** Delete the draft when a page shows `data-saved` for that key (CR-147), and all drafts when the sign-out form is submitted.
+  - **Warning.** `beforeunload` asks when any `textarea` has unsent text (`value !== defaultValue`, as `textFields` does today), except the form being submitted. This also covers notes, recall and questions. A page that shows the typed text again after an error needs `data-unsaved` on the form, because there `defaultValue` already equals the typed text.
+  - **Back to the same page.** The gate redirects to `/login?next=<path and query>` for a GET, and for `POST /files/{id}/edit` (same path as its GET). Any other POST keeps plain `/login`. `login.html` carries `next` in a hidden field, also after a wrong password.
+  - **Open redirect.** `safeNext` accepts only a value that starts with one `/`, has no `\` or control character, and parses with no scheme and no host. Anything else becomes `/topics`.
+- **Known limit:** with browser storage blocked, an expired session still loses the text; the warning on leaving still works.
+- **Required tests:** `TestLoginNext` (GET, editor POST, other POST, wrong password then right one); `TestSafeNext` (`//evil`, `/\evil`, `https://evil`, `javascript:`, empty, a good path with a query).
+- **Acceptance criteria:**
+  - [x] In a browser: type, end the session, Save, sign in → the editor opens with the typed text, and Save stores it.
+  - [x] Leaving with unsaved text asks; leaving after Save does not.
+  - [x] Another user who signs in in the same tab never sees the first user's draft.
+- **Done (T23.14, 2026-12-29):** `sessionStorage` draft, leave warning and `next` as planned. `data-unsaved` is on the editor's error pages and on the notes form after a refused note; the job poll now treats it as unsent text too. Tests: `TestLoginNext`, `TestSafeNext`, `TestAnswerDraft` (app.js in node). Seen in Chrome in server mode: type, sessions ended from another browser, Save, wrong then right password, the text is back, Save stores it; a second user in the same tab sees no draft; signing out clears it.
+- **Depends on:** CR-146 (`base`) and CR-147 (`data-saved`); do the three together.
+
+### - [x] CR-146 — P1 — Two tabs editing one answer: the second save silently replaces the first
+- **Branch:** `server` (also protects local mode, where the same file may be open in an editor on the computer).
+- **Problem:** `saveEditor` never checks what the learner started from. The first save survives only in `history/`, which a server user cannot open.
+- **Fix:**
+  - The form carries a hidden `base`: `fsx.HashBytes` of the file as it was read. `editorPage` always sets it from the file on disk.
+  - Under `editMu`, when `base` is present, differs from the hash of `old`, and `prev != text`: answer 409. The page shows the typed text, a message, the now-saved text in a `<details>`, and the new `base`. Pressing Save again then replaces it on purpose, and the replaced version goes to `history/` as usual.
+  - Compute the new hash and the shown text from `old`, the bytes read under the lock, not from a second read.
+  - No `base` (a page opened before the upgrade) saves as today.
+- **Required tests:** `TestAnswerEditorConflict`: two forms with one base; the second gets 409, keeps its text, changes no file and adds no history entry; sent again with the new base it saves. The same text twice is not a conflict.
+- **Acceptance criteria:**
+  - [x] The test fails on the old code. `TestAnswerEditor`, `TestAnswerEditorQuotaAndFailedWrite` and `TestProjectEditor` pass unchanged.
+- **Done (T23.14, 2026-12-29):** as planned, with one change: a page refused for another reason (422) keeps the **sent** `base`, not the hash of the file on disk; a fresh hash there would let the next Save replace the other tab's version without a word. A conflicting upload is shown in the text box. Test: `TestAnswerEditorConflict`.
+- **Depends on:** none.
+
+### - [x] CR-147 — P2 — The editor shows no question, and saving gives no confirmation
+- **Branch:** `server`.
+- **Problem:** `editor.html` shows only a file name such as `q01.md`, so the learner keeps switching pages. The exercises tab has no link to the editor. After Save the learner lands on the list with no message.
+- **Fix:**
+  - **Question.** For an exercise, find `ex_id` and the set's `exercises.md` through `exercises.answer_file_id`, cut it with `exercises.Section` and render it above the text box in `<details open>`. For a project file, show the brief the same way but closed, because it is long. If the file cannot be read, log it and show the editor without the question.
+  - **Link.** In the `.ex-list` rows of the exercises tab (`topic.html`), add a button "Write the answer" to `/files/{{.AnswerFileID}}/edit`.
+  - **Confirmation.** Redirect to the tab with `?saved=<file id>`. The answers and project tabs show "Answer saved" (`role="status"`) with `data-saved="<draft key>"` for CR-145. Look the id up like `editTarget` does; an unknown id shows nothing.
+- **Required tests:** extend `TestAnswerEditor`: the page has this question and not the next one; the exercises tab links to the editor; the page after a save has the message. A set with a missing `exercises.md` still opens the editor.
+- **Acceptance criteria:**
+  - [x] At 390 px the question and the text box do not make the page scroll sideways.
+- **Done (T23.14, 2026-12-29):** question, link and message as planned; `app.js` removes `?saved=` from the address, so a refresh does not repeat the message. The save now redirects to `…?saved=<id>`, so the `Location` that `TestProjectEditor` expects changed. Tests: `TestAnswerEditorQuestion`, `TestProjectEditor` (brief). No sideways scroll at 390 px in Chrome, with a wide code block and table in the question.
+- **Depends on:** none.
+
+### - [ ] CR-148 — P2 — "Report" seems to do nothing
+- **Branch:** both.
+- **Problem:** the link reloads the page at the top; the report is below two tables. `admintopic.html` has `#report` in the same link, `topic.html:236-237` does not.
+- **Fix:** add `#report` to both links in `topic.html`. The target `<h2 id="report">` exists.
+- **Required tests:** extend the reports test in `exercises_test.go` to expect `&ex=q01#report`.
+- **Depends on:** none.
+
+### - [x] CR-149 — P2 — Admin: one-click disable, and an unsafe refresh after an invite
+- **Branch:** `server`.
+- **Problem:** "Disable" acts at once and sits next to "Reset password". After an invite or a reset without SMTP the address stays on the POST URL: a refresh sends the form again, and opening the address gives 405. The link has no copy button.
+- **Fix:**
+  - `data-confirm="<question with the email>"` on the disable button, `class="danger"`, and one delegated `click` listener in `app.js` that calls `confirm()` and prevents the submit on "Cancel".
+  - Keep showing the link in the answer to the POST. **Do not** redirect with the token in the URL: it would reach the proxy's log and the browser history. Instead `admin.html` marks its page with `data-url="/admin"`, and `app.js` calls `history.replaceState` when the address differs, so a refresh is a plain `GET /admin`.
+  - `GET /admin/invite` and `GET /admin/users/{id}/{action}` redirect to `/admin`. Register them so that `GET /admin/users/{id}/courses/…` keeps working.
+  - Show the link in a read-only input with the existing `data-copy` button.
+- **Required tests:** extend `TestAdminPages`: the two GETs redirect for an admin and stay 404 for others; the disable button has `data-confirm`; the token appears in no `Location` header.
+- **Acceptance criteria:**
+  - [x] In a browser: refresh after an invite shows `/admin`, asks nothing and creates no new link.
+- **Done (T23.14, 2026-12-29):** as planned. `data-url` marks both the admin page and the message of CR-147. Test: `TestAdminPages`. In Chrome: a refresh after an invite sends no POST; Cancel on "Disable" does nothing.
+- **Depends on:** none.
+
+### - [ ] CR-150 — P2 — `/jobs`, a job's page and `/topics` stay stale while a job runs
+- **Branch:** both.
+- **Problem:** only a topic's own page polls. The other three show "running" until the user reloads.
+- **Fix:** poll only while something is active, so an idle page sends nothing.
+  - **`/jobs`:** wrap the table in `<div id="job-list">`. When a listed job is `Active`, it gets `hx-get` with the current filters and page, `hx-trigger="every 5s"`, `hx-select="#job-list"` and `hx-swap="outerHTML"`. The filter form stays outside. Give the links an `id`, so htmx keeps the keyboard focus.
+  - **`/jobs/{id}`:** the same around the status, times, error, steps and actions (`#job-live`). The technical `<details>` stays outside, so it does not close.
+  - **`/topics`:** do **not** swap `#topic-results`; it holds open groups and half-filled forms. Give the status and badges of each row an `id`. When a topic is busy, `topic-results` ends with a poller (`every 10s`) that takes only the busy rows with `hx-select-oob` and replaces itself. With no busy topic left, the poller is gone.
+- **Known limit:** with a status filter on, a row that no longer matches keeps its old badge until the next search or reload.
+- **Required tests:** `poll_test.go`: each of the three pages has the poll attributes with an active job and none without; filters and page number are in the poll URL.
+- **Acceptance criteria:**
+  - [ ] In a browser, on each page: a finished job shows without a reload; an open group, an open `<details>`, a half-filled target date and the keyboard focus survive a poll.
+  - [ ] `/topics` with 1000 topics and one busy topic: record the time of one poll. Over 300 ms, raise the interval.
+- **Depends on:** none.
+
+### - [ ] CR-151 — P2 — A failed request is easy to miss, and does not say "sign in"
+- **Branch:** both; the 401 part only `server`.
+- **Problem:** `#flash` is at the top of the page and does not stick, so further down a lesson it is probably off-screen (read from the CSS, not measured). For an expired session it says "refresh", which loses the typed text. A 403 with `X-CSRF-Stale` reloads the page at once, also with unsent text on it.
+- **Fix:**
+  - `#flash` becomes `position: fixed` at the bottom of the window, above the content, in both themes; hidden in print.
+  - On 401: "You are signed out. Sign in, then come back", with a link to `/login` in a new tab, so the text stays on the page. Build it with DOM calls, never `innerHTML`.
+  - On `X-CSRF-Stale`: reload only when `textFields(document)` has no unsent text. Otherwise show "Copy your text, then reload the page". This is also what a learner meets after signing in again in the other tab.
+- **Required tests:** both new `js.*` keys exist in both languages (`i18n_test.go` covers this); the rest in a browser.
+- **Acceptance criteria:**
+  - [ ] In a browser, scrolled to the end of a lesson: an expired session shows the message in view and the typed note is still there; the message covers no focused field at 390 px.
+- **Depends on:** none.
+
+### - [ ] CR-152 — P2 — Phone layout: little content on the first screen, and one page scrolls sideways
+- **Branch:** both.
+- **Problem:** at 390 px (Persian, local mode) the header is 199 px high, the stepper takes two rows (its comment in `app.css` says one), and the lesson starts at 697 px of 844. In the English UI an opened Persian hint makes the exercises page 397 px wide.
+- **Fix:**
+  - `header nav` becomes one row that scrolls sideways (`flex-wrap: nowrap; overflow-x: auto`, links `flex: none`). `app.js` scrolls the current link into view inside the nav only.
+  - Stepper at phone width: `flex-wrap: nowrap`, equal widths, smaller text. Touch targets stay 44 px.
+  - Hints: move `dir` and `lang` from each `<li>` to the `<ol>` in `topic.html`. The numbers then sit on the side that has the padding.
+- **Acceptance criteria (browser, 390 px, both languages, local and server mode with an admin):**
+  - [ ] The header is at most 110 px, the stepper is one row, and the lesson starts above 560 px.
+  - [ ] No page is wider than 390 px, with hints open.
+- **Depends on:** none.
+
+### - [ ] CR-153 — P3 — Lesson text: wrong side for quotes and lists, tables without padding, code out of keyboard reach
+- **Branch:** both.
+- **Problem:**
+  - A Persian blockquote has its bar on the left. `render.go` sets `dir="auto"` on the quote and on the paragraph inside it; the browser skips children that have their own `dir`, finds no text and picks left-to-right.
+  - List items separated by blank lines produce the same markup (`<li dir="auto"><p dir="auto">`), so they have the same fault. Seen in the renderer's output, not yet in a browser.
+  - The first column of a lesson table touches its border: `main td:first-child` wins over `.md td` (`app.css:142`).
+  - A wide code block scrolls but cannot get keyboard focus (axe: serious).
+- **Fix:**
+  - `dirTransformer` no longer marks `Blockquote`, nor a `ListItem` in a loose list (`!list.IsTight`). They take the direction of the article; the paragraph inside keeps `dir="auto"`.
+  - Write the lesson table rule as `main .md th, main .md td`.
+  - `addCodeButtons` sets `tabIndex = 0` on each `pre`.
+- **Required tests:** `render_test.go`: change the expected `<blockquote dir="auto">`; add a tight and a loose Persian list.
+- **Depends on:** none.
+
+### - [ ] CR-154 — P3 — Exercise reports: scrambled date, English severity, a hash line
+- **Branch:** both.
+- **Problem:** `evaluation/report.go` writes the raw UTC time (shown as `29T09:50:51.964Z-12-2026` in right-to-left text), `[major]` in a Persian report, a `sha256:` line, and "70 از ۱۰۰" with two kinds of digits.
+- **Fix:**
+  - Date as `2026-12-29 09:50 UTC` inside a code span, which `app.css:288` already isolates left-to-right. The table above the report keeps showing local time.
+  - Severity: جزئی، مهم، بحرانی.
+  - Drop the visible `sha256:` line. **Keep** the `rawMarker` comment: `SplitReport` and `RawAnswer` need it.
+  - Write "از 100", so both numbers match.
+  - Old reports are never rewritten, so they keep the old look.
+- **Required tests:** update `report_test.go:68` and `acceptance_test.go:237`; add a severity case. An old-format report still passes `SplitReport`.
+- **Depends on:** none.
+
+### - [ ] CR-155 — P3 — Small text and form faults
+- **Branch:** both, unless marked.
+- **Fix:**
+  - **Digits in Persian:** pass the numbers through `fa`: status counts (`topics.html:33`), line ranges (`draft.html:45,56`), `set.weight`, `rep.carried`. Ordered lists: `:lang(fa) ol { list-style-type: persian }`, without touching the lists that have no marker.
+  - **"Why is it broken?" field** (`topic.html:133`): add `type="text"`.
+  - **Failed login clears the email** (`server`): pass the address back to `login.html`, also when throttled, and focus the password.
+  - **English plurals** ("1 days", "1 hints", "1 drills"): reword, with no plural code: "Days practised in this period: %s", "Hints used: %s", "Left: cards %s, drills %s".
+  - **Confirm with 0 topics:** disable the button when the draft has no topics. The 422 stays as the real check.
+  - **"Close my account"** (`server`): `class="danger"`.
+  - **"Copy path" label:** the accessible name must contain the visible words: "Copy path of %s".
+- **Required tests:** `auth_test.go`: a failed login shows the escaped email. Adapt existing tests that contain the old strings.
+- **Depends on:** none.
+
+---
+
 ## INFO — Optional improvements (not defects)
 
 - [x] **CR-I1** — Remove the port-less `Origin` entries; optionally require the configured port in the Host check (`internal/httpserver/middleware.go:47-54,88-93`).
@@ -1649,6 +1803,7 @@ CR-58 ──> CR-13, CR-24 (Windows verification)
 CR-01..CR-04 ──> CR-56 (rebuild dist after Phase 1)
 CR-03, CR-07, CR-41 ──> CR-57 (docs reflect decisions)
 CR-142 ──> CR-143 (lint must pass before CI runs on server)
+CR-146, CR-147 ──> CR-145 (the draft needs the base hash and the saved mark)
 ```
 
 [warn]: docs/icons/triangle-alert.svg

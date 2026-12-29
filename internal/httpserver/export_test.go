@@ -5,3 +5,5 @@ var FaDigits = faDigits
 
 // WriteAnswer lets a test make the editor's write fail (CR-98).
 var WriteAnswer = &writeAnswer
+
+var SafeNext = safeNext

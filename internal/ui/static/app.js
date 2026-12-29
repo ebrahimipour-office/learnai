@@ -23,6 +23,8 @@ if (zones) for (const z of Intl.supportedValuesOf?.("timeZone") ?? []) zones.app
 // data-copy buttons copy their path; .copy-code buttons copy the code block right after them.
 // T10.11: print buttons share this listener. T10.14: so does open/close-all for topic groups.
 document.addEventListener("click", async (ev) => {
+  const risky = ev.target.closest("button[data-confirm]"); // CR-149
+  if (risky && !confirm(risky.dataset.confirm)) return ev.preventDefault();
   if (ev.target.closest("button[data-print]")) return window.print();
   if (ev.target.closest("button[data-toggle-groups]")) {
     const all = [...document.querySelectorAll("#topic-results > .roadmap > details, #topic-results details[data-group]")]; // roadmap cards (T15.1) and groups, not the date form
@@ -199,16 +201,69 @@ document.body.addEventListener("htmx:afterRequest", (ev) => {
 // CR-76: a finished job reloads the page, which would lose unsent text. The poll says where it is
 // (dirty = section ids, "page" outside one) and the server then sends a link instead of HX-Refresh;
 // F-25: a lesson section is re-rendered alone unless its own text is unsent.
+// data-unsaved: the server sent the typed text back after an error, so defaultValue already equals it.
+const unsent = (f) => f.value !== f.defaultValue || !!f.closest("form[data-unsaved]");
 const textFields = (root) => [...root.querySelectorAll("textarea, input[type=text], input:not([type])")];
 document.body.addEventListener("htmx:configRequest", (ev) => {
   if (!ev.detail.path.includes("poll=1")) return;
-  const dirty = textFields(document).filter((f) => f.value !== f.defaultValue).map((f) => f.closest("section[id]")?.id || "page");
+  const dirty = textFields(document).filter(unsent).map((f) => f.closest("section[id]")?.id || "page");
   if (dirty.length) ev.detail.parameters.dirty = dirty.join(" ");
 });
 // Text the server accepted is no longer unsent. Not ev.detail.successful: htmx-config makes it true for 409/413/422.
 document.body.addEventListener("htmx:afterRequest", (ev) => {
   const { elt, xhr } = ev.detail;
-  if (elt.matches("form") && xhr.status >= 200 && xhr.status < 300) for (const f of textFields(elt)) f.defaultValue = f.value;
+  if (elt.matches("form") && xhr.status >= 200 && xhr.status < 300) {
+    elt.removeAttribute("data-unsaved");
+    for (const f of textFields(elt)) f.defaultValue = f.value;
+  }
+});
+
+// CR-145: the answer being written is also kept in sessionStorage: it survives the trip to /login in this tab
+// and is gone when the tab closes, so it does not stay on a shared computer. Storage may be blocked.
+const drafts = (fn) => { try { return fn(sessionStorage); } catch { return null; } };
+const editor = document.querySelector("form[data-draft]");
+let keepDraft, draftTimer;
+if (editor) {
+  const { content, base } = editor.elements, pageBase = base.value;
+  const key = "draft:" + editor.dataset.draft, note = document.getElementById("draft-note");
+  keepDraft = () => drafts((s) => unsent(content) ? s.setItem(key, JSON.stringify({ text: content.value, base: base.value })) : s.removeItem(key));
+  const draft = drafts((s) => JSON.parse(s.getItem(key)));
+  if (draft && editor.dataset.unsaved === undefined && draft.text !== content.value) {
+    content.value = draft.text;
+    base.value = draft.base; // what this text started from, so a newer saved version is still a conflict (CR-146)
+    note.hidden = false;
+  } else keepDraft(); // equal: drops it; an error page: keeps its text with its base
+  note.querySelector("button").addEventListener("click", () => {
+    content.value = content.defaultValue;
+    base.value = pageBase;
+    note.hidden = true;
+    keepDraft();
+    content.focus();
+  });
+}
+const saved = document.querySelector("[data-saved]");
+if (saved) drafts((s) => s.removeItem("draft:" + saved.dataset.saved));
+// The page's own address, without ?saved= (its message is for once) or the address of a POST (CR-149).
+const ownURL = document.querySelector("[data-url]")?.dataset.url;
+if (ownURL && ownURL !== location.pathname + location.search) history.replaceState(null, "", ownURL);
+
+let sending = null; // the form that is leaving the page with its text
+document.addEventListener("submit", (ev) => {
+  if (ev.defaultPrevented) return; // htmx sends it and the page stays
+  sending = ev.target;
+  if (sending === editor) keepDraft();
+  if (sending.getAttribute("action") !== "/logout") return;
+  clearTimeout(draftTimer);
+  drafts((s) => { for (const k of Object.keys(s)) if (k.startsWith("draft:")) s.removeItem(k); });
+});
+document.addEventListener("input", (ev) => {
+  sending = null; // still here: the submit was cancelled
+  if (!editor || ev.target !== editor.elements.content) return;
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(keepDraft, 500);
+});
+document.defaultView?.addEventListener("beforeunload", (ev) => {
+  if ([...document.querySelectorAll("textarea")].some((f) => unsent(f) && !sending?.contains(f))) ev.preventDefault();
 });
 
 // CR-46: Draft form: trigger htmx live update only when selection controls (rule select or checkboxes) change,

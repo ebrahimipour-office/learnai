@@ -313,6 +313,9 @@ details.regen { margin: .5rem 0; }
 .drill label { display: flex; align-items: center; gap: .4rem; }
 .drill textarea { font-family: var(--mono); }
 .code-editor { display: block; width: 100%; margin: .5rem 0 0; box-sizing: border-box; font-family: var(--mono); tab-size: 4; white-space: pre; }
+.question > summary { cursor: pointer; font-weight: 600; }
+#draft-note button { margin-inline-start: .5rem; }
+#link input { width: 100%; box-sizing: border-box; margin: 0; }
 .drill-result pre { overflow-x: auto; }
 .calibration meter { inline-size: 8rem; vertical-align: middle; }
 details.regen > summary { cursor: pointer; color: var(--muted); }
@@ -400,7 +403,7 @@ kbd { font-family: var(--mono); border: 1px solid var(--line); border-radius: va
     color-scheme: light; --bg: #fff; --surface: #fff; --surface-2: #fff; --fg: #000; --muted: #333; --line: #999;
     --accent: #000; --mark: #000;
   }
-  header, nav, form, button, .skip, .qa, #flash, #job-area, .tools, .versions, .children, .next-step, main > p:first-child { display: none !important; }
+  header, nav, form, button, .button, .skip, .qa, #flash, #job-area, .tools, .versions, .children, .next-step, main > p:first-child { display: none !important; }
   main { width: auto; min-height: 0; padding: 0; border: 0; }
   .md > * { max-width: none; }
   pre { white-space: pre-wrap; overflow: visible; }

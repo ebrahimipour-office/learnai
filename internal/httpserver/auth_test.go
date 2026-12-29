@@ -1,6 +1,7 @@
 package httpserver_test
 
 import (
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -90,7 +91,7 @@ func login(t *testing.T, e *env, pw string) (*httptest.ResponseRecorder, string)
 func TestServerModeRequiresSession(t *testing.T) {
 	e, _ := signedInEnv(t)
 	for _, p := range []string{"/topics", "/settings", "/jobs", "/review", "/files/1", "/roadmaps/new", "/account"} {
-		if rec := e.getc(p, ""); rec.Code != 303 || rec.Header().Get("Location") != "/login" {
+		if rec := e.getc(p, ""); rec.Code != 303 || rec.Header().Get("Location") != "/login?next="+url.QueryEscape(p) {
 			t.Errorf("GET %s: %d %q", p, rec.Code, rec.Header().Get("Location"))
 		}
 	}
@@ -174,6 +175,55 @@ func TestServerModeLoginFlow(t *testing.T) {
 	}
 	if rec := e.getc("/invite/"+inv, ""); rec.Code != 404 {
 		t.Errorf("used invite: %d", rec.Code)
+	}
+}
+
+// CR-145: signing in returns to the page the session ended on; an answer save returns to its editor.
+func TestLoginNext(t *testing.T) {
+	e, _ := signedInEnv(t)
+	form := url.Values{"csrf_token": {"x"}, "content": {"my text"}}
+	for _, c := range []struct {
+		method, path string
+		form         url.Values
+		want         string
+	}{
+		{"GET", "/topics/1/answers?v=2&x=a%26b", nil, "/login?next=" + url.QueryEscape("/topics/1/answers?v=2&x=a%26b")},
+		{"POST", "/files/5/edit", form, "/login?next=" + url.QueryEscape("/files/5/edit")},
+		{"POST", "/topics/1/notes", form, "/login"},
+	} {
+		if rec := e.req(c.method, c.path, "", c.form); rec.Code != 303 || rec.Header().Get("Location") != c.want {
+			t.Errorf("%s %s: %d %q, want %q", c.method, c.path, rec.Code, rec.Header().Get("Location"), c.want)
+		}
+	}
+
+	next := "/files/5/edit?a=1&b=2"
+	page := e.req("GET", "/login?next="+url.QueryEscape(next), "", nil)
+	field := `name="next" value="` + html.EscapeString(next) + `"`
+	if !strings.Contains(page.Body.String(), field) {
+		t.Fatalf("the sign-in page lacks %s", field)
+	}
+	try := func(pw, next string) *httptest.ResponseRecorder {
+		return e.req("POST", "/login", "", url.Values{"csrf_token": {csrfOf(t, page)}, "email": {"a@x.org"}, "password": {pw}, "next": {next}})
+	}
+	if rec := try("wrong-password", next); rec.Code != 422 || !strings.Contains(rec.Body.String(), field) {
+		t.Errorf("wrong password: %d, the target must stay in the form", rec.Code)
+	}
+	if rec := try("correct-horse", next); rec.Code != 303 || rec.Header().Get("Location") != next {
+		t.Errorf("right password: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if rec := try("correct-horse", "//evil.org"); rec.Header().Get("Location") != "/topics" {
+		t.Errorf("open redirect to %q", rec.Header().Get("Location"))
+	}
+}
+
+func TestSafeNext(t *testing.T) {
+	for in, want := range map[string]string{
+		"": "/topics", "//evil": "/topics", `/\evil`: "/topics", "https://evil": "/topics", "javascript:alert(1)": "/topics",
+		"/\t/evil": "/topics", "topics": "/topics", "/files/5/edit?a=1&b=%2F": "/files/5/edit?a=1&b=%2F",
+	} {
+		if got := httpserver.SafeNext(in); got != want {
+			t.Errorf("safeNext(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

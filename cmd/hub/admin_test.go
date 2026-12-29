@@ -81,7 +81,7 @@ func TestAdminPages(t *testing.T) {
 	}
 
 	// Nobody but an admin learns that /admin exists, whatever the method.
-	for _, p := range []string{"/admin", "/admin/audit", "/admin/audit?views=1", "/admin/invite", "/admin/nothing", path(bossID, "disable")} {
+	for _, p := range []string{"/admin", "/admin/audit", "/admin/audit?views=1", "/admin/invite", "/admin/nothing", path(bossID, "disable"), path(userID, "reset")} {
 		for _, method := range []string{"GET", "POST", "DELETE"} {
 			if w := user.do(method, p, url.Values{"email": {"x@x.org"}}); w.Code != 404 {
 				t.Errorf("non-admin %s %s: %d", method, p, w.Code)
@@ -120,6 +120,19 @@ func TestAdminPages(t *testing.T) {
 	link := regexp.MustCompile(`https://hub\.example\.org(/invite/[0-9a-f]{64})`).FindStringSubmatch(w.Body.String())
 	if w.Code != 200 || link == nil {
 		t.Fatalf("invite: %d %s", w.Code, w.Body)
+	}
+	audited(1, "invite", true)
+	// CR-149: a refresh or a visit to the address of a POST only shows the list, and disabling asks first.
+	for _, p := range []string{"/admin/invite", path(userID, "reset")} {
+		if w := boss.do("GET", p, nil); w.Code != 303 || w.Header().Get("Location") != "/admin" {
+			t.Errorf("GET %s: %d %q", p, w.Code, w.Header().Get("Location"))
+		}
+	}
+	if w.Header().Get("Location") != "" || !strings.Contains(w.Body.String(), `data-url="/admin"`) || !strings.Contains(w.Body.String(), `data-copy="`+link[0]+`"`) {
+		t.Error("the link page must not redirect, must name its own address and have a copy button")
+	}
+	if !regexp.MustCompile(`formaction="` + path(userID, "disable") + `" data-confirm="[^"]*u@x\.org`).MatchString(page) {
+		t.Error("the disable button does not ask with the address")
 	}
 	audited(1, "invite", true)
 	if user.do("GET", link[1], nil).Code != 200 || strings.Contains(boss.do("GET", "/admin", nil).Body.String(), "/invite/") {

@@ -94,6 +94,9 @@ func (a *app) showSetTab(w http.ResponseWriter, r *http.Request, tab string) {
 		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
+	if tab == "answers" {
+		d.Saved = a.savedKey(r, id)
+	}
 	a.render(w, http.StatusOK, "topic", "layout", d)
 }
 

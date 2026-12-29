@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"learninghub/internal/accounts"
@@ -112,7 +113,7 @@ func (sm *SecurityManager) SecurityMiddleware(next http.Handler) http.Handler {
 				if r.Header.Get("HX-Request") != "" || strings.Contains(r.Header.Get("Accept"), "json") {
 					http.Error(w, "Unauthorized", http.StatusUnauthorized)
 				} else {
-					http.Redirect(w, r, "/login", http.StatusSeeOther)
+					http.Redirect(w, r, loginURL(r), http.StatusSeeOther)
 				}
 				return
 			}
@@ -241,6 +242,15 @@ const csrfStalePage = `<!doctype html><html lang="fa" dir="rtl"><head><meta char
 
 func validCSRF(token, expected string) bool {
 	return token != "" && subtle.ConstantTimeCompare([]byte(token), []byte(expected)) == 1
+}
+
+// loginURL sends the browser to sign in and back to r's page. A POST has no page to go back to, except an
+// answer save: its editor has the same path and still holds the text (CR-145).
+func loginURL(r *http.Request) string {
+	if r.Method == http.MethodGet || r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/files/") && strings.HasSuffix(r.URL.Path, "/edit") {
+		return "/login?next=" + url.QueryEscape(r.URL.RequestURI())
+	}
+	return "/login"
 }
 
 const sessionCookie = "hub_session"

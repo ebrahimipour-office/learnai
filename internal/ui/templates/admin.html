@@ -1,11 +1,12 @@
 {{define "content"}}
-<h1>{{t "admin.title"}}</h1>
+{{/* data-url: this page also answers POSTs; app.js puts its own address back, so a refresh sends no form again (CR-149) */}}
+<h1 data-url="/admin">{{t "admin.title"}}</h1>
 {{with .Notice}}<p role="status">{{.}}</p>{{end}}
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
 {{$csrf := .CSRF}}{{with .Admin}}
 {{if .Link}}<section id="link" role="status">
-<p>{{t "admin.link"}} <bdi>{{.LinkFor}}</bdi></p>
-<p><code dir="ltr">{{.Link}}</code></p>
+<p id="link-for">{{t "admin.link"}} <bdi>{{.LinkFor}}</bdi></p>
+<p><input type="text" readonly dir="ltr" value="{{.Link}}" aria-labelledby="link-for"> <button type="button" data-copy="{{.Link}}">{{t "js.copy"}}</button></p>
 </section>{{end}}
 
 <section id="invite">
@@ -34,7 +35,7 @@
       <input type="hidden" name="csrf_token" value="{{$csrf}}">
       {{if eq .Status "invited"}}<button formaction="/admin/users/{{.ID}}/reinvite" aria-label="{{t "admin.do.reinvite"}}: {{.Email}}">{{t "admin.do.reinvite"}}</button>{{end}}
       {{if eq .Status "active"}}<button formaction="/admin/users/{{.ID}}/reset" aria-label="{{t "admin.do.reset"}}: {{.Email}}">{{t "admin.do.reset"}}</button>{{end}}
-      {{if .Disabled}}<button formaction="/admin/users/{{.ID}}/enable" aria-label="{{t "admin.do.enable"}}: {{.Email}}">{{t "admin.do.enable"}}</button>{{else if not .Self}}<button formaction="/admin/users/{{.ID}}/disable" aria-label="{{t "admin.do.disable"}}: {{.Email}}">{{t "admin.do.disable"}}</button>{{end}}
+      {{if .Disabled}}<button formaction="/admin/users/{{.ID}}/enable" aria-label="{{t "admin.do.enable"}}: {{.Email}}">{{t "admin.do.enable"}}</button>{{else if not .Self}}<button class="danger" formaction="/admin/users/{{.ID}}/disable" data-confirm="{{t "admin.disable.confirm" .Email}}" aria-label="{{t "admin.do.disable"}}: {{.Email}}">{{t "admin.do.disable"}}</button>{{end}}
     </form></td>
   </tr>{{end}}</tbody>
 </table>

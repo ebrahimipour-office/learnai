@@ -4,6 +4,7 @@
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
 <form method="post" action="/login">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <input type="hidden" name="next" value="{{.LoginNext}}">
   <label>{{t "auth.email"}} <input type="email" name="email" required autocomplete="username" autofocus></label>
   <label>{{t "auth.password"}} <input type="password" name="password" required autocomplete="current-password"></label>
   <button class="primary">{{t "auth.login.submit"}}</button>

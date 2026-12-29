@@ -81,6 +81,14 @@ type pageData struct {
 	Server                               bool   // mode = "server": hides sync and skill upgrades
 	CanOpen                              bool   // editor.command is set: show «باز کردن» (T6.6)
 	EditFile, EditID, EditText, EditBack string // answer editor (T23.5)
+	EditKey, EditBase                    string // browser draft key (CR-145); hash of the file the text started from (CR-146)
+	EditUnsaved, EditConflict            bool   // EditText is not on disk; because EditOther was saved meanwhile
+	EditOther                            string
+	QuestionTitle                        string // what the edited file answers (CR-147)
+	Question                             template.HTML
+	QuestionOpen                         bool
+	Saved                                string // draft key of the answer just saved: the tab says so
+	LoginNext                            string // where to go after signing in, checked by safeNext
 	TopicID                              int64
 
 	Draft           *roadmaps.Draft

@@ -116,6 +116,7 @@ func (a *app) showProject(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 		return
 	}
+	d.Saved = a.savedKey(r, id)
 	a.render(w, http.StatusOK, "topic", "layout", d)
 }
 

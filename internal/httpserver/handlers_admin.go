@@ -62,6 +62,10 @@ func (a *app) adminRoutes(mux *http.ServeMux) {
 	am.HandleFunc("GET /admin/users/{id}/courses/{course}", a.showLearnerCourse)
 	am.HandleFunc("GET /admin/users/{id}/courses/{course}/topics/{topic}", a.showLearnerTopic)
 	am.HandleFunc("GET /admin/users/{id}/courses/{course}/topics/{topic}/{tab}", a.showLearnerTopic)
+	// The answer to these two POSTs is a page, so their address can be opened again (CR-149).
+	home := func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/admin", http.StatusSeeOther) }
+	am.HandleFunc("GET /admin/invite", home)
+	am.HandleFunc("GET /admin/users/{id}/{action}", home)
 	am.HandleFunc("POST /admin/invite", a.adminInvite)
 	am.HandleFunc("POST /admin/users/{id}/{action}", a.adminAction)
 	gate := func(w http.ResponseWriter, r *http.Request) {

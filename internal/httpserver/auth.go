@@ -4,6 +4,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"strings"
+	"unicode"
 
 	"learninghub/internal/accounts"
 )
@@ -37,11 +40,29 @@ func (a *app) authPage(w http.ResponseWriter, status int, page, titleKey, errKey
 }
 
 func (a *app) showLogin(w http.ResponseWriter, r *http.Request) {
-	d := &pageData{Title: a.t("auth.login.title"), Anon: true}
+	a.loginPage(w, r, http.StatusOK, "")
+}
+
+func (a *app) loginPage(w http.ResponseWriter, r *http.Request, status int, errKey string) {
+	d := &pageData{Title: a.t("auth.login.title"), Anon: true, LoginNext: safeNext(r.FormValue("next"))}
 	if r.URL.Query().Has("closed") {
 		d.Notice = a.t("auth.close.done")
 	}
-	a.render(w, http.StatusOK, "login", "layout", d)
+	if errKey != "" {
+		d.Error = a.t(errKey)
+	}
+	a.render(w, status, "login", "layout", d)
+}
+
+// safeNext returns s when it is an address on this site, else /topics: it comes from the URL, so a link
+// from anywhere can set it (no open redirect).
+func safeNext(s string) string {
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme != "" || u.Host != "" || !strings.HasPrefix(s, "/") || strings.HasPrefix(s, "//") ||
+		strings.ContainsFunc(s, func(c rune) bool { return c == '\\' || unicode.IsControl(c) }) {
+		return "/topics"
+	}
+	return s
 }
 
 func (a *app) forgotPage(w http.ResponseWriter, status int, notice, errMsg string) {
@@ -86,15 +107,15 @@ func (a *app) login(w http.ResponseWriter, r *http.Request) {
 	tok, _, err := a.sm.Accounts.Login(r.FormValue("email"), r.FormValue("password"), clientIP(r))
 	switch {
 	case errors.Is(err, accounts.ErrThrottled):
-		a.authPage(w, http.StatusTooManyRequests, "login", "auth.login.title", "auth.err.throttled", "")
+		a.loginPage(w, r, http.StatusTooManyRequests, "auth.err.throttled")
 	case errors.Is(err, accounts.ErrBadLogin):
-		a.authPage(w, http.StatusUnprocessableEntity, "login", "auth.login.title", "auth.err.bad", "")
+		a.loginPage(w, r, http.StatusUnprocessableEntity, "auth.err.bad")
 	case err != nil:
 		slog.Error("signing in", "error", err)
 		http.Error(w, a.t("msg.internal"), http.StatusInternalServerError)
 	default:
 		a.setCookie(w, tok, int(accounts.AbsExpiry.Seconds()))
-		http.Redirect(w, r, "/topics", http.StatusSeeOther)
+		http.Redirect(w, r, safeNext(r.FormValue("next")), http.StatusSeeOther)
 	}
 }
 
