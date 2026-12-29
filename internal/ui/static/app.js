@@ -41,6 +41,7 @@ document.addEventListener("click", async (ev) => {
 // T9.11: a copy button before each rendered code block, on load and after htmx swaps.
 function addCodeButtons(root) {
   for (const pre of root.querySelectorAll(".md pre")) {
+    pre.tabIndex = 0; // CR-153: a wide block scrolls, also from the keyboard
     if (pre.previousElementSibling?.classList.contains("copy-code")) continue;
     const btn = document.createElement("button");
     btn.type = "button";
@@ -166,15 +167,19 @@ document.body.addEventListener("htmx:afterSwap", (ev) => {
 function htmxFailed(ev) {
   const xhr = ev.detail.xhr;
   if (xhr && xhr.status === 403 && xhr.getResponseHeader("X-CSRF-Stale")) {
+    if (textFields(document).some((f) => f.value !== f.defaultValue)) return showFlash(t("js.unsent")); // CR-151: a reload would lose it
     location.reload();
     return;
   }
+  showFlash(xhr && xhr.status ? t("js.request_failed").replace("%d", xhr.status) : t("js.offline"));
+}
+// CR-151: fixed at the bottom of the window (app.css), so it is seen wherever the page is scrolled to.
+function showFlash(text) {
   const flash = document.getElementById("flash");
-  if (!flash) return;
-  flash.textContent = xhr && xhr.status
-    ? t("js.request_failed").replace("%d", xhr.status)
-    : t("js.offline");
+  if (!flash || (!flash.hidden && flash.textContent === text)) return; // a poll repeats it: keep focus, announce once
+  flash.textContent = text;
   flash.hidden = false;
+  document.activeElement?.scrollIntoView({ block: "nearest" }); // not under the message
 }
 document.body.addEventListener("htmx:responseError", htmxFailed);
 document.body.addEventListener("htmx:sendError", htmxFailed);
@@ -212,6 +217,13 @@ document.addEventListener("change", (ev) => {
   }
 });
 
+
+// CR-152: on a phone the nav is one row that scrolls sideways; show the current link (scrolls the nav, not the page).
+const here = document.querySelector("header nav a[aria-current]");
+if (here) {
+  const nav = here.closest("nav"), a = here.getBoundingClientRect(), n = nav.getBoundingClientRect();
+  nav.scrollLeft += (a.left + a.right - n.left - n.right) / 2;
+}
 
 // T9.5: a long absolute path shows only "/home/…"; scroll each path field to its end so the file name is visible.
 for (const input of document.querySelectorAll(".path input")) input.scrollLeft = input.scrollWidth;

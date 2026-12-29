@@ -234,7 +234,7 @@ func TestAcceptanceR11_2(t *testing.T) {
 	if raw, ok := evaluation.RawAnswer(report); !ok || !bytes.Equal(raw, answer) {
 		t.Errorf("R11.2-5: raw answer in report differs:\n%q\n%q", raw, answer)
 	}
-	for _, want := range []string{"Write it.", "- تلاش: 1", "- نسخه Rubric: 1", "## پاسخ شما (متن خام)", "## نمره: 70 از ۱۰۰",
+	for _, want := range []string{"Write it.", "- تلاش: 1", "- نسخه Rubric: 1", "## پاسخ شما (متن خام)", "## نمره: 70 از 100",
 		"نمره اعلام‌شده توسط AI 95", "## خطاها", "## پاسخ اصلاح‌شده", "## توضیح آموزشی"} {
 		if !bytes.Contains(report, []byte(want)) {
 			t.Errorf("R11.2-5: report missing %q", want)

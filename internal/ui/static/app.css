@@ -78,6 +78,10 @@ main > section > h2:first-child, #topic-results > section > h2:first-child, .ai-
 .count strong { color: var(--fg); }
 .error { color: var(--danger); }
 p.error, #flash { background: var(--danger-soft); border-inline-start: 3px solid currentColor; padding: .5rem .75rem; }
+/* CR-151: always in view; the page gets room below, so the message never covers the focused field */
+#flash { position: fixed; inset: auto 0 0; z-index: 15; border-top: 1px solid currentColor; }
+html:has(#flash:not([hidden])) { scroll-padding-bottom: 6rem; }
+html:has(#flash:not([hidden])) body { padding-bottom: 6rem; }
 .empty { text-align: center; padding: 2.5rem 1rem; }
 main > .empty { border: 1px dashed var(--line); }
 .score { color: var(--mark); font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -142,7 +146,7 @@ main th:first-child, main td:first-child { padding-inline-start: 0; }
 main thead th { color: var(--muted); font-weight: 600; font-size: .9em; border-bottom: 2px solid var(--fg); }
 main tbody tr:hover { background: var(--surface-2); }
 .md table { width: auto; }
-.md th, .md td { border: 1px solid var(--line); padding-inline-start: .6rem; }
+main .md th, main .md td { border: 1px solid var(--line); padding-inline-start: .6rem; }
 .diff-gone bdi, .archived > a > bdi { color: var(--muted); text-decoration: line-through; }
 button.small { padding: .1rem .6rem; font-size: .85em; font-weight: 600; margin: 0; }
 /* T10.12: answer file name with its actions on one line; full path only in title and the copy button */
@@ -273,6 +277,7 @@ pre, pre code { unicode-bidi: isolate; }
 .md ul, .md ol { padding-inline-start: 2rem; margin: .75rem 0; }
 /* items inherit the container's content dir, so the bullets of one list stay on one side (CR-71) */
 .md ol > li[dir=auto], .md ul > li[dir=auto] { direction: inherit; text-align: start; }
+ol:where(:lang(fa)) { list-style-type: persian; } /* CR-155; :where, so lists without markers keep none */
 details.versions { margin: .75rem 0; }
 details.versions ul { margin: .25rem 0; }
 details.toc { margin: .75rem 0; }
@@ -319,7 +324,12 @@ dd code { white-space: nowrap; }
 @media (max-width: 40rem) {
   h1 { font-size: 1.6rem; }
   main { padding-inline-start: .75rem; }
-  header nav { gap: 0 1rem; }
+  /* CR-152: brand and buttons in one row, the links in a second one that scrolls sideways */
+  header .bar { padding: .25rem 0; row-gap: 0; }
+  header .bar button { min-height: 44px; margin: 0; padding-block: 0; }
+  header nav { order: 1; flex: 0 0 100%; flex-wrap: nowrap; gap: 0 1rem; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  header nav a { flex: none; }
+  header nav a:focus-visible { outline-offset: -2px; } /* the scrolling row would clip it */
   /* T10.10: the two-row header no longer sticks on phones; it took ~94px of every screen */
   header { position: static; }
   html { scroll-padding-top: 0; }
@@ -352,7 +362,11 @@ dd code { white-space: nowrap; }
 .stepper a { display: inline-block; padding: .25rem .75rem; border: 1px solid var(--line); border-radius: var(--radius); color: var(--muted); text-decoration: none; }
 .stepper a.primary { color: var(--accent-fg); font-weight: 700; }
 .stepper .done a { color: var(--ok); border-color: var(--ok); }
-@media (max-width: 40rem) { .stepper { gap: .35rem; } .stepper a { padding-inline: .5rem; } } /* T10.10: one row at 390px */
+@media (max-width: 40rem) { /* T10.10, CR-152: one row at 390px */
+  .stepper { flex-wrap: nowrap; gap: .35rem; }
+  .stepper li { flex: 1 1 0; min-width: 0; }
+  .stepper a { display: flex; align-items: center; justify-content: center; text-align: center; padding-inline: .15rem; font-size: .8rem; line-height: 1.4; }
+}
 /* T10.16: search matches in the lesson and the "?" shortcuts dialog */
 mark { background: var(--warn-soft); color: inherit; outline: 1px solid var(--warn); }
 dialog { background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: var(--radius); max-width: min(24rem, 100% - 2rem); }

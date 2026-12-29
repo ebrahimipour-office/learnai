@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"learninghub/internal/fsx"
 	"learninghub/internal/render"
@@ -62,6 +63,16 @@ var errorCategories = []struct{ key, label string }{
 	{"conceptual", "مفهومی"}, {"logical", "منطقی"}, {"technical", "فنی"}, {"style", "سبک"}, {"omission", "جاافتادگی"},
 }
 
+var severityLabel = map[string]string{"minor": "جزئی", "major": "مهم", "critical": "بحرانی"} // the schema's enum
+
+// reportDate is an RFC 3339 time as a code span, which the page keeps left-to-right (CR-154).
+func reportDate(s string) string {
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		s = t.UTC().Format("2006-01-02 15:04 UTC")
+	}
+	return "`" + s + "`"
+}
+
 // Report builds qNN-report.md, its result.json item and its review flags (Flags). The official score is the sum of awarded
 // points (scoring), never the AI's own score; the answer is embedded byte-for-byte (R11.2-5).
 func Report(in ReportInput) ([]byte, schema.ResultItem, []string) {
@@ -100,7 +111,7 @@ func Report(in ReportInput) ([]byte, schema.ResultItem, []string) {
 
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "# گزارش تصحیح %s\n\n", id)
-	fmt.Fprintf(&b, "- تلاش: %d\n- تاریخ: %s\n- نسخه Rubric: %d\n- نسخه Skill: %s\n\n", in.AttemptNo, in.Date, in.RubricVersion, in.SkillVersion)
+	fmt.Fprintf(&b, "- تلاش: %d\n- تاریخ: %s\n- نسخه Rubric: %d\n- نسخه Skill: %s\n\n", in.AttemptNo, reportDate(in.Date), in.RubricVersion, in.SkillVersion)
 	if len(flags) > 0 {
 		b.WriteString("> **نیازمند بازبینی**\n")
 		for _, f := range flags {
@@ -110,13 +121,13 @@ func Report(in ReportInput) ([]byte, schema.ResultItem, []string) {
 	}
 	b.Write(bytes.TrimRight(in.Question, "\n"))
 	b.WriteString("\n\n## پاسخ شما (متن خام)\n\n")
-	fmt.Fprintf(&b, "sha256: `%s`\n\n%s%s -->\n", sha, rawMarker, sha)
+	fmt.Fprintf(&b, "%s%s -->\n", rawMarker, sha)
 	f := fence(in.Answer)
 	b.WriteString(f + "\n")
 	b.Write(in.Answer)
 	b.WriteString("\n" + f + "\n")
 
-	fmt.Fprintf(&b, "\n## نمره: %d از ۱۰۰\n\n", score)
+	fmt.Fprintf(&b, "\n## نمره: %d از 100\n\n", score)
 	if mismatch {
 		fmt.Fprintf(&b, "> نمره اعلام‌شده توسط AI %d بود؛ نمره رسمی جمع امتیاز معیارهاست.\n\n", in.Eval.Score)
 	}
@@ -161,7 +172,7 @@ func Report(in ReportInput) ([]byte, schema.ResultItem, []string) {
 				fmt.Fprintf(&b, "### %s\n\n", cat.label)
 				types, first = append(types, cat.key), false
 			}
-			fmt.Fprintf(&b, "- **[%s]** %s", e.Severity, oneLine(e.Description))
+			fmt.Fprintf(&b, "- **[%s]** %s", severityLabel[e.Severity], oneLine(e.Description))
 			if loc := oneLine(e.Location); loc != "" {
 				fmt.Fprintf(&b, " — `%s`", strings.ReplaceAll(loc, "`", "'"))
 			}
@@ -232,8 +243,8 @@ func Summary(res *schema.Result, titles map[string]string, flagged map[string]bo
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "# خلاصه ارزیابی — %s\n\n", oneLine(res.Topic.Title))
 	fmt.Fprintf(&b, "- تلاش: %d (%s)\n- مجموعه: v%d · نسخه Rubric: %d\n- تاریخ: %s\n\n",
-		res.AttemptNo, res.Mode, res.SetVersion, res.RubricVersion, res.FinishedAt)
-	fmt.Fprintf(&b, "## نمره موضوع: %s از ۱۰۰\n\n", trimFloat(a.WeightedScore))
+		res.AttemptNo, res.Mode, res.SetVersion, res.RubricVersion, reportDate(res.FinishedAt))
+	fmt.Fprintf(&b, "## نمره موضوع: %s از 100\n\n", trimFloat(a.WeightedScore))
 	if a.Partial {
 		fmt.Fprintf(&b, "**ناقص (%d از %d پاسخ‌داده‌شده)**\n\n", a.AnsweredCount, a.TotalCount)
 	}

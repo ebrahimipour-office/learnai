@@ -1160,6 +1160,82 @@ Covers the code changed since the review of 2026-12-22. The tests pass on both b
   - `go vet` and the tests on Windows were skipped in these runs, after `gofmt` failed; they passed in the green runs.
 - **Depends on:** CR-142, otherwise the first run fails on lint.
 
+### - [x] CR-148 — P2 — "Report" seems to do nothing
+- **Branch:** both.
+- **Problem:** the link reloads the page at the top; the report is below two tables. `admintopic.html` has `#report` in the same link, `topic.html:236-237` does not.
+- **Fix:** add `#report` to both links in `topic.html`. The target `<h2 id="report">` exists.
+- **Required tests:** extend the reports test in `exercises_test.go` to expect `&ex=q01#report`.
+- **Done (T22.35, 2026-12-29):** `#report` on both links. Test: the reports test in `exercises_test.go`.
+- **Depends on:** none.
+
+### - [x] CR-151 — P2 — A failed request is easy to miss, and does not say "sign in"
+- **Branch:** both; the 401 part only `server`.
+- **Problem:** `#flash` is at the top of the page and does not stick, so further down a lesson it is probably off-screen (read from the CSS, not measured). For an expired session it says "refresh", which loses the typed text. A 403 with `X-CSRF-Stale` reloads the page at once, also with unsent text on it.
+- **Fix:**
+  - `#flash` becomes `position: fixed` at the bottom of the window, above the content, in both themes; hidden in print.
+  - On 401: "You are signed out. Sign in, then come back", with a link to `/login` in a new tab, so the text stays on the page. Build it with DOM calls, never `innerHTML`.
+  - On `X-CSRF-Stale`: reload only when `textFields(document)` has no unsent text. Otherwise show "Copy your text, then reload the page". This is also what a learner meets after signing in again in the other tab.
+- **Required tests:** both new `js.*` keys exist in both languages (`i18n_test.go` covers this); the rest in a browser.
+- **Acceptance criteria:**
+  - [x] In a browser, scrolled to the end of a lesson: an expired session shows the message in view and the typed note is still there; the message covers no focused field at 390 px.
+- **Done (T22.35, 2026-12-29):** as planned. `showFlash` skips a message that is already shown, so a poll does not take the focus from the link; the page gets room below, so the message covers no focused field. In Chrome at 390 px: an expired session, signing in again in the other tab, and a stale token with and without typed text. The 401 link is only on `server`.
+- **Depends on:** none.
+
+### - [x] CR-152 — P2 — Phone layout: little content on the first screen, and one page scrolls sideways
+- **Branch:** both.
+- **Problem:** at 390 px (Persian, local mode) the header is 199 px high, the stepper takes two rows (its comment in `app.css` says one), and the lesson starts at 697 px of 844. In the English UI an opened Persian hint makes the exercises page 397 px wide.
+- **Fix:**
+  - `header nav` becomes one row that scrolls sideways (`flex-wrap: nowrap; overflow-x: auto`, links `flex: none`). `app.js` scrolls the current link into view inside the nav only.
+  - Stepper at phone width: `flex-wrap: nowrap`, equal widths, smaller text. Touch targets stay 44 px.
+  - Hints: move `dir` and `lang` from each `<li>` to the `<ol>` in `topic.html`. The numbers then sit on the side that has the padding.
+- **Acceptance criteria (browser, 390 px, both languages, local and server mode with an admin):**
+  - [x] The header is at most 110 px, the stepper is one row, and the lesson starts above 560 px (without a job card).
+  - [x] No page is wider than 390 px, with hints open.
+- **Done (T22.35, 2026-12-29):** as planned; on `server` the admin and account links moved into the nav, because they did not fit beside the buttons. In Chrome at 390 px, both languages, local mode and server mode with an admin: header 98 px, stepper one row, no page wider than 390 px with a hint open. The lesson starts at 546 px; while a finished job's card is shown it starts at 650 px. `/admin` itself was not opened.
+- **Depends on:** none.
+
+### - [x] CR-153 — P3 — Lesson text: wrong side for quotes and lists, tables without padding, code out of keyboard reach
+- **Branch:** both.
+- **Problem:**
+  - A Persian blockquote has its bar on the left. `render.go` sets `dir="auto"` on the quote and on the paragraph inside it; the browser skips children that have their own `dir`, finds no text and picks left-to-right.
+  - List items separated by blank lines produce the same markup (`<li dir="auto"><p dir="auto">`), so they have the same fault. Seen in the renderer's output, not yet in a browser.
+  - The first column of a lesson table touches its border: `main td:first-child` wins over `.md td` (`app.css:142`).
+  - A wide code block scrolls but cannot get keyboard focus (axe: serious).
+- **Fix:**
+  - `dirTransformer` no longer marks `Blockquote`, nor a `ListItem` in a loose list (`!list.IsTight`). They take the direction of the article; the paragraph inside keeps `dir="auto"`.
+  - Write the lesson table rule as `main .md th, main .md td`.
+  - `addCodeButtons` sets `tabIndex = 0` on each `pre`.
+- **Required tests:** `render_test.go`: change the expected `<blockquote dir="auto">`; add a tight and a loose Persian list.
+- **Done (T22.35, 2026-12-29):** as planned. Tests: `TestGolden`, `TestListItemDir`.
+- **Depends on:** none.
+
+### - [x] CR-154 — P3 — Exercise reports: scrambled date, English severity, a hash line
+- **Branch:** both.
+- **Problem:** `evaluation/report.go` writes the raw UTC time (shown as `29T09:50:51.964Z-12-2026` in right-to-left text), `[major]` in a Persian report, a `sha256:` line, and "70 از ۱۰۰" with two kinds of digits.
+- **Fix:**
+  - Date as `2026-12-29 09:50 UTC` inside a code span, which `app.css:288` already isolates left-to-right. The table above the report keeps showing local time.
+  - Severity: جزئی، مهم، بحرانی.
+  - Drop the visible `sha256:` line. **Keep** the `rawMarker` comment: `SplitReport` and `RawAnswer` need it.
+  - Write "از 100", so both numbers match.
+  - Old reports are never rewritten, so they keep the old look.
+- **Required tests:** update `report_test.go:68` and `acceptance_test.go:237`; add a severity case. An old-format report still passes `SplitReport`.
+- **Done (T22.35, 2026-12-29):** as planned; `summary.md` had the same date and digits, so it changed too. Tests: `TestReportSectionsAndScore`, `TestRawAnswerOldReport`.
+- **Depends on:** none.
+
+### - [x] CR-155 — P3 — Small text and form faults
+- **Branch:** both, unless marked.
+- **Fix:**
+  - **Digits in Persian:** pass the numbers through `fa`: status counts (`topics.html:33`), line ranges (`draft.html:45,56`), `set.weight`, `rep.carried`. Ordered lists: `:lang(fa) ol { list-style-type: persian }`, without touching the lists that have no marker.
+  - **"Why is it broken?" field** (`topic.html:133`): add `type="text"`.
+  - **Failed login clears the email** (`server`): pass the address back to `login.html`, also when throttled, and focus the password.
+  - **English plurals** ("1 days", "1 hints", "1 drills"): reword, with no plural code: "Days practised in this period: %s", "Hints used: %s", "Left: cards %s, drills %s".
+  - **Confirm with 0 topics:** disable the button when the draft has no topics. The 422 stays as the real check.
+  - **"Close my account"** (`server`): `class="danger"`.
+  - **"Copy path" label:** the accessible name must contain the visible words: "Copy path of %s".
+- **Required tests:** `auth_test.go`: a failed login shows the escaped email. Adapt existing tests that contain the old strings.
+- **Done (T22.35, 2026-12-29):** as planned, also for the line range of the source tab. A changed selection swaps the confirm button too (`hx-swap-oob`), so it follows the ticks. Tests: `TestDraftChapterFlow`, `TestServerModeLoginFlow`.
+- **Depends on:** none.
+
 ---
 
 ## INFO — Optional improvements (not defects)

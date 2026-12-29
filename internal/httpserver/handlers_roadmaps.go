@@ -843,7 +843,7 @@ func (a *app) renderDraft(w http.ResponseWriter, r *http.Request, status int, d 
 	}
 	name := "layout"
 	if r.Header.Get("HX-Request") == "true" {
-		name = "draft-form"
+		name = "draft-selection"
 	}
 	a.render(w, status, "draft", name, data)
 }

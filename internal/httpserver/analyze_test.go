@@ -157,6 +157,15 @@ func TestDraftChapterFlow(t *testing.T) {
 	if len(keys) != 3 {
 		t.Fatalf("include keys = %v", keys)
 	}
+	// CR-155: a selection change also swaps the confirm button, which is off only while nothing is selected.
+	button := regexp.MustCompile(`<button id="confirm-button" hx-swap-oob="true"[^>]*>`)
+	for _, include := range [][]string{nil, {keys[0][1]}} {
+		form := url.Values{"rule": {"tree"}, "shown_rule": {"tree"}, "include": include}
+		b := button.FindString(e.selection(draftURL, form, true).Body.String())
+		if b == "" || strings.Contains(b, " disabled") != (include == nil) {
+			t.Errorf("include %v: confirm button %q", include, b)
+		}
+	}
 	tick := url.Values{"rule": {"tree"}, "shown_rule": {"tree"}, "include": {keys[0][1], keys[2][1]}}
 	if rec := e.selection(draftURL, tick, false); rec.Code != http.StatusSeeOther {
 		t.Fatalf("tick: %d", rec.Code)
@@ -185,7 +194,7 @@ func TestDraftChapterFlow(t *testing.T) {
 		t.Fatalf("merge: %d", rec.Code)
 	}
 	page = e.do(httptest.NewRequest(http.MethodGet, draftURL, nil)).Body.String()
-	if !strings.Contains(page, `name="ch_title" value="توابع Go"`) || !strings.Contains(page, "خط 5 تا 8") || strings.Contains(page, `aria-label="عنوان فصل 3"`) {
+	if !strings.Contains(page, `name="ch_title" value="توابع Go"`) || !strings.Contains(page, "خط ۵ تا ۸") || strings.Contains(page, `aria-label="عنوان فصل 3"`) {
 		t.Fatalf("after merge\n%s", page)
 	}
 
