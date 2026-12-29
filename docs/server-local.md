@@ -2,7 +2,8 @@
 
 How to use `mode = "server"` with no server and no domain: the hub and a small TLS proxy (Caddy) both run on this
 computer and only this computer can open them. This is the supported way to use and accept the server edition until there
-is a host; on a real host follow [server-deploy.md](server-deploy.md) instead. The commands are for Windows PowerShell.
+is a host; on a real host follow [server-deploy.md](server-deploy.md) instead. The commands are for Windows PowerShell; for
+Linux, see [On Linux](#on-linux).
 
 If only you use the app and you do not need accounts, [local mode](../README.md) is simpler.
 
@@ -59,6 +60,55 @@ origin: the hub sends HSTS, which could force HTTPS on your other `localhost` pr
 .\hub.exe user admin you@example.com --config config.toml
 ```
 
+### On Linux
+
+These commands replace steps 1 to 5. Run them in the repo, on branch `server`. `certutil` (first line, Debian and Ubuntu)
+must be there before Caddy first runs: Chrome keeps its own list of certificates, and Caddy needs `certutil` to add to it.
+
+```sh
+sudo apt install libnss3-tools
+mkdir -p ~/hub-server/data
+go build -o ~/hub-server/hub ./cmd/hub
+GOBIN=~/hub-server go install github.com/caddyserver/caddy/v2/cmd/caddy@latest
+cd ~/hub-server
+
+# Keep a copy of the master key: without it every user must enter their API key again.
+[ -e master.key ] || (umask 077; openssl rand -base64 32 > master.key)
+
+cat > config.toml <<EOF
+mode     = "server"
+base_dir = "$HOME/hub-server/data"
+listen   = "127.0.0.1:8788"
+
+[server]
+public_origin   = "https://hub.localhost:8443"
+master_key_file = "$HOME/hub-server/master.key"
+EOF
+
+cat > Caddyfile <<'EOF'
+{
+	auto_https disable_redirects
+}
+hub.localhost:8443 {
+	bind 127.0.0.1
+	request_body {
+		max_size 210MB
+	}
+	reverse_proxy 127.0.0.1:8788
+}
+EOF
+
+./hub doctor --config config.toml                       # must end with [OK] ready
+./hub user add you@example.com --config config.toml     # prints a one-time link, valid 7 days
+./hub user admin you@example.com --config config.toml
+```
+
+Then, in two terminals, both in `~/hub-server`: `./hub serve --config config.toml` and `./caddy run`. The first time, Caddy
+asks for your `sudo` password to install its certificate authority. Restart the browser after that. If it still warns (the
+Firefox snap on Ubuntu does, because its profile is in another folder), import
+`~/.local/share/caddy/pki/authorities/local/root.crt` in the browser's settings, under certificate authorities. The rest of
+section 2 is the same.
+
 ## 2. Run
 
 In two terminals, both in `D:\hub-server`:
@@ -108,6 +158,9 @@ and 390 px:
 - [x] HTML and script in lessons, answers, notes and questions show as text (AC-29)
 - [x] Speed, for a user with 1,000 topics, 6,000 answers and 100 attempts on one topic: course page 0.6 – 0.85 s (median; one
   request took 1.05 s), user page 0.05 s (0.75 s when the storage number is measured again), topic page below 0.1 s
+
+The Linux steps were run on 2026-12-29 on Ubuntu 24.04, up to the login page in Chrome through Caddy. Installing the
+certificate authority was not part of that run.
 
 Still to do, with a real Anthropic key:
 
