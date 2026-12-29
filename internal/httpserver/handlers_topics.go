@@ -32,7 +32,7 @@ func (a *app) listTopics(w http.ResponseWriter, r *http.Request) {
 		opts[i] = ruleOption{Value: string(s), Label: a.label("label.status", string(s)), Selected: string(s) == f.Status}
 	}
 	data := &pageData{Title: a.t("msg.title.topics"), Query: f.Query, Status: f.Status, Archived: f.Archived, Statuses: opts,
-		Topics: tree, Matched: matched, TopicTotal: total}
+		Topics: tree, BusyTopics: busyTopics(tree), Matched: matched, TopicTotal: total}
 	if err := a.settings.DB.Reader().QueryRowContext(r.Context(),
 		`SELECT NOT EXISTS (SELECT 1 FROM lesson_versions)`).Scan(&data.FirstRun); err != nil {
 		slog.Error("checking first run", "error", err) // the guide is only a hint
@@ -74,6 +74,17 @@ func (a *app) listTopics(w http.ResponseWriter, r *http.Request) {
 		data.DueTotal += d.N
 	}
 	a.render(w, http.StatusOK, "topics", "layout", data)
+}
+
+// busyTopics lists the shown topics with a queued or running job; the page polls while there are any (CR-150).
+func busyTopics(nodes []*topics.Node) (ids []int64) {
+	for _, n := range nodes {
+		if n.Kind == "topic" && n.Busy {
+			ids = append(ids, n.ID)
+		}
+		ids = append(ids, busyTopics(n.Items)...)
+	}
+	return ids
 }
 
 func (a *app) archiveTopic(w http.ResponseWriter, r *http.Request)   { a.setArchived(w, r, true) }

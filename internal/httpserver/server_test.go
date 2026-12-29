@@ -490,10 +490,10 @@ func TestTopicListDensity(t *testing.T) {
 	}
 	body := e.do(httptest.NewRequest(http.MethodGet, "/topics", nil)).Body.String()
 	_, tree, _ := strings.Cut(body, `<ul class="tree">`)
-	if strings.Contains(tree, "badge status-") || strings.Count(tree, `<span class="mini-steps"><i></i><i></i><i></i><i></i><span>ایجادشده</span></span>`) != 2 {
+	if strings.Contains(tree, "badge status-") || strings.Count(tree, `"><i></i><i></i><i></i><i></i><span>ایجادشده</span></span>`) != 2 || strings.Count(tree, `<span class="mini-steps" id="steps-`) != 2 {
 		t.Errorf("tree must show an empty mini stepper with a visible status label, no status badge:\n%s", tree)
 	}
-	if strings.Count(tree, `<span class="score"></span>`) != 2 || strings.Count(tree, `<span class="badges">`) != 2 {
+	if strings.Count(tree, `<span class="score" id="score-1"></span>`) != 1 || strings.Count(tree, `<span class="score" id="score-2"></span>`) != 1 || strings.Count(tree, `<span class="badges" id="badges-`) != 2 {
 		t.Errorf("T22.25: empty score and badge cells must keep their columns:\n%s", tree)
 	}
 	if !strings.Contains(tree, `<details open data-group="`) || !strings.Contains(body, `data-toggle-groups>`) || strings.Contains(body, "data-filtered") {

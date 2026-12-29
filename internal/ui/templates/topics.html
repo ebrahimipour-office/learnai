@@ -98,6 +98,9 @@
     </details>
   </section>
   {{end}}
+  {{/* CR-150: takes only the rows that were busy, so open groups and half-filled forms are not touched */}}
+  {{if .BusyTopics}}<div id="topic-poll" hx-get="/topics?q={{.Query | urlquery}}&amp;status={{.Status}}{{if .Archived}}&amp;archived=1{{end}}" hx-trigger="every 10s" hx-select="#topic-poll" hx-swap="outerHTML"
+    hx-select-oob="{{range $i, $id := .BusyTopics}}{{if $i}},{{end}}#steps-{{$id}},#score-{{$id}},#badges-{{$id}}{{end}}"></div>{{end}}
 </div>
 {{end}}
 
@@ -107,19 +110,19 @@
 </details></li>{{else}}
 <li class="topic{{if eq .State "archived"}} archived{{end}}">
   <a href="/topics/{{.ID}}{{with .Query}}?q={{.}}{{end}}"><bdi>{{.Title}}</bdi></a>
-  {{template "mini-steps" .Status}}
+  {{template "mini-steps" .}}
   {{/* T22.25: score and badges keep their column when empty */}}
-  <span class="score">{{if .Score.Valid}}{{num .Score.Float64}}{{end}}</span>
-  <span class="badges">{{if .Score.Valid}}{{if .Partial}} <span class="badge warn">{{t "topics.partial"}}</span>{{end}}{{if .Mastered}} <span class="badge">{{t "status.mastered"}}</span>{{end}}{{end}}
+  <span class="score" id="score-{{.ID}}">{{if .Score.Valid}}{{num .Score.Float64}}{{end}}</span>
+  <span class="badges" id="badges-{{.ID}}">{{if .Score.Valid}}{{if .Partial}} <span class="badge warn">{{t "topics.partial"}}</span>{{end}}{{if .Mastered}} <span class="badge">{{t "status.mastered"}}</span>{{end}}{{end}}
   {{if eq .Origin "suggested"}}<span class="badge suggested">{{t "common.suggested"}}</span>{{end}}
   {{if eq .State "archived"}}<span class="badge">{{t "common.archived"}}</span>{{end}}
   {{if .InLesson}}<span class="badge">{{t "topics.inlesson"}}</span>{{end}}
   {{if .Busy}}<span class="badge busy">{{t "topics.busy"}}</span>{{end}}
-  {{if .Missing}}<a class="badge warn" href="/sync">{{t "topics.missing" .Missing}}</a>{{end}}</span>
+  {{if .Missing}}<a class="badge warn" id="missing-{{.ID}}" href="/sync">{{t "topics.missing" .Missing}}</a>{{end}}</span>
   {{with .Items}}<ul>{{range .}}{{template "tnode" .}}{{end}}</ul>{{end}}
 </li>{{end}}{{end}}
 
 {{/* mini-steps (T10.14): the topic stepper as four boxes, filled per finished step, next to the status in words (T22.25). */}}
-{{define "mini-steps"}}{{$n := 4}}{{if eq . "created"}}{{$n = 0}}{{else if eq . "content_ready"}}{{$n = 1}}{{else if eq . "exercises_ready"}}{{$n = 2}}{{else if eq . "answered"}}{{$n = 3}}{{end}}
-<span class="mini-steps"><i{{if gt $n 0}} class="on"{{end}}></i><i{{if gt $n 1}} class="on"{{end}}></i><i{{if gt $n 2}} class="on"{{end}}></i><i{{if gt $n 3}} class="on"{{end}}></i><span>{{statusLabel .}}</span></span>
+{{define "mini-steps"}}{{$n := 4}}{{if eq .Status "created"}}{{$n = 0}}{{else if eq .Status "content_ready"}}{{$n = 1}}{{else if eq .Status "exercises_ready"}}{{$n = 2}}{{else if eq .Status "answered"}}{{$n = 3}}{{end}}
+<span class="mini-steps" id="steps-{{.ID}}"><i{{if gt $n 0}} class="on"{{end}}></i><i{{if gt $n 1}} class="on"{{end}}></i><i{{if gt $n 2}} class="on"{{end}}></i><i{{if gt $n 3}} class="on"{{end}}></i><span>{{statusLabel .Status}}</span></span>
 {{- end}}

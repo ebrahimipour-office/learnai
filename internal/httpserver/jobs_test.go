@@ -59,8 +59,8 @@ func TestJobPagesReadable(t *testing.T) {
 		t.Fatal(err)
 	}
 	list := e.get("/jobs").Body.String()
-	for _, want := range []string{`<a href="/topics/1"><bdi>پروتکل HTTP</bdi></a>`, `<a href="/topics/2"><bdi>مسیریابی</bdi></a>`,
-		`<a href="/roadmaps/drafts/dr1"><bdi>go-roadmap.md</bdi></a>`, `data-label="موضوع"`, `data-label="وضعیت"`} {
+	for _, want := range []string{`<a id="job-subject-911" href="/topics/1"><bdi>پروتکل HTTP</bdi></a>`, `<a id="job-subject-912" href="/topics/2"><bdi>مسیریابی</bdi></a>`,
+		`<a id="job-subject-913" href="/roadmaps/drafts/dr1"><bdi>go-roadmap.md</bdi></a>`, `data-label="موضوع"`, `data-label="وضعیت"`} {
 		if !strings.Contains(list, want) {
 			t.Errorf("/jobs: missing %q", want)
 		}

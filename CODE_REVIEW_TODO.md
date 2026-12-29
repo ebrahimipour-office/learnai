@@ -1168,6 +1168,21 @@ Covers the code changed since the review of 2026-12-22. The tests pass on both b
 - **Done (T22.35, 2026-12-29):** `#report` on both links. Test: the reports test in `exercises_test.go`.
 - **Depends on:** none.
 
+### - [x] CR-150 — P2 — `/jobs`, a job's page and `/topics` stay stale while a job runs
+- **Branch:** both.
+- **Problem:** only a topic's own page polls. The other three show "running" until the user reloads.
+- **Fix:** poll only while something is active, so an idle page sends nothing.
+  - **`/jobs`:** wrap the table in `<div id="job-list">`. When a listed job is `Active`, it gets `hx-get` with the current filters and page, `hx-trigger="every 5s"`, `hx-select="#job-list"` and `hx-swap="outerHTML"`. The filter form stays outside. Give the links an `id`, so htmx keeps the keyboard focus.
+  - **`/jobs/{id}`:** the same around the status, times, error, steps and actions (`#job-live`). The technical `<details>` stays outside, so it does not close.
+  - **`/topics`:** do **not** swap `#topic-results`; it holds open groups and half-filled forms. Give the status and badges of each row an `id`. When a topic is busy, `topic-results` ends with a poller (`every 10s`) that takes only the busy rows with `hx-select-oob` and replaces itself. With no busy topic left, the poller is gone.
+- **Known limit:** with a status filter on, a row that no longer matches keeps its old badge until the next search or reload.
+- **Required tests:** `poll_test.go`: each of the three pages has the poll attributes with an active job and none without; filters and page number are in the poll URL.
+- **Acceptance criteria:**
+  - [x] In a browser, on each page: a finished job shows without a reload; an open group, an open `<details>`, a half-filled target date and the keyboard focus survive a poll.
+  - [x] `/topics` with 1000 topics and one busy topic: record the time of one poll. Over 300 ms, raise the interval.
+- **Done (T22.36, 2026-12-29):** as planned; on a job's page the technical details moved below the actions, so they stay outside the refreshed part. A poll does not touch the groups (`app.js` restores them only after a search), and an error of a still active job is not announced again on every poll. Test: `TestListPagesPollWhileActive`. In Chrome on both branches (local mode, English, desktop width): all the points above. One poll of `/topics` with 1000 topics and one busy: median 31 ms on `main`, 43 ms on `server` (20 polls, at most 70 ms), so the interval stays 10 s.
+- **Depends on:** none.
+
 ### - [x] CR-151 — P2 — A failed request is easy to miss, and does not say "sign in"
 - **Branch:** both; the 401 part only `server`.
 - **Problem:** `#flash` is at the top of the page and does not stick, so further down a lesson it is probably off-screen (read from the CSS, not measured). For an expired session it says "refresh", which loses the typed text. A 403 with `X-CSRF-Stale` reloads the page at once, also with unsent text on it.
