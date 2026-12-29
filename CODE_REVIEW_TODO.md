@@ -2,7 +2,7 @@
 
 This backlog comes from `CODE_REVIEW_REPORT.md`, reviewed at commit `f638844` on 2026-11-08. Each task has the same ID as its report finding; the report has the full evidence.
 
-- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20). CR-84 … CR-87, CR-91 and CR-92 are pending (audit of 2026-12-15, Phase 22). CR-127 … CR-130 too (README review, T22.29 and T22.30, 2026-12-24), CR-133 too (T22.31, 2026-12-25). CR-141 and CR-142 too (T22.34, 2026-12-28). **CR-143 waits for its first CI run on `server`** (T22.34).
+- **Status legend:** `- [ ]` pending, `- [x]` completed. CR-01 … CR-75 are completed (CR-66 … CR-70 in T18.6, 2026-12-06; CR-71 … CR-75 in T19.6, 2026-12-08). CR-76 and CR-77 are completed (T22.1, 2026-12-15), CR-78 and CR-79 too (T22.2, 2026-12-15), CR-80 and CR-81 too (T22.3 and T22.4, 2026-12-16), CR-82 and CR-90 too (T22.5, 2026-12-16), CR-83 too (T22.6, 2026-12-16), CR-88 and CR-89 too (T22.20, 2026-12-20), CR-93 too (2026-12-20). CR-84 … CR-87, CR-91 and CR-92 are pending (audit of 2026-12-15, Phase 22). CR-127 … CR-130 too (README review, T22.29 and T22.30, 2026-12-24), CR-133 too (T22.31, 2026-12-25). CR-141 … CR-143 too (T22.34, 2026-12-29).
 - **Order:** work by priority (P1 → P3). Respect the **Depends on** lines.
 - **Definition of done for every task:** the listed tests are added and pass; `go vet ./...`, `go test -race ./...` and `gofmt -l .` are clean; `PROGRESS.md` is updated per the continuity protocol.
 
@@ -21,7 +21,7 @@ There are **no P0 tasks**.
 | Phase 22 audit, P2 (CR-77 … CR-81 completed, others pending) | CR-77 … CR-83 |
 | Phase 22 audit, P3 (pending) | CR-88, CR-89 (T22.20) |
 | README review, `main` and `server` (completed, T22.29, T22.30) | CR-127, CR-128 (P2), CR-129, CR-130 (P3) |
-| Second both-branch review, `main` and `server` (T22.34; CR-143 waits for a push) | CR-141 … CR-143 (P2) |
+| Second both-branch review, `main` and `server` (T22.34, done) | CR-141 … CR-143 (P2) |
 | INFO (optional) | CR-I1 … CR-I14 |
 
 ---
@@ -1144,20 +1144,20 @@ Covers the code changed since the review of 2026-12-22. The tests pass on both b
 - **Done (2026-12-28, both branches):** as planned.
 - **Depends on:** none.
 
-### - [ ] CR-143 — P2 — CI does not run on pushes to `server`
+### - [x] CR-143 — P2 — CI does not run on pushes to `server`
 - **Branch:** the gap is on `server`. `ci.yml` is the same file on both branches, so change it on both.
 - **Problem:** `.github/workflows/ci.yml:4` lists only `main`. A push to `server` runs no race, lint, vulnerability or Windows check, unless a pull request is open.
 - **Fix:** `branches: [main, server]`.
 - **Watch for:** under `-race`, `internal/httpserver` took 394 s here, next to other test runs, and `go test` stops a package after 10 minutes. If the first CI run comes near that, add `-timeout 20m` to the race step.
 - **Required regression tests:** none; the check is the first run on GitHub, after the user agrees to a push.
 - **Acceptance criteria:**
-  - [ ] A push to `server` starts both jobs, and both pass.
-- **Changed (2026-12-28, both branches), not verified yet:** `ci.yml` and the CI line in `README.md`. Tick this after the first green run on `server`.
+  - [x] A push to `server` starts both jobs, and both pass.
+- **Done (changed 2026-12-28, first green runs checked 2026-12-29, both branches):** `ci.yml` and the CI line in `README.md`. Both jobs passed on `server` (`c754c1b`) and `main` (`57edb2a`).
 - **First runs (2026-12-28):** both jobs started on `server` and failed, on `main` too, for two older reasons:
   - Windows: without `.gitattributes`, Git checks files out with CRLF and `gofmt -l` lists 302 of them. Fixed with `* text=auto eol=lf`.
   - Linux: `make test`, the race step and lint passed; `make vuln` failed because `go.mod` asked for Go 1.26.4, whose standard library has 28 known vulnerabilities this code can reach. Fixed with `go 1.26.12` (and the README). A local `make vuln` missed this: `govulncheck` switched to a newer toolchain by itself.
   - Race step (failed on `server` at `fbd23af`; the public API does not show which test): a local `-race` run found three timing problems. `serve` opened its port before it handled signals, so a signal in between killed it without a graceful shutdown (`cmd/hub/main.go`, `TestServeShutsDownGracefullyOnSIGHUP`): the handler now comes first. `TestLessonGenerateFlow` and `TestPollsDoNotWaitForWriter` had limits too tight for `-race`. The step now has `-timeout 20m`, because `internal/httpserver` took up to 537 s here.
-  - Not seen yet: `go vet` and the tests on Windows, which were skipped after `gofmt` failed.
+  - `go vet` and the tests on Windows were skipped in these runs, after `gofmt` failed; they passed in the green runs.
 - **Depends on:** CR-142, otherwise the first run fails on lint.
 
 ---
