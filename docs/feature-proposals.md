@@ -670,7 +670,7 @@ Scores: value and learning impact 1–5 (5 = most), effort S/M/L, confidence H/M
 
 # Phase 26 — Better answer editor and shared courses (2026-12-30)
 
-Status: **accepted by the user on 2026-12-30** ("ok design that and add to tasks"). F-34, F-35 and F-36 are built (T26.1, T26.2 and T26.3, 2026-12-30); the rest is not yet. Tasks are T26.1 – T26.5 in `PROGRESS.md`. No task needs a real API key, a host or a database migration.
+Status: **accepted by the user on 2026-12-30** ("ok design that and add to tasks"). F-34, F-35 and F-36 are built (T26.1, T26.2 and T26.3, 2026-12-30). Of F-42 the package is built (T26.4, 2026-12-30), the pages are not yet (T26.5). Tasks are T26.1 – T26.5 in `PROGRESS.md`. No task needs a real API key, a host or a database migration.
 
 **Persona for every card:** an invited learner on the server (`mode = "server"`): works only in the browser, pays for AI with their own key, and cannot reach the server's disk.
 
@@ -792,7 +792,7 @@ The same list of 2026-12-30 also named these ideas, which are **not designed**: 
 **Technical design:**
 - **Storage:** `<base_dir>/shared/<n>/content.json`, then `course.json` (title, description, language, numbers, publisher id, date), both with `WriteNew` through an `fsx.Root` of that folder. `course.json` is last: a folder without it is an unfinished publish, is not listed, and is removed at the next start. No table and no migration, and the host's copy of `base_dir` covers it. The limit is 32 MB per course; a larger one is refused with a clear message.
 - **Package `internal/services/library`:** `Collect` (reads one course), `Store` (`Put`, `List`, `Get`, `Remove`) and `Add`. The manager opens one `Store` and passes it to each user's handler as `Settings.Library`; it is nil in local mode.
-- **Collect:** the latest revision file and its `rev-NNN.choice.json` give the same topics again. Topics archived by hand are added to `excluded`.
+- **Collect:** the latest revision file and `roadmaps.select_rule` give the same topics again. Every selected topic that is not active in the database (unticked, or archived by hand) goes to `excluded`. A set whose manifest has another stable key (the topic was renamed in a re-import) is left out, because `hub rebuild` could not match it in a copy.
 - **Empty answer files:** the database keeps only their hash (`exercises.template_sha256`). The bytes are the answer file itself while it is untouched, otherwise the first version in `history/`, as `handlers_admintopic.go:222` already does. Only bytes with exactly that hash are copied, so an answer can never be shared by mistake. If none match, the topic is shared without its exercises and the preview says so.
 - **Add** reuses the import: `CreateDraft`, `SetChoice`, `SetTitle`, then `ConfirmLinked` with one new optional hook. The hook runs in the same transaction once the topics have ids, finds each topic by stable key, writes its files through Confirm's own undo list, and inserts the lesson (version 1, with keywords), the set and its exercises with `job_id` NULL, the topic status and the search text. So a course is added completely or not at all.
 - The set keeps its version number, because the manifest, the rubric and the header of each answer file name it. The row inserts move out of `exercises.commit` and `lessons.commit` into functions used by both, not a third copy.
@@ -811,7 +811,7 @@ The same list of 2026-12-30 also named these ideas, which are **not designed**: 
 - Given a full quota, damaged content or a failure in the middle, then the user has no new course, topic or file.
 - Given a removed course, then it is off the list and copies that were added still work.
 - Given a user who is not an admin, then sharing and removing answer 404. In local mode every `/library` address is 404 and no page mentions it.
-- Adding 200 topics with lessons and five exercises each takes under 10 seconds on the development computer. *A target, not measured yet.*
+- Adding 200 topics with lessons and five exercises each takes under 10 seconds on the development computer. *Measured on 2026-12-30: 2.1 to 2.6 seconds on Linux (`BenchmarkAdd200`), with eight files written at once; 7.5 to 14 one by one.*
 
 **Tests:** `library_test.go` (round trip, marker words, left-out set, rollback at each step, changed parser key), `TestLibraryPages`, `TestLibraryNeedsAdmin`, `TestLibraryLocalMode`, an audit row test, and a browser run in Persian and English at 1200 and 390 px.
 **Risk:** a mistake in a shared lesson reaches the whole group; the preview is the only check. Text from a book in the outline is copied too, so the admin must be allowed to share it.

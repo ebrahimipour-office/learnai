@@ -2,6 +2,7 @@ package exercises
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"math/rand/v2"
@@ -173,17 +174,48 @@ func Build(raw json.RawMessage, m Meta) (*Set, error) {
 		return nil, err
 	}
 	set.ManifestJSON, set.RubricJSON = append(set.ManifestJSON, '\n'), append(set.RubricJSON, '\n')
+	if err := set.check(m.AllowedExts, m.CountMin, m.CountMax); err != nil {
+		return nil, invalid("%v", err)
+	}
+	return set, nil
+}
+
+// check validates the set's files and that they agree with each other.
+func (set *Set) check(allowedExts []string, countMin, countMax int) error {
 	for _, check := range []func() error{
 		func() error { return schema.ValidateManifest(set.ManifestJSON) },
 		func() error { return schema.ValidateRubric(set.RubricJSON) },
-		func() error { return schema.CrossCheckManifest(&set.Manifest, m.AllowedExts, m.CountMin, m.CountMax) },
+		func() error { return schema.CrossCheckManifest(&set.Manifest, allowedExts, countMin, countMax) },
 		func() error { return schema.CrossCheckRubric(&set.Rubric) },
 		func() error { return schema.CrossCheckManifestAndRubric(&set.Manifest, &set.Rubric) },
 		func() error { return CheckHeadings(set.ExercisesMD, &set.Manifest) },
 	} {
 		if err := check(); err != nil {
-			return nil, invalid("%v", err)
+			return err
 		}
+	}
+	return nil
+}
+
+// Load is the set made of existing files, checked like a new one except for the configured extensions and
+// count, which may have changed since it was made (T26.4). answers are the templates in manifest order.
+func Load(exercisesMD, manifestJSON, rubricJSON []byte, answers [][]byte) (*Set, error) {
+	set := &Set{ExercisesMD: exercisesMD, ManifestJSON: manifestJSON, RubricJSON: rubricJSON}
+	if err := errors.Join(json.Unmarshal(manifestJSON, &set.Manifest), json.Unmarshal(rubricJSON, &set.Rubric)); err != nil {
+		return nil, err
+	}
+	if err := set.check(nil, 1, math.MaxInt); err != nil {
+		return nil, err
+	}
+	m, r := &set.Manifest, &set.Rubric
+	if r.SetVersion != m.Set.Version || r.TopicStableKey != m.Topic.StableKey {
+		return nil, fmt.Errorf("rubric is for topic %s set v%d, manifest for %s v%d", r.TopicStableKey, r.SetVersion, m.Topic.StableKey, m.Set.Version)
+	}
+	if len(answers) != len(m.Exercises) {
+		return nil, fmt.Errorf("%d answer files for %d exercises", len(answers), len(m.Exercises))
+	}
+	for i, x := range m.Exercises {
+		set.Answers = append(set.Answers, Answer{ExID: x.ID, FileName: x.Answer.FileName, Content: answers[i]})
 	}
 	return set, nil
 }

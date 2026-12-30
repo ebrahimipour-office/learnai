@@ -51,16 +51,19 @@ type Service struct {
 
 // Output is the AI's structured answer (ai-lesson-output.schema.json).
 type Output struct {
-	LessonMarkdown string `json:"lesson_markdown"`
-	Keywords       []struct {
-		Term  string `json:"term"`
-		Gloss string `json:"gloss"`
-	} `json:"keywords"`
-	Suggestions []struct {
+	LessonMarkdown string    `json:"lesson_markdown"`
+	Keywords       []Keyword `json:"keywords"`
+	Suggestions    []struct {
 		Kind   string `json:"kind"`
 		Title  string `json:"title"`
 		Reason string `json:"reason"`
 	} `json:"suggestions"`
+}
+
+// Keyword is one entry of lesson_versions.keywords.
+type Keyword struct {
+	Term  string `json:"term"`
+	Gloss string `json:"gloss"`
 }
 
 type topic struct {
@@ -77,7 +80,8 @@ type current struct { // the lesson version being replaced; ID 0 = first generat
 	ID, Version, FileID int64
 }
 
-func lessonRel(dir string) string { return path.Join("topics", dir, "lesson", "lesson.md") }
+// FileRel is the current lesson of the topic folder dir.
+func FileRel(dir string) string { return path.Join("topics", dir, "lesson", "lesson.md") }
 
 func historyRel(dir string, version int64) string {
 	return path.Join("topics", dir, "lesson", "history", fmt.Sprintf("lesson.%04d.md", version))
@@ -249,7 +253,7 @@ func (s *Service) input(ctx context.Context, jobID int64, t topic, p Params, cur
 	}
 	in.Files = map[string][]byte{"task.json": task, "roadmap_excerpt.md": []byte(excerpt(t))}
 	if note != "" && cur.ID != 0 { // "simpler" needs the lesson that should become simpler: the file as it is now
-		prev, err := s.Root.ReadFile(lessonRel(t.Dir))
+		prev, err := s.Root.ReadFile(FileRel(t.Dir))
 		if err != nil {
 			return in, fmt.Errorf("reading current lesson: %w", err)
 		}
@@ -411,7 +415,7 @@ func Render(out Output) string {
 // commit writes the files, then records everything in one transaction. On failure it puts the
 // disk back the way it was: the previous lesson.md content is restored and new files are removed.
 func (s *Service) commit(ctx context.Context, j jobs.Job, skill ai.SkillRef, t topic, cur current, md []byte, out Output) error {
-	rel := lessonRel(t.Dir)
+	rel := FileRel(t.Dir)
 	var prev []byte
 	var hist string
 	if cur.ID != 0 {
@@ -479,18 +483,7 @@ func (s *Service) commit(ctx context.Context, j jobs.Job, skill ai.SkillRef, t t
 func (s *Service) record(ctx context.Context, j jobs.Job, skill ai.SkillRef, t topic, cur current, hist string, prev, md []byte, out Output) error {
 	return s.DB.WithTx(ctx, func(tx *sql.Tx) error {
 		inCommitTx()
-		sha, size := fsx.HashBytes(md), len(md)
-		fileID := cur.FileID
-		if cur.ID == 0 {
-			res, err := tx.ExecContext(ctx, `INSERT INTO files (topic_id, kind, owner_type, rel_path, sha256, size_bytes, observed_sha256)
-				VALUES (?, 'lesson', 'lesson_version', ?, ?, ?, ?)`, t.ID, lessonRel(t.Dir), sha, size, sha)
-			if err != nil {
-				return err
-			}
-			if fileID, err = res.LastInsertId(); err != nil {
-				return err
-			}
-		} else {
+		if cur.ID != 0 {
 			// The old version moves to its history file; the lesson.md row is reused for the new one.
 			ph := fsx.HashBytes(prev)
 			res, err := tx.ExecContext(ctx, `INSERT INTO files (topic_id, kind, owner_type, owner_id, rel_path, sha256, size_bytes, observed_sha256)
@@ -507,22 +500,9 @@ func (s *Service) record(ctx context.Context, j jobs.Job, skill ai.SkillRef, t t
 			}
 		}
 
-		kw, _ := json.Marshal(out.Keywords)
-		res, err := tx.ExecContext(ctx, `INSERT INTO lesson_versions (topic_id, version, file_id, keywords, is_current, job_id, skill, skill_version, model)
-			VALUES (?, (SELECT COALESCE(MAX(version), 0) + 1 FROM lesson_versions WHERE topic_id = ?), ?, ?, 1, ?, ?, ?, ?)`,
-			t.ID, t.ID, fileID, string(kw), j.ID, skill.Name, skill.Version, ai.ModelFor(s.Adapter, s.Model))
+		verID, err := Record(ctx, tx, Version{TopicID: t.ID, Dir: t.Dir, FileID: cur.FileID, MD: md, Keywords: out.Keywords,
+			JobID: sql.NullInt64{Int64: j.ID, Valid: true}, Skill: skill, Model: ai.ModelFor(s.Adapter, s.Model)})
 		if err != nil {
-			return err
-		}
-		verID, err := res.LastInsertId()
-		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE files SET owner_id = ?, sha256 = ?, size_bytes = ?, observed_sha256 = ?,
-			observed_mtime = NULL, observed_at = NULL, presence = 'present' WHERE id = ?`, verID, sha, size, sha, fileID); err != nil {
-			return err
-		}
-		if err := IndexText(ctx, tx, t.ID, md); err != nil {
 			return err
 		}
 		for _, x := range out.Suggestions {
@@ -533,14 +513,58 @@ func (s *Service) record(ctx context.Context, j jobs.Job, skill ai.SkillRef, t t
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE topics SET status = 'content_ready', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
-			WHERE id = ? AND status = 'created'`, t.ID); err != nil {
-			return err
-		}
 		ref, _ := json.Marshal(map[string]int64{"lesson_version_id": verID})
 		_, err = tx.ExecContext(ctx, `UPDATE jobs SET result_ref = ? WHERE id = ?`, string(ref), j.ID)
 		return err
 	})
+}
+
+// Version is a lesson text already on disk as FileRel(Dir), to be recorded as the topic's current lesson.
+type Version struct {
+	TopicID  int64
+	Dir      string
+	FileID   int64 // the files row of FileRel(Dir); 0 = none yet
+	MD       []byte
+	Keywords []Keyword
+	JobID    sql.NullInt64 // NULL for a shared lesson (T26.4), like Skill and Model
+	Skill    ai.SkillRef
+	Model    string
+}
+
+// Record inserts v as the next version, indexes its text and updates the topic's status. The caller has
+// already unset is_current of the version it replaces.
+func Record(ctx context.Context, tx *sql.Tx, v Version) (versionID int64, err error) {
+	sha, size := fsx.HashBytes(v.MD), len(v.MD)
+	if v.FileID == 0 {
+		res, err := tx.ExecContext(ctx, `INSERT INTO files (topic_id, kind, owner_type, rel_path, sha256, size_bytes, observed_sha256)
+			VALUES (?, 'lesson', 'lesson_version', ?, ?, ?, ?)`, v.TopicID, FileRel(v.Dir), sha, size, sha)
+		if err != nil {
+			return 0, err
+		}
+		if v.FileID, err = res.LastInsertId(); err != nil {
+			return 0, err
+		}
+	}
+	kw, _ := json.Marshal(v.Keywords)
+	res, err := tx.ExecContext(ctx, `INSERT INTO lesson_versions (topic_id, version, file_id, keywords, is_current, job_id, skill, skill_version, model)
+		VALUES (?, (SELECT COALESCE(MAX(version), 0) + 1 FROM lesson_versions WHERE topic_id = ?), ?, ?, 1, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''))`,
+		v.TopicID, v.TopicID, v.FileID, string(kw), v.JobID, v.Skill.Name, v.Skill.Version, v.Model)
+	if err != nil {
+		return 0, err
+	}
+	if versionID, err = res.LastInsertId(); err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE files SET owner_id = ?, sha256 = ?, size_bytes = ?, observed_sha256 = ?,
+		observed_mtime = NULL, observed_at = NULL, presence = 'present' WHERE id = ?`, versionID, sha, size, sha, v.FileID); err != nil {
+		return 0, err
+	}
+	if err := IndexText(ctx, tx, v.TopicID, v.MD); err != nil {
+		return 0, err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE topics SET status = 'content_ready', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+		WHERE id = ? AND status = 'created'`, v.TopicID)
+	return versionID, err
 }
 
 // beforeCommitTx runs between the file writes and the DB transaction; tests replace it to simulate a crash (CR-03).

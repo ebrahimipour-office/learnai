@@ -315,24 +315,10 @@ func (s *Service) input(jobID int64, t topic, lessonMD []byte, count int, focus 
 // make the whole commit fail and are left untouched.
 func (s *Service) commit(ctx context.Context, j jobs.Job, t topic, curID int64, set *Set) error {
 	v := set.Manifest.Set.Version
-	files := []struct {
-		rel, kind string
-		b         []byte
-	}{
-		{path.Join(SetRel(t.Dir, v), "exercises.md"), "exercises_md", set.ExercisesMD},
-		{path.Join(SetRel(t.Dir, v), "manifest.json"), "manifest", set.ManifestJSON},
-		{RubricRel(t.Dir, v), "rubric", set.RubricJSON},
-	}
-	for _, a := range set.Answers {
-		files = append(files, struct {
-			rel, kind string
-			b         []byte
-		}{path.Join(AnswersRel(t.Dir, v), a.FileName), "answer", a.Content})
-	}
-
+	files := set.Files(t.Dir)
 	journal := make([]map[string]string, len(files))
 	for i, f := range files {
-		journal[i] = map[string]string{"rel_path": f.rel, "sha256": fsx.HashBytes(f.b)}
+		journal[i] = map[string]string{"rel_path": f.Rel, "sha256": fsx.HashBytes(f.Data)}
 	}
 	jb, _ := json.Marshal(journal)
 	if _, err := s.DB.Writer().ExecContext(ctx, `UPDATE jobs SET commit_journal = ? WHERE id = ?`, string(jb), j.ID); err != nil {
@@ -346,15 +332,15 @@ func (s *Service) commit(ctx context.Context, j jobs.Job, t topic, curID int64, 
 		}
 	}
 	for _, f := range files {
-		if err := s.Root.MkdirAll(path.Dir(f.rel), 0o755); err != nil {
+		if err := s.Root.MkdirAll(path.Dir(f.Rel), 0o755); err != nil {
 			undo()
 			return err
 		}
-		if err := s.Root.WriteNew(f.rel, f.b, 0o644); err != nil {
+		if err := s.Root.WriteNew(f.Rel, f.Data, 0o644); err != nil {
 			undo()
-			return fmt.Errorf("writing %s: %w", f.rel, err)
+			return fmt.Errorf("writing %s: %w", f.Rel, err)
 		}
-		done = append(done, f.rel)
+		done = append(done, f.Rel)
 	}
 
 	beforeCommitTx()
@@ -367,40 +353,13 @@ func (s *Service) commit(ctx context.Context, j jobs.Job, t topic, curID int64, 
 	}()
 	err := s.DB.WithTx(ctx, func(tx *sql.Tx) error {
 		inCommitTx()
-		ids := make([]int64, len(files))
-		for i, f := range files {
-			immutable := 0
-			if f.kind == "answer" {
-				immutable = 1
-			}
-			sha := fsx.HashBytes(f.b)
-			res, err := tx.ExecContext(ctx, `INSERT INTO files (topic_id, kind, owner_type, rel_path, sha256, size_bytes, immutable, observed_sha256)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, t.ID, f.kind, map[bool]string{true: "exercise", false: "exercise_set"}[f.kind == "answer"],
-				f.rel, sha, len(f.b), immutable, sha)
-			if err != nil {
-				return err
-			}
-			if ids[i], err = res.LastInsertId(); err != nil {
-				return err
-			}
-		}
 		if curID != 0 {
 			if _, err := tx.ExecContext(ctx, `UPDATE exercise_sets SET is_current = 0 WHERE id = ?`, curID); err != nil {
 				return err
 			}
 		}
-		g := set.Manifest.Set.Generator
-		res, err := tx.ExecContext(ctx, `INSERT INTO exercise_sets (topic_id, version, exercises_file, manifest_file, rubric_file, rubric_version,
-			is_current, job_id, skill, skill_version, model) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?)`,
-			t.ID, v, ids[0], ids[1], ids[2], j.ID, g.Skill, g.SkillVersion, g.Model)
+		setID, err := Record(ctx, tx, t.ID, t.Dir, sql.NullInt64{Int64: j.ID, Valid: true}, set)
 		if err != nil {
-			return err
-		}
-		setID, err := res.LastInsertId()
-		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE files SET owner_id = ? WHERE id IN (?, ?, ?)`, setID, ids[0], ids[1], ids[2]); err != nil {
 			return err
 		}
 		if curID != 0 { // a replaced set means the user confirmed confirm_new_version (R3.2)
@@ -408,26 +367,6 @@ func (s *Service) commit(ctx context.Context, j jobs.Job, t topic, curID int64, 
 				SELECT 'new_exercise_set', 'exercise_set', ?, json_object('topic_id', ?, 'job_id', ?, 'version', ?,
 					'previous_set_id', id, 'previous_version', version) FROM exercise_sets WHERE id = ?`,
 				setID, t.ID, j.ID, v, curID); err != nil {
-				return err
-			}
-		}
-		for i, ex := range set.Manifest.Exercises {
-			fileID, content := ids[3+i], set.Answers[i].Content
-			deps, _ := json.Marshal(ex.ExternalKnowledge)
-			if ex.ExternalKnowledge == nil {
-				deps = []byte("[]")
-			}
-			res, err := tx.ExecContext(ctx, `INSERT INTO exercises (set_id, ex_id, ord, title, type, difficulty, weight, answer_file_id, template_sha256,
-				template_norm_sha256, external_deps) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, setID, ex.ID, ex.Order, ex.Title, ex.Type,
-				ex.Difficulty, ex.Weight, fileID, fsx.HashBytes(content), fsx.NormalizedAnswerSHA(content), string(deps))
-			if err != nil {
-				return err
-			}
-			exID, err := res.LastInsertId()
-			if err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, `UPDATE files SET owner_id = ? WHERE id = ?`, exID, fileID); err != nil {
 				return err
 			}
 		}
@@ -442,18 +381,93 @@ func (s *Service) commit(ctx context.Context, j jobs.Job, t topic, curID int64, 
 				return err
 			}
 		}
-		// A new set has no answers or attempts, whatever the old one had (CR-80). Not status.Recompute: it would
-		// call a chapter with a mixed set but no lesson of its own "created".
-		if _, err := tx.ExecContext(ctx, `UPDATE topics SET status = 'exercises_ready', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
-			WHERE id = ?`, t.ID); err != nil {
-			return err
-		}
 		ref, _ := json.Marshal(map[string]int64{"exercise_set_id": setID})
 		_, err = tx.ExecContext(ctx, `UPDATE jobs SET result_ref = ? WHERE id = ?`, string(ref), j.ID)
 		return err
 	})
 	committed = err == nil
 	return err
+}
+
+// File is one file of a set, with the files.kind it is recorded under.
+type File struct {
+	Rel, Kind string
+	Data      []byte
+}
+
+// Files lists what the set puts in the topic folder dir: three set files, then the answers in manifest order.
+func (set *Set) Files(dir string) []File {
+	v := set.Manifest.Set.Version
+	files := []File{
+		{path.Join(SetRel(dir, v), "exercises.md"), "exercises_md", set.ExercisesMD},
+		{path.Join(SetRel(dir, v), "manifest.json"), "manifest", set.ManifestJSON},
+		{RubricRel(dir, v), "rubric", set.RubricJSON},
+	}
+	for _, a := range set.Answers {
+		files = append(files, File{path.Join(AnswersRel(dir, v), a.FileName), "answer", a.Content})
+	}
+	return files
+}
+
+// Record inserts set, whose Files(dir) are on disk, as the topic's current set. The caller has already unset
+// is_current of the set it replaces; jobID is NULL for a shared set (T26.4).
+func Record(ctx context.Context, tx *sql.Tx, topicID int64, dir string, jobID sql.NullInt64, set *Set) (setID int64, err error) {
+	files := set.Files(dir)
+	ids := make([]int64, len(files))
+	for i, f := range files {
+		immutable := 0
+		if f.Kind == "answer" {
+			immutable = 1
+		}
+		sha := fsx.HashBytes(f.Data)
+		res, err := tx.ExecContext(ctx, `INSERT INTO files (topic_id, kind, owner_type, rel_path, sha256, size_bytes, immutable, observed_sha256)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, topicID, f.Kind, map[bool]string{true: "exercise", false: "exercise_set"}[f.Kind == "answer"],
+			f.Rel, sha, len(f.Data), immutable, sha)
+		if err != nil {
+			return 0, err
+		}
+		if ids[i], err = res.LastInsertId(); err != nil {
+			return 0, err
+		}
+	}
+	g := set.Manifest.Set.Generator
+	res, err := tx.ExecContext(ctx, `INSERT INTO exercise_sets (topic_id, version, exercises_file, manifest_file, rubric_file, rubric_version,
+		is_current, job_id, skill, skill_version, model) VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?)`,
+		topicID, set.Manifest.Set.Version, ids[0], ids[1], ids[2], jobID, g.Skill, g.SkillVersion, g.Model)
+	if err != nil {
+		return 0, err
+	}
+	if setID, err = res.LastInsertId(); err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE files SET owner_id = ? WHERE id IN (?, ?, ?)`, setID, ids[0], ids[1], ids[2]); err != nil {
+		return 0, err
+	}
+	for i, ex := range set.Manifest.Exercises {
+		fileID, content := ids[3+i], set.Answers[i].Content
+		deps, _ := json.Marshal(ex.ExternalKnowledge)
+		if ex.ExternalKnowledge == nil {
+			deps = []byte("[]")
+		}
+		res, err := tx.ExecContext(ctx, `INSERT INTO exercises (set_id, ex_id, ord, title, type, difficulty, weight, answer_file_id, template_sha256,
+			template_norm_sha256, external_deps) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, setID, ex.ID, ex.Order, ex.Title, ex.Type,
+			ex.Difficulty, ex.Weight, fileID, fsx.HashBytes(content), fsx.NormalizedAnswerSHA(content), string(deps))
+		if err != nil {
+			return 0, err
+		}
+		exID, err := res.LastInsertId()
+		if err != nil {
+			return 0, err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE files SET owner_id = ? WHERE id = ?`, exID, fileID); err != nil {
+			return 0, err
+		}
+	}
+	// A new set has no answers or attempts, whatever the old one had (CR-80). Not status.Recompute: it would
+	// call a chapter with a mixed set but no lesson of its own "created".
+	_, err = tx.ExecContext(ctx, `UPDATE topics SET status = 'exercises_ready', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+		WHERE id = ?`, topicID)
+	return setID, err
 }
 
 // beforeCommitTx runs between the file writes and the DB transaction; tests replace it to simulate a crash (CR-03).

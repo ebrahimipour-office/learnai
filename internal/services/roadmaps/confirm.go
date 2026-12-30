@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"learninghub/internal/fsx"
 	"learninghub/internal/roadmap"
@@ -49,6 +51,21 @@ func (s *Service) Confirm(ctx context.Context, id string) (roadmapID int64, topi
 // instead of being archived next to a fresh empty topic. A link that is not new→gone, or that reuses a
 // gone topic, fails with ErrBadLink and changes nothing (the draft is not consumed).
 func (s *Service) ConfirmLinked(ctx context.Context, id string, links map[string]string) (roadmapID int64, topics int, err error) {
+	return s.ConfirmFilled(ctx, id, links, nil)
+}
+
+// NewFile is a file for Fill to create.
+type NewFile struct {
+	Rel  string
+	Data []byte
+}
+
+// Fill adds content to the topics of roadmapID inside Confirm's transaction. write creates new files that
+// Confirm removes again when anything fails (T26.4).
+type Fill func(ctx context.Context, tx *sql.Tx, roadmapID int64, write func([]NewFile) error) error
+
+// ConfirmFilled is ConfirmLinked that also runs fill, if any, once every topic is recorded and its source written.
+func (s *Service) ConfirmFilled(ctx context.Context, id string, links map[string]string, fill Fill) (roadmapID int64, topics int, err error) {
 	d, err := s.Draft(ctx, id)
 	if err != nil {
 		return 0, 0, err
@@ -317,6 +334,11 @@ func (s *Service) ConfirmLinked(ctx context.Context, id string, links map[string
 				return err
 			}
 		}
+		if fill != nil {
+			if err := fill(ctx, tx, roadmapID, func(files []NewFile) error { return s.writeAll(files, &undo, dirs) }); err != nil {
+				return err
+			}
+		}
 		s.root.SyncDirs(dirs)
 		return nil
 	})
@@ -478,6 +500,45 @@ func (s *Service) writeOrAdopt(rel string, data []byte, undo *[]func(), dirs fsx
 		}
 	})
 	return false, nil
+}
+
+// fillWriters is how many files writeAll writes at once: each one waits for its fsync, and the file system
+// groups concurrent ones.
+const fillWriters = 8
+
+// writeAll is writeOrAdopt for many files. On an error it returns only after every started write has ended,
+// so undo is complete.
+func (s *Service) writeAll(files []NewFile, undo *[]func(), dirs fsx.DirSyncs) error {
+	var wg sync.WaitGroup
+	var mu sync.Mutex // guards next, first, undo and dirs
+	var first error
+	next := 0
+	for range fillWriters {
+		wg.Go(func() {
+			for {
+				mu.Lock()
+				if first != nil || next == len(files) {
+					mu.Unlock()
+					return
+				}
+				f := files[next]
+				next++
+				mu.Unlock()
+				var u []func()
+				d := fsx.DirSyncs{}
+				_, err := s.writeOrAdopt(f.Rel, f.Data, &u, d)
+				mu.Lock()
+				*undo = append(*undo, u...)
+				maps.Copy(dirs, d)
+				if first == nil {
+					first = err
+				}
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+	return first
 }
 
 // freeRoadmapSlug picks slug, slug-2, ... unused both in the DB and on disk.
