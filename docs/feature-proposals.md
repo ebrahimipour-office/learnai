@@ -665,3 +665,156 @@ Scores: value and learning impact 1–5 (5 = most), effort S/M/L, confidence H/M
 - Automatic recall reminder after N days: still the open question of T21.6; no new evidence.
 - More calibration samples for the evaluator: needs paid runs; the missing re-run of T20.7 stays recorded there.
 - Syntax highlighting: the README promises it, but it adds a dependency for a visual gain. Correct the README (F-31).
+
+---
+
+# Phase 26 — Better answer editor and shared courses (2026-12-30)
+
+Status: **accepted by the user on 2026-12-30** ("ok design that and add to tasks"), not built yet. Tasks are T26.1 – T26.5 in `PROGRESS.md`. No task needs a real API key, a host or a database migration.
+
+**Persona for every card:** an invited learner on the server (`mode = "server"`): works only in the browser, pays for AI with their own key, and cannot reach the server's disk.
+
+Evidence comes from reading the code. The value and effort are judgements, not user research. The Go formatter facts in F-34 were tried on Go 1.26.12.
+
+| ID | Title | Category | Value | Effort | Task | Depends on |
+|---|---|---|---|---|---|---|
+| F-34 | Go syntax check and Format button in the editor | Feature Enhancement | 4 | S | T26.1 | — |
+| F-35 | Tab key and auto-indent in the editor | UX Improvement | 3 | S | T26.2 | — |
+| F-36 | See and restore earlier answers | Feature Enhancement | 4 | S | T26.3 | F-35 (one shared function) |
+| F-42 | Shared course library | New Feature | 5 | L | T26.4, T26.5 | — |
+
+The same list of 2026-12-30 also named these ideas, which are **not designed**: F-37 edit a course in the browser, F-38 follow-up questions, F-39 cards from recall gaps, F-40 "job finished" notice, F-41 add, edit or pause a single card, F-43 create a course from a goal, F-44 progress overview for admins, F-45 review reminder emails, F-46 quick quiz graded without AI, F-47 practice links on Insights, F-48 admin comments on learners' work, F-49 two-step sign-in for admins, F-50 token use by course and job type.
+
+## F-34 — Go syntax check and Format button in the editor
+**Problem:** On the server nothing looks at a Go answer before the AI grades it, so a missing brace costs a paid evaluation.
+**Evidence:** server mode forces `CompileCheck` and `RunTests` off (`internal/config/config.go:341`); `saveEditor` checks only UTF-8 and size (`internal/httpserver/handlers_editor.go:206-213`).
+**Job and outcome:** "When I made a typing mistake, I want to know before I pay for grading." Success: no Go answer is graded with a syntax error the learner was not told about.
+**Proposal:**
+1. A saved `.go` answer with a syntax error gets a "Syntax error" badge in the answers table and in the project's file list. The badge links to the editor.
+2. The editor lists the first three errors above the text box: line number, the text of that line, and the parser's message.
+3. A "Format" button for `.go` files puts the `gofmt` result in the text box. Nothing is stored until Save.
+
+**Out of scope:** type errors, unused imports and `go vet` (they need the go tool, T24.6); other languages; formatting on every save.
+**UX:** a syntax error never blocks Save or Evaluate, because unfinished work must be savable. The parser names where it stopped, which can be one line after the mistake, so the text says "near line 12". A click on an error selects that line; without JavaScript the quoted line is enough to find it. Parser messages stay in English inside `<bdi dir="ltr">`; the labels are translated.
+**Technical design:**
+- One helper around `go/format.Source` (standard library) does both jobs: its error is the syntax check, its result is the formatted text. `go/parser` alone would be wrong: it refuses code without a `package` line, which grading accepts as a snippet (`packageName` in `internal/services/evaluation/compile.go`).
+- Tried: whole files, functions only, statements only, comments only and an empty answer are accepted; 64 KB takes about 35 ms; 200,000 nested brackets give an error, not a crash. `limits.max_answer_bytes` is 200 KB.
+- Only the learner's part (`editable`) is checked, so line numbers match the text box. For snippets the reported line can be past the end (line 6 of a 3-line text was seen), so it is limited to the last line.
+- `showEditor` checks the text it shows. `saveEditor` gets `action=format`: after the UTF-8 and size checks and before the lock it answers with `editorPage(…, 200, "", &formatted)`, which already marks the text as unsaved and keeps the sent `base`. A chosen upload is formatted and shown the same way. Save stays the first submit button, so it stays the default.
+- The badge is computed for `.go` rows whose status is `answered` or `changed`. Files over the size limit already have their own status and are not read.
+
+**Invariant check:** parses only, runs nothing and calls no go tool; the answer file changes only through Save and its `history/` copy; no new dependency; works in both modes and the existing tests stay as they are (AC-10).
+**Acceptance criteria:**
+- Given a Go answer without its last brace, when I save, then it is saved, its row has the badge, and the editor names the line.
+- Given valid Go code without a `package` line, then no error is shown.
+- Given an unanswered `.go` file, or a `.py` or `.md` answer, then there is no badge; for the last two there is no Format button.
+- Given Format on valid code, then the box holds the `gofmt` result and the file and `history/` are unchanged until Save. If another tab saved meanwhile, Save still reports the conflict.
+- Given Format on broken code, then my text is unchanged and the errors are listed.
+
+**Tests:** `TestGoCheck` (table), `TestAnswerEditorSyntax`, `TestAnswerEditorFormat`, and the badge in the answers and project tabs.
+**Effort:** S.
+**Open questions:** none.
+
+## F-35 — Tab key and auto-indent in the editor
+**Problem:** Tab leaves the text box and Enter always starts at column 0, so indenting code means typing spaces by hand.
+**Evidence:** `internal/ui/static/app.js` has no key handling for text boxes (its two `keydown` handlers skip them, lines 110 and 128). `.code-editor` already has `tab-size: 4` (`app.css:320`).
+**Job and outcome:** "I want to write code here as I do in a simple code editor."
+**Proposal:** in code files only:
+- Tab adds one indent, or indents every selected line. Shift+Tab removes one.
+- Enter keeps the indent of the current line and adds one after `{`, `(`, `[` or `:`.
+- Esc, then Tab, moves to the next control as before.
+
+**Out of scope:** a code editor component, syntax colours, closing brackets, line numbers (non-goals of the server PRDs).
+**UX:** the Esc rule is shown under the box and tied to it with `aria-describedby`, so keyboard and screen reader users are never trapped (WCAG 2.1.2). In `.md` and `.txt` answers nothing changes: Tab moves on, and Enter after a colon must not make a Markdown code block.
+**Technical design:**
+- The server puts `data-indent` on the text box: a tab for `.go`, four spaces for other code files, absent for prose (`prose()` in `handlers_admintopic.go` already decides that).
+- One delegated `keydown` listener in `app.js`. It ignores Ctrl, Alt, Meta and `isComposing`.
+- Text is changed with `document.execCommand("insertText")`, so Ctrl+Z undoes it and the `input` event that keeps the draft (CR-145) still fires. Where that returns false: `setRangeText` and a dispatched `input` event. This small function is reused by F-36.
+
+**Invariant check:** no inline script (CSP), no dependency, no server write.
+**Acceptance criteria:**
+- Given three selected lines, when I press Tab and then Shift+Tab, then the text is as before.
+- Given the caret after `func main() {`, when I press Enter, then the new line starts with one tab.
+- Given Esc and then Tab, then the focus leaves the box; the next visit to the box indents again.
+- Given an indent, when I press Ctrl+Z, then it is undone, and the draft in this tab has the current text.
+- Given a `.md` answer, then Tab moves the focus.
+
+**Tests:** `TestEditorKeys`, run with node like `TestAnswerDraft`; undo and focus in real Chrome and Firefox, and typing at 390 px.
+**Effort:** S.
+**Open questions:** none.
+
+## F-36 — See and restore earlier answers
+**Problem:** Every save keeps the previous version, but the learner cannot open it. Only an admin can.
+**Evidence:** `answerHistory` (`handlers_editor.go:246`) is called only by the admin page (`handlers_admintopic.go:210`). The editor says that the old version is in the history folder (`editor.hint`), which on the server can be reached only through the backup ZIP.
+**Job and outcome:** "When my new attempt got worse, I want my earlier text back."
+**Proposal:** the editor lists "Earlier versions", newest first, with number and the time each was replaced. Opening one shows it read-only below the list. "Put in the editor" copies it into the text box; Save stores it.
+**Out of scope:** line-by-line comparison, deleting or naming versions, versions of notes.
+**UX:** opening a version never changes the text box, so unsaved text is safe. "Put in the editor" is one step for Ctrl+Z. Without JavaScript the version opens on the same page and can be copied by hand. The hint text is changed to name the list instead of the folder.
+**Technical design:**
+- `GET /files/{id}/edit?old=N`, by htmx into the list's own area or as a full page. `N` must be in `answerHistory` for this file, otherwise 404. `historyRel`, `histDir` and `a.text` already do the rest, for exercises and project files, without the file header.
+- No new write path: restoring is an ordinary Save, so the current text goes to `history/` first, and the conflict (CR-146) and quota checks apply.
+- The time is the modification time of the history file. `archive.extract` does not set times, so after a backup import every version would show the time of the import. One line fixes that: `root.Chtimes(rel, f.Modified, f.Modified)`; the ZIP already carries the time.
+
+**Invariant check:** read-only; an answer is still never lost or overwritten without a copy.
+**Acceptance criteria:**
+- Given three saves, then three versions are listed, newest first, and each shows exactly its text.
+- Given unsaved text in the box, when I open a version, then the box is unchanged. After "Put in the editor", Ctrl+Z brings my text back.
+- Given version 1 is put back and saved, then the answer has that text, and the text it replaced is the newest version.
+- Given `?old=99`, or a file of another user, then the answer is 404.
+- Given an imported backup, then the versions show their original times.
+- A project file works the same way.
+
+**Tests:** `TestAnswerVersions` (list, order, 404, project file, restore through Save), a time check in `TestRestoreWithUntrusted`, the button with node.
+**Effort:** S.
+**Open questions:** none.
+
+## F-42 — Shared course library
+**Problem:** Two learners of the same course each pay to generate the same lessons and exercises. A new user without a key sees no lesson at all, because the built-in sample is only an outline.
+**Evidence:** each user has a separate folder and database (TDD §18.3); a backup can be imported only into an empty account (`ensureEmpty`, `cmd/hub/import.go:173`); the sample is Markdown only (`internal/ui/samples/`).
+**Job and outcome:** "When my group learns the same subject, I want to start from lessons that are ready." Success: a new user opens a complete lesson within a minute, without a key and without using a token.
+
+**Decisions:**
+1. **Admins publish, and only courses of their own account.** One trusted person reads the content first, so no moderation is needed. *This is the recommended default; opening it to all users would need a report and review step.*
+2. **A shared course is a copy, not a link.** Later changes on either side stay there.
+3. **Only listed content is copied:** outline text and topic selection, title, and for each active topic the current lesson with its keywords and the current exercise set (questions, manifest, rubric, empty answer files).
+4. **Never copied:** answers and their history, attempts, reports, scores, notes, questions, recall, cards, drills, projects, profile, target date, jobs.
+5. This replaces the non-goal "sharing roadmaps between users" of the server PRDs, phases 1 and 2.
+
+**Out of scope:** updating copies that were already added, ratings and comments, sharing with chosen people, cards, drills and projects (their rows need a job of the same user; each learner can make cards from the lesson), local mode.
+**UX:**
+- `/library`, "Shared courses", for every signed-in user: title, description, language, number of topics, lessons and exercise sets, date, and "Add to my courses". It is linked from `/topics` and from step 2 of the first run, only while something is shared. There is no new menu item, because the menu is already long on a phone.
+- Adding needs no key and no AI. It ends on `/topics` with the new course. If the user already has a course with the same outline text, the page asks first.
+- An admin sees "Share with the group" on each own course. A preview lists what will be copied, with a link to every lesson, and what is missing: topics without a lesson, sets that cannot be copied, exercises marked as broken, and topics added from suggestions, which are not part of the outline.
+- The admin enters a title and a description and ticks "I have read the lessons and they contain nothing private". That matters because a lesson may have been written with the admin's profile or results.
+- "Remove" (with a confirmation) takes a course off the list. Copies that users added stay. Sharing a course again makes a new entry.
+
+**Technical design:**
+- **Storage:** `<base_dir>/shared/<n>/content.json`, then `course.json` (title, description, language, numbers, publisher id, date), both with `WriteNew` through an `fsx.Root` of that folder. `course.json` is last: a folder without it is an unfinished publish, is not listed, and is removed at the next start. No table and no migration, and the host's copy of `base_dir` covers it. The limit is 32 MB per course; a larger one is refused with a clear message.
+- **Package `internal/services/library`:** `Collect` (reads one course), `Store` (`Put`, `List`, `Get`, `Remove`) and `Add`. The manager opens one `Store` and passes it to each user's handler as `Settings.Library`; it is nil in local mode.
+- **Collect:** the latest revision file and its `rev-NNN.choice.json` give the same topics again. Topics archived by hand are added to `excluded`.
+- **Empty answer files:** the database keeps only their hash (`exercises.template_sha256`). The bytes are the answer file itself while it is untouched, otherwise the first version in `history/`, as `handlers_admintopic.go:222` already does. Only bytes with exactly that hash are copied, so an answer can never be shared by mistake. If none match, the topic is shared without its exercises and the preview says so.
+- **Add** reuses the import: `CreateDraft`, `SetChoice`, `SetTitle`, then `ConfirmLinked` with one new optional hook. The hook runs in the same transaction once the topics have ids, finds each topic by stable key, writes its files through Confirm's own undo list, and inserts the lesson (version 1, with keywords), the set and its exercises with `job_id` NULL, the topic status and the search text. So a course is added completely or not at all.
+- The set keeps its version number, because the manifest, the rubric and the header of each answer file name it. The row inserts move out of `exercises.commit` and `lessons.commit` into functions used by both, not a third copy.
+- If a stable key is not found, because the outline parser changed since publishing, nothing is created and the message asks for the course to be shared again.
+- **Checks when publishing and again when adding:** manifest and rubric schemas and their cross-checks, `CheckHeadings`, sizes and valid UTF-8. The content is treated like an imported backup: untrusted, and shown only through the normal Markdown renderer. `Admit` gets the full size before anything is written.
+- **Routes** (server mode only, otherwise unregistered): `GET /library`, `POST /library/{n}/add`; for admins `GET /library/share?course=ID`, `POST /library`, `POST /library/{n}/remove`. Others get 404 on the last three.
+- **Audit:** `share` and `unshare` rows in the existing `audit` table, with the admin as both actor and target. `course` stays 0, because the audit page reads it as a view.
+- **Documents:** TDD §18.2 and rule 2 of §18.3 (published courses become the one kind of learning content outside a user's folder), the non-goals of both PRDs, `docs/server-deploy.md` §7, `docs/server-local.md`.
+
+**Invariant check:** Go creates all files and rows; `WriteNew` only; every path through `fsx.Root`; no CGO; no key and no AI call; a user's folder is still read only by its owner and by the admin pages.
+**Acceptance criteria:**
+- Given a user without a key, when they add a shared course, then they can read every lesson and exercise, all answers are "unanswered", there is no score, and no job and no token was used.
+- Given an added course, then its topics, order, groups and texts equal the original; an answer can be written and graded, and a new lesson version and a new set can be made.
+- Given a course whose answers, history, reports, notes, questions, recall and profile each hold a marker word, when it is shared and added, then no marker is in `shared/` or in the other user's folder.
+- Given an answer file that was changed outside the browser before its first save, then that set is left out and the preview says so.
+- Given a full quota, damaged content or a failure in the middle, then the user has no new course, topic or file.
+- Given a removed course, then it is off the list and copies that were added still work.
+- Given a user who is not an admin, then sharing and removing answer 404. In local mode every `/library` address is 404 and no page mentions it.
+- Adding 200 topics with lessons and five exercises each takes under 10 seconds on the development computer. *A target, not measured yet.*
+
+**Tests:** `library_test.go` (round trip, marker words, left-out set, rollback at each step, changed parser key), `TestLibraryPages`, `TestLibraryNeedsAdmin`, `TestLibraryLocalMode`, an audit row test, and a browser run in Persian and English at 1200 and 390 px.
+**Risk:** a mistake in a shared lesson reaches the whole group; the preview is the only check. Text from a book in the outline is copied too, so the admin must be allowed to share it.
+**Effort:** L, split into the package with its import hook (T26.4) and the pages, audit and documents (T26.5).
+**Open questions:** Should every user be able to publish? Recommendation: no, admins only; decide before T26.5.
+
+**Rejected for this card:** links to the publisher's data (breaks the folder boundary and makes one user's edits change another's work); a table in `accounts.db` (large texts in the account database, and a migration); copying whole backups (they hold private data); a job for adding (nothing slow enough is known; measure first).
