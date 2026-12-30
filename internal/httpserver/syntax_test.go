@@ -202,3 +202,110 @@ click({ target: { closest: () => null } }); // beside a button
 		t.Fatalf("%v: %s", err, out)
 	}
 }
+
+// T26.2: Tab, Shift+Tab, Enter and Esc in a code answer; a .md answer has none of it.
+func TestEditorKeys(t *testing.T) {
+	e := newEnv(t)
+	e.exerciseSet()
+	id, _ := e.answerID("q01")
+	if p := e.get("/files/" + id + "/edit").Body.String(); !strings.Contains(p, "data-indent=\"\t\" aria-describedby=\"editor-keys\"") || !strings.Contains(p, `id="editor-keys"`) {
+		t.Error("a .go answer must indent with a tab and say how to leave the box")
+	}
+	id, _ = e.answerID("q02")
+	if p := e.get("/files/" + id + "/edit").Body.String(); strings.Contains(p, "data-indent") || strings.Contains(p, "editor-keys") {
+		t.Error("a .md answer must keep the normal Tab key")
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not available on host")
+	}
+	js, err := os.ReadFile("../ui/static/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := `
+const assert = require("assert"), on = {};
+let inputs = 0, native = false;
+const box = { dataset: {}, closest: () => box, focus() {}, dispatchEvent() { inputs++; },
+  setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; },
+  setRangeText(s, a, b) { this.value = this.value.slice(0, a) + s + this.value.slice(b); this.setSelectionRange(a + s.length, a + s.length); } };
+const document = { getElementById: () => null, addEventListener: (k, f) => (on[k] ??= []).push(f), body: { addEventListener() {} },
+  querySelector: () => null, querySelectorAll: () => [],
+  execCommand(cmd, _, s) {
+    assert.equal(cmd, s ? "insertText" : "delete");
+    if (native) box.setRangeText(s, box.selectionStart, box.selectionEnd);
+    return native;
+  } };
+new Function("document", process.argv[1])(document);
+// "|" marks the caret, or both ends of the selection
+function set(s, indent) {
+  const [a, b, c] = s.split("|");
+  box.value = a + b + (c ?? "");
+  box.setSelectionRange(a.length, a.length + (c === undefined ? 0 : b.length));
+  if (indent) box.dataset.indent = indent; else delete box.dataset.indent;
+}
+function key(k, more) {
+  let stopped = false;
+  if (k === "Enter") { // the browser's own new line comes first
+    box.setRangeText("\n", box.selectionStart, box.selectionEnd);
+    for (const f of on.input) f({ target: box, inputType: "insertLineBreak" });
+    return true;
+  }
+  for (const f of on.keydown) f({ target: box, key: k, code: k, preventDefault() { stopped = true; }, ...more });
+  return stopped;
+}
+const shift = { shiftKey: true };
+function is(want, why) {
+  const { value: v, selectionStart: a, selectionEnd: b } = box;
+  assert.equal(v.slice(0, a) + "|" + (a === b ? "" : v.slice(a, b) + "|") + v.slice(b), want, why);
+}
+for (native of [true, false]) {
+  for (const [from, k, more, want, indent = "\t"] of [
+    ["a|b", "Tab", {}, "a\t|b"],
+    ["a|b", "Tab", {}, "a    |b", "    "],
+    ["x\na|a\n\n\tb\nc|c\ny", "Tab", {}, "x\n|\taa\n\n\t\tb\n\tcc|\ny"],
+    ["|a\n|b", "Tab", {}, "|\ta|\nb"],
+    ["x\n\ta|b", "Tab", shift, "x\na|b"],
+    ["|\tab", "Tab", shift, "|ab"],
+    ["\t|", "Tab", shift, "|"],
+    ["  a|", "Tab", shift, "a|", "    "],
+    ["a|b", "Tab", shift, "a|b"],
+    ["func main() {|", "Enter", {}, "func main() {\n\t|"],
+    ["\tif x { |y", "Enter", {}, "\tif x { \n\t\t|y"],
+    ["\tx|\n", "Enter", {}, "\tx\n\t|\n"],
+    ["def f():|", "Enter", {}, "def f():\n    |", "    "],
+    ["|\n\ta", "Enter", {}, "\n|\n\ta"],
+    ["\ta|bc|d", "Enter", {}, "\ta\n\t|d"],
+  ]) {
+    set(from, indent);
+    assert(key(k, more), from);
+    is(want, JSON.stringify(from) + " " + k);
+  }
+  const text = "x\n  one\n\n\ttwo\nthree\ny";
+  set("x\n|  one\n\n\ttwo\nthree|\ny", "\t");
+  key("Tab");
+  assert.notEqual(box.value, text);
+  key("Tab", shift);
+  assert.equal(box.value, text, "Tab and then Shift+Tab");
+}
+assert(inputs > 0, "the fallback must fire input, which keeps the draft");
+
+set("a|", "\t");
+key("Escape");
+key("Shift", shift);
+assert(!key("Tab", shift), "Esc and then Shift+Tab leaves");
+for (const f of on.focusout) f({ target: box });
+assert(key("Tab"), "the next visit indents again");
+key("Escape");
+key("b");
+assert(key("Tab"), "typing after Esc");
+for (const more of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }, { isComposing: true }]) assert(!key("Tab", more));
+set("a:|", "");
+assert(!key("Tab"), "prose");
+key("Enter");
+is("a:\n|", "prose");
+`
+	if out, err := exec.Command(node, "-e", script, string(js)).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+}

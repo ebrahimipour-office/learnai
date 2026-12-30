@@ -84,7 +84,8 @@ type pageData struct {
 	EditKey, EditBase                    string // browser draft key (CR-145); hash of the file the text started from (CR-146)
 	EditUnsaved, EditConflict            bool   // EditText is not on disk; because EditOther was saved meanwhile
 	EditOther                            string
-	EditGo                               bool // a .go file: Format button and EditErrors (T26.1)
+	EditGo                               bool   // a .go file: Format button and EditErrors (T26.1)
+	EditIndent                           string // what Tab types in a code file; "" = Tab moves on (T26.2)
 	EditErrors                           []syntaxError
 	QuestionTitle                        string // what the edited file answers (CR-147)
 	Question                             template.HTML

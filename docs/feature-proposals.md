@@ -670,7 +670,7 @@ Scores: value and learning impact 1–5 (5 = most), effort S/M/L, confidence H/M
 
 # Phase 26 — Better answer editor and shared courses (2026-12-30)
 
-Status: **accepted by the user on 2026-12-30** ("ok design that and add to tasks"). F-34 is built (T26.1, 2026-12-30); the rest is not yet. Tasks are T26.1 – T26.5 in `PROGRESS.md`. No task needs a real API key, a host or a database migration.
+Status: **accepted by the user on 2026-12-30** ("ok design that and add to tasks"). F-34 and F-35 are built (T26.1 and T26.2, 2026-12-30); the rest is not yet. Tasks are T26.1 – T26.5 in `PROGRESS.md`. No task needs a real API key, a host or a database migration.
 
 **Persona for every card:** an invited learner on the server (`mode = "server"`): works only in the browser, pays for AI with their own key, and cannot reach the server's disk.
 
@@ -730,6 +730,7 @@ The same list of 2026-12-30 also named these ideas, which are **not designed**: 
 - The server puts `data-indent` on the text box: a tab for `.go`, four spaces for other code files, absent for prose (`prose()` in `handlers_admintopic.go` already decides that).
 - One delegated `keydown` listener in `app.js`. It ignores Ctrl, Alt, Meta and `isComposing`.
 - Text is changed with `document.execCommand("insertText")`, so Ctrl+Z undoes it and the `input` event that keeps the draft (CR-145) still fires. Where that returns false: `setRangeText` and a dispatched `input` event. This small function is reused by F-36.
+- As built: Enter is handled on `input`, after the browser's own new line, because Chrome does not scroll to the caret after `execCommand`.
 
 **Invariant check:** no inline script (CSP), no dependency, no server write.
 **Acceptance criteria:**

@@ -10,7 +10,8 @@
 <form method="post" action="/files/{{.EditID}}/edit" enctype="multipart/form-data" data-draft="{{.EditKey}}"{{if .EditUnsaved}} data-unsaved{{end}}>
   <input type="hidden" name="base" value="{{.EditBase}}">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-  <label>{{t "editor.content"}}<textarea name="content" dir="ltr" rows="24" spellcheck="false" class="code-editor" wrap="off">{{.EditText}}</textarea></label>
+  <label>{{t "editor.content"}}<textarea name="content" dir="ltr" rows="24" spellcheck="false" class="code-editor" wrap="off"{{with .EditIndent}} data-indent="{{.}}" aria-describedby="editor-keys"{{end}}>{{.EditText}}</textarea></label>
+  {{if .EditIndent}}<p class="hint" id="editor-keys">{{t "editor.keys"}}</p>{{end}}
   <label>{{t "editor.file"}} <input type="file" name="file"></label>
   <p class="hint">{{t "editor.file.hint"}} {{t "editor.hint"}}</p>
   <button type="submit" class="primary">{{t "editor.save"}}</button>

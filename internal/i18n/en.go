@@ -876,6 +876,7 @@ var en = map[string]string{
 	"editor.file":                     "Or upload a file",
 	"editor.file.hint":                "A chosen file replaces the text above.",
 	"editor.format":                   "Format",
+	"editor.keys":                     "Tab indents and Shift+Tab removes an indent. To leave the text box with the keyboard, press Esc and then Tab.",
 	"editor.syntax":                   "Syntax error",
 	"editor.syntax.line":              "Near line %s",
 	"editor.syntax.hint":              "This text has a Go syntax error. You can still save it and have it graded. The mistake can be a line above the one named here.",

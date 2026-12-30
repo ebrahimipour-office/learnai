@@ -187,6 +187,11 @@ func (a *app) editorPage(w http.ResponseWriter, r *http.Request, f *editFile, st
 func (a *app) editorData(r *http.Request, f *editFile, msg string) *pageData {
 	d := &pageData{Title: a.t("editor.title"), Error: msg, EditFile: path.Base(f.Rel), EditID: r.PathValue("id"), EditBack: f.back(),
 		EditKey: f.draftKey(r), QuestionOpen: f.Owner == "exercise", EditGo: isGo(f.Rel)}
+	if d.EditGo {
+		d.EditIndent = "\t"
+	} else if !prose(f.Rel) {
+		d.EditIndent = "    "
+	}
 	var err error
 	if d.QuestionTitle, d.Question, err = a.question(r.Context(), f); err != nil {
 		slog.Warn("reading the question of an answer file", "path", f.Rel, "error", err) // the editor still opens

@@ -265,6 +265,44 @@ if (editor) {
     document.defaultView.scrollBy(0, top - document.defaultView.innerHeight / 2); // the box can be taller than a phone
   });
 }
+// Replaces start..end of a text box as if typed: Ctrl+Z undoes it and "input" keeps the draft.
+function putText(box, start, end, text) {
+  box.focus();
+  box.setSelectionRange(start, end);
+  if (document.execCommand(text ? "insertText" : "delete", false, text)) return;
+  box.setRangeText(text, start, end, "end");
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+}
+// T26.2: Tab, Shift+Tab and Enter indent in a code answer. After Esc, Tab leaves the box as usual (WCAG 2.1.2).
+let tabLeaves = false;
+document.addEventListener("focusout", () => { tabLeaves = false; });
+document.addEventListener("keydown", (ev) => {
+  const box = ev.target, indent = box.dataset?.indent;
+  if (!indent || ev.ctrlKey || ev.altKey || ev.metaKey || ev.isComposing || ev.key === "Shift") return;
+  const leave = tabLeaves;
+  tabLeaves = ev.key === "Escape";
+  if (ev.key !== "Tab" || leave) return;
+  ev.preventDefault();
+  const { value, selectionStart: from, selectionEnd: to } = box;
+  if (from === to && !ev.shiftKey) return putText(box, from, to, indent);
+  const start = value.slice(0, from).lastIndexOf("\n") + 1; // of the line
+  const last = to > from && value[to - 1] === "\n" ? to - 1 : to; // a selection up to the start of a line leaves that line out
+  const old = value.slice(start, last) + value.slice(last).split("\n", 1)[0];
+  const text = ev.shiftKey ? old.replace(/^(\t| {1,4})/gm, "") : old.replace(/^(?=.)/gm, indent);
+  if (text === old) return;
+  putText(box, start, start + old.length, text);
+  const caret = Math.max(start, from - old.length + text.length);
+  if (from === to) box.setSelectionRange(caret, caret);
+  else box.setSelectionRange(start, start + text.length);
+});
+// After the browser's own new line, not instead of it: Chrome does not scroll to the caret after execCommand.
+document.addEventListener("input", (ev) => {
+  const box = ev.target, indent = box.dataset?.indent;
+  if (!indent || ev.inputType !== "insertLineBreak") return;
+  const at = box.selectionStart, line = box.value.slice(0, at - 1).split("\n").pop();
+  const text = /^[ \t]*/.exec(line)[0] + (/[{([:]\s*$/.test(line) ? indent : "");
+  if (text) putText(box, at, at, text);
+});
 const saved = document.querySelector("[data-saved]");
 if (saved) drafts((s) => s.removeItem("draft:" + saved.dataset.saved));
 // The page's own address, without ?saved= (its message is for once) or the address of a POST (CR-149).
