@@ -87,7 +87,9 @@ type pageData struct {
 	EditGo                               bool   // a .go file: Format button and EditErrors (T26.1)
 	EditIndent                           string // what Tab types in a code file; "" = Tab moves on (T26.2)
 	EditErrors                           []syntaxError
-	QuestionTitle                        string // what the edited file answers (CR-147)
+	EditOlds                             []editVersion // earlier versions, newest first (T26.3)
+	EditOld                              *learnerText  // the one in ?old=; nil = none is open
+	QuestionTitle                        string        // what the edited file answers (CR-147)
 	Question                             template.HTML
 	QuestionOpen                         bool
 	Saved                                string // draft key of the answer just saved: the tab says so

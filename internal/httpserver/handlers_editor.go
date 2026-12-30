@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"learninghub/internal/fsx"
@@ -32,6 +33,13 @@ type editFile struct {
 	TopicID int64
 	Owner   string // exercise | project
 	OwnerID int64
+}
+
+// editVersion is an earlier version of the edited file (T26.3).
+type editVersion struct {
+	N     int
+	At    string // when it was replaced: the time of its history file
+	Shown bool
 }
 
 // histDir is where earlier versions go. A project file's history sits outside the Go module
@@ -150,6 +158,10 @@ func (a *app) setEditText(d *pageData, text string) {
 
 func (a *app) showEditor(w http.ResponseWriter, r *http.Request) {
 	f, ok, err := a.editTarget(r)
+	if old := r.URL.Query().Get("old"); err == nil && ok && old != "" { // T26.3
+		n, bad := strconv.Atoi(old)
+		ok = bad == nil && slices.Contains(a.answerHistory(f.Rel, f.histDir()), n)
+	}
 	if err == nil && ok {
 		a.editorPage(w, r, f, http.StatusOK, "", nil)
 		return
@@ -192,7 +204,21 @@ func (a *app) editorData(r *http.Request, f *editFile, msg string) *pageData {
 	} else if !prose(f.Rel) {
 		d.EditIndent = "    "
 	}
-	var err error
+	hist := f.histDir()
+	old, err := strconv.Atoi(r.URL.Query().Get("old"))
+	for _, n := range a.answerHistory(f.Rel, hist) {
+		rel := historyRel(f.Rel, hist, n)
+		v := editVersion{N: n, Shown: err == nil && n == old}
+		if fi, err := a.root.Stat(rel); err == nil { // without it only the time is missing
+			v.At = fi.ModTime().UTC().Format(time.RFC3339Nano)
+		}
+		if v.Shown {
+			t := a.text(rel)
+			d.EditOld = &t
+		}
+		d.EditOlds = append(d.EditOlds, v)
+	}
+	slices.Reverse(d.EditOlds)
 	if d.QuestionTitle, d.Question, err = a.question(r.Context(), f); err != nil {
 		slog.Warn("reading the question of an answer file", "path", f.Rel, "error", err) // the editor still opens
 	}

@@ -307,5 +307,7 @@ func extract(root *os.Root, f *zip.File, e Entry) error {
 	if n != e.Size || hex.EncodeToString(h.Sum(nil)) != e.SHA256 {
 		return fmt.Errorf("%s does not match the manifest (damaged or edited)", e.Path)
 	}
+	// The editor shows a history file's time (T26.3); a wrong one is no reason to fail the restore.
+	_ = root.Chtimes(rel, f.Modified, f.Modified)
 	return nil
 }

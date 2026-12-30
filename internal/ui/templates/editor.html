@@ -18,4 +18,12 @@
   {{if .EditGo}}<button type="submit" name="action" value="format">{{t "editor.format"}}</button>{{end}}
   <a href="{{.EditBack}}">{{t "editor.back"}}</a>
 </form>
+{{if .EditOlds}}<details class="versions" id="versions"{{if .EditOld}} open{{end}}><summary>{{t "editor.versions" (fa (len .EditOlds))}}</summary>
+  <ul>{{range .EditOlds}}
+    <li><a id="old-{{.N}}" href="/files/{{$.EditID}}/edit?old={{.N}}" hx-get="/files/{{$.EditID}}/edit?old={{.N}}" hx-select="#versions" hx-target="#versions" hx-swap="outerHTML"{{if .Shown}} aria-current="true"{{end}}>{{t "topic.version" (fa .N)}}</a>
+      {{with .At}}<span class="note">{{t "editor.version.replaced"}} <bdi>{{localTime .}}</bdi></span>{{end}}</li>{{end}}
+  </ul>
+  {{with .EditOld}}{{if .Text}}<p><button type="button" data-put-version>{{t "editor.version.put"}}</button> <span class="hint">{{t "editor.version.hint"}}</span></p>{{end}}
+  {{template "at-text" .}}{{end}}
+</details>{{end}}
 {{end}}

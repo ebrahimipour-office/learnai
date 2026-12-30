@@ -264,6 +264,12 @@ if (editor) {
     const top = content.getBoundingClientRect().top + content.scrollHeight * line / lines.length - content.scrollTop;
     document.defaultView.scrollBy(0, top - document.defaultView.innerHeight / 2); // the box can be taller than a phone
   });
+  // T26.3: delegated, because htmx replaces #versions. Only Save stores the text.
+  document.addEventListener("click", (ev) => {
+    if (!ev.target.closest("[data-put-version]")) return;
+    putText(content, 0, content.value.length, document.querySelector("#versions pre code, #versions .plain").textContent);
+    if (errors) errors.hidden = true;
+  });
 }
 // Replaces start..end of a text box as if typed: Ctrl+Z undoes it and "input" keeps the draft.
 function putText(box, start, end, text) {

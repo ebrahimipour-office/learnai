@@ -112,3 +112,8 @@
 {{/* T25.2: on every page of a learner's work, says whose it is */}}
 {{define "learner-bar"}}<p class="learner-bar" role="note">{{th "admin.view.bar" .}}</p>{{end}}
 {{define "learner-day"}}{{if .IsZero}}–{{else}}<bdi class="date">{{localDate ((inZone .).Format "2006-01-02")}}</bdi>{{end}}{{end}}
+{{/* a learnerText: on the admin's topic page and in the editor's earlier versions (T26.3) */}}
+{{define "at-text"}}{{if .Err}}<p class="error" role="alert">{{.Err}}</p>
+{{else if not .Text}}<p class="note">{{t "admin.ex.empty"}}</p>
+{{else if .Prose}}<div class="plain" dir="auto">{{.Text}}</div>
+{{else}}<pre dir="ltr"><code>{{.Text}}</code></pre>{{end}}{{end}}

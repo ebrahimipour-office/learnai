@@ -236,6 +236,7 @@ func TestUnusualNames(t *testing.T) {
 // T24.7 (FR-58, FR-60, FR-61): RestoreWith enforces size limits before writing, skips skills,
 // refuses triggers/views and lying schema versions, interrupts active jobs and drops local AI settings.
 func TestRestoreWithUntrusted(t *testing.T) {
+	saved := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
 	makeBackup := func(t *testing.T, tweak func(*store.DB), extra map[string][]byte) string {
 		t.Helper()
 		src := t.TempDir()
@@ -253,6 +254,9 @@ func TestRestoreWithUntrusted(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := os.WriteFile(full, c, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(full, saved, saved); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -305,6 +309,9 @@ func TestRestoreWithUntrusted(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(dest, "topics/01-go/lesson/lesson.md")); err != nil || string(b) != "# Go\n" {
 		t.Errorf("lesson = %q %v", b, err)
+	}
+	if fi, err := os.Stat(filepath.Join(dest, "topics/01-go/lesson/lesson.md")); err != nil || !fi.ModTime().Equal(saved) { // T26.3
+		t.Errorf("a restored file lost its time: %v %v", fi, err)
 	}
 	db, err := store.OpenReadOnly(filepath.Join(dest, DBName))
 	if err != nil {

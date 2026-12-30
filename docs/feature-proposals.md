@@ -670,7 +670,7 @@ Scores: value and learning impact 1–5 (5 = most), effort S/M/L, confidence H/M
 
 # Phase 26 — Better answer editor and shared courses (2026-12-30)
 
-Status: **accepted by the user on 2026-12-30** ("ok design that and add to tasks"). F-34 and F-35 are built (T26.1 and T26.2, 2026-12-30); the rest is not yet. Tasks are T26.1 – T26.5 in `PROGRESS.md`. No task needs a real API key, a host or a database migration.
+Status: **accepted by the user on 2026-12-30** ("ok design that and add to tasks"). F-34, F-35 and F-36 are built (T26.1, T26.2 and T26.3, 2026-12-30); the rest is not yet. Tasks are T26.1 – T26.5 in `PROGRESS.md`. No task needs a real API key, a host or a database migration.
 
 **Persona for every card:** an invited learner on the server (`mode = "server"`): works only in the browser, pays for AI with their own key, and cannot reach the server's disk.
 

@@ -22,11 +22,6 @@
 {{end}}
 
 {{/* a learnerText: always escaped, never HTML */}}
-{{define "at-text"}}{{if .Err}}<p class="error" role="alert">{{.Err}}</p>
-{{else if not .Text}}<p class="note">{{t "admin.ex.empty"}}</p>
-{{else if .Prose}}<div class="plain" dir="auto">{{.Text}}</div>
-{{else}}<pre dir="ltr"><code>{{.Text}}</code></pre>{{end}}{{end}}
-
 {{define "at-source"}}<section class="source">
 {{if not .Panel.Source}}<p class="note empty">{{t "admin.source.none"}}</p>
 {{else}}<p class="note">{{t "topic.source.lines" .Panel.Source.Start .Panel.Source.End}}</p>
