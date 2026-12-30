@@ -5,6 +5,8 @@
 {{with .Question}}<details class="question"{{if $.QuestionOpen}} open{{end}}><summary><bdi>{{$.QuestionTitle}}</bdi></summary>
 <article class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.}}</article></details>{{end}}
 <p id="draft-note" role="status" hidden>{{t "editor.draft.restored"}} <button type="button" class="small">{{t "editor.draft.discard"}}</button></p>
+{{with .EditErrors}}<div id="syntax-errors"><p class="error" role="alert">{{t "editor.syntax.hint"}}</p>
+<ul>{{range .}}<li><button type="button" class="small" data-line="{{.Line}}">{{t "editor.syntax.line" (fa .Line)}}</button> {{with .Text}}<code dir="ltr">{{.}}</code> {{end}}<bdi dir="ltr" lang="en">{{.Msg}}</bdi></li>{{end}}</ul></div>{{end}}
 <form method="post" action="/files/{{.EditID}}/edit" enctype="multipart/form-data" data-draft="{{.EditKey}}"{{if .EditUnsaved}} data-unsaved{{end}}>
   <input type="hidden" name="base" value="{{.EditBase}}">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
@@ -12,6 +14,7 @@
   <label>{{t "editor.file"}} <input type="file" name="file"></label>
   <p class="hint">{{t "editor.file.hint"}} {{t "editor.hint"}}</p>
   <button type="submit" class="primary">{{t "editor.save"}}</button>
+  {{if .EditGo}}<button type="submit" name="action" value="format">{{t "editor.format"}}</button>{{end}}
   <a href="{{.EditBack}}">{{t "editor.back"}}</a>
 </form>
 {{end}}

@@ -90,9 +90,10 @@ type projectView struct {
 }
 
 type projectFile struct {
-	ID   int64
-	Name string // below the project folder
-	Rel  string
+	ID        int64
+	Name      string // below the project folder
+	Rel       string
+	BadSyntax bool // a .go file that does not parse (T26.1)
 }
 
 type projectError struct{ Severity, Description, Location string }
@@ -123,7 +124,14 @@ func (a *app) showProject(w http.ResponseWriter, r *http.Request) {
 // fillProject loads the latest project of d's topic; none leaves d.Project nil. A missing or edited
 // spec or report file is the user's business: it shows as d.Error and the rest of the tab still renders.
 func (a *app) fillProject(r *http.Request, d *pageData) error {
-	return a.fillProjectAt(r.Context(), d, 0, 0)
+	if err := a.fillProjectAt(r.Context(), d, 0, 0); err != nil || d.Project == nil {
+		return err
+	}
+	for i := range d.Project.Files {
+		f := &d.Project.Files[i]
+		f.BadSyntax = a.hasSyntaxError(f.Rel)
+	}
+	return nil
 }
 
 // fillProjectAt is fillProject for one version of the project and one of its gradings; 0 = the latest.

@@ -31,6 +31,7 @@ import (
 type exerciseRow struct {
 	topics.Exercise
 	Status    string
+	BadSyntax bool            // a written .go answer that does not parse (T26.1)
 	FullPath  string          // absolute path for the copy button
 	Hints     []template.HTML // revealed hints, sanitized by render.Markdown (T17.5)
 	HintTotal int             // hints in the rubric; 0 = no button
@@ -147,6 +148,7 @@ func (a *app) fillSet(r *http.Request, d *pageData) error {
 			row.Status = a.answerStatus(&x)
 			if row.Status == topics.AnswerDone || row.Status == topics.AnswerChanged {
 				d.Answered++
+				row.BadSyntax = a.hasSyntaxError(x.AnswerRel)
 			}
 		}
 		d.Exercises = append(d.Exercises, row)

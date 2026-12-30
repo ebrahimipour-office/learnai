@@ -7,3 +7,5 @@ var FaDigits = faDigits
 var WriteAnswer = &writeAnswer
 
 var SafeNext = safeNext
+
+var GoCheck = goCheck

@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/format"
+	"go/scanner"
 	"html/template"
 	"io"
 	"io/fs"
@@ -92,6 +94,60 @@ func editable(raw []byte) (head, body string) {
 	return "", s
 }
 
+// syntaxError is a Go syntax error in the text of the editor.
+type syntaxError struct {
+	Line      int    // 1-based, in the checked text
+	Text, Msg string // that line, trimmed; the parser's message
+}
+
+func isGo(rel string) bool { return path.Ext(rel) == ".go" }
+
+// goCheck formats src like gofmt, or returns its first three syntax errors. It only parses: nothing runs.
+// format.Source, not go/parser, because an answer may be a snippet without a package line.
+func goCheck(src string) (formatted string, errs []syntaxError) {
+	out, err := format.Source([]byte(src))
+	if err == nil {
+		return string(out), nil
+	}
+	var list scanner.ErrorList
+	if !errors.As(err, &list) {
+		return src, []syntaxError{{Line: 1, Msg: err.Error()}}
+	}
+	lines := strings.Split(strings.TrimRight(src, "\n"), "\n")
+	for _, e := range list[:min(len(list), 3)] {
+		n := max(1, min(e.Pos.Line, len(lines))) // for a snippet the parser can stop past the end
+		errs = append(errs, syntaxError{Line: n, Text: strings.TrimSpace(lines[n-1]), Msg: e.Msg})
+	}
+	return src, errs
+}
+
+// hasSyntaxError reports whether the learner's part of a .go file does not parse. A file over the answer
+// limit is not read; one that cannot be read is reported by its status, not here.
+func (a *app) hasSyntaxError(rel string) bool {
+	if !isGo(rel) {
+		return false
+	}
+	fi, err := a.root.Stat(rel)
+	if err != nil || (a.settings.MaxAnswerBytes > 0 && fi.Size() > a.settings.MaxAnswerBytes) {
+		return false
+	}
+	raw, err := a.root.ReadFile(rel)
+	if err != nil {
+		return false
+	}
+	_, body := editable(raw)
+	_, errs := goCheck(body)
+	return len(errs) > 0
+}
+
+// setEditText puts text in the editor's box, with its syntax errors when it is Go within the answer limit.
+func (a *app) setEditText(d *pageData, text string) {
+	d.EditText = text
+	if d.EditGo && (a.settings.MaxAnswerBytes <= 0 || int64(len(text)) <= a.settings.MaxAnswerBytes) {
+		_, d.EditErrors = goCheck(text)
+	}
+}
+
 func (a *app) showEditor(w http.ResponseWriter, r *http.Request) {
 	f, ok, err := a.editTarget(r)
 	if err == nil && ok {
@@ -115,12 +171,14 @@ func (a *app) editorPage(w http.ResponseWriter, r *http.Request, f *editFile, st
 	d := a.editorData(r, f, msg)
 	if text != nil {
 		// The sent base, not the file's: a version saved in another tab meanwhile must still be a conflict (CR-146).
-		d.EditText, d.EditBase, d.EditUnsaved = *text, r.FormValue("base"), true
+		a.setEditText(d, *text)
+		d.EditBase, d.EditUnsaved = r.FormValue("base"), true
 	} else if raw, err := a.root.ReadFile(f.Rel); err != nil {
 		slog.Warn("reading answer file", "path", f.Rel, "error", err)
 		d.Error = a.t("msg.file.missing")
 	} else {
-		_, d.EditText = editable(raw)
+		_, body := editable(raw)
+		a.setEditText(d, body)
 		d.EditBase = fsx.HashBytes(raw)
 	}
 	a.render(w, status, "editor", "layout", d)
@@ -128,7 +186,7 @@ func (a *app) editorPage(w http.ResponseWriter, r *http.Request, f *editFile, st
 
 func (a *app) editorData(r *http.Request, f *editFile, msg string) *pageData {
 	d := &pageData{Title: a.t("editor.title"), Error: msg, EditFile: path.Base(f.Rel), EditID: r.PathValue("id"), EditBack: f.back(),
-		EditKey: f.draftKey(r), QuestionOpen: f.Owner == "exercise"}
+		EditKey: f.draftKey(r), QuestionOpen: f.Owner == "exercise", EditGo: isGo(f.Rel)}
 	var err error
 	if d.QuestionTitle, d.Question, err = a.question(r.Context(), f); err != nil {
 		slog.Warn("reading the question of an answer file", "path", f.Rel, "error", err) // the editor still opens
@@ -210,6 +268,13 @@ func (a *app) saveEditor(w http.ResponseWriter, r *http.Request) {
 		a.editorPage(w, r, f, http.StatusUnprocessableEntity, a.t("editor.err.size", a.settings.MaxAnswerBytes), &typed)
 		return
 	}
+	if r.FormValue("action") == "format" { // changes only the text box; Save is what stores it (T26.1)
+		if isGo(f.Rel) {
+			text, _ = goCheck(text)
+		}
+		a.editorPage(w, r, f, http.StatusOK, "", &text)
+		return
+	}
 	a.editMu.Lock()
 	defer a.editMu.Unlock()
 	old, err := a.root.ReadFile(f.Rel)
@@ -223,7 +288,8 @@ func (a *app) saveEditor(w http.ResponseWriter, r *http.Request) {
 		if base := r.FormValue("base"); base != "" && base != fsx.HashBytes(old) { // saved elsewhere since this page was opened (CR-146)
 			d := a.editorData(r, f, a.t("editor.err.conflict"))
 			// text, not typed: a refused upload is shown in the box, so the next Save sends it and not the old text.
-			d.EditText, d.EditBase, d.EditUnsaved, d.EditConflict, d.EditOther = text, fsx.HashBytes(old), true, true, prev
+			a.setEditText(d, text)
+			d.EditBase, d.EditUnsaved, d.EditConflict, d.EditOther = fsx.HashBytes(old), true, true, prev
 			a.render(w, http.StatusConflict, "editor", "layout", d)
 			return
 		}

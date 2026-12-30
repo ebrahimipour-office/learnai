@@ -152,7 +152,7 @@
         <span class="actions">{{if not $.Server}}<button type="button" class="small" data-copy="{{.FullPath}}" aria-label="{{t "set.copy.label" .ExID}}">{{t "set.copy"}}</button>{{end}}
         {{if ne .Status "missing"}}<a class="button small" href="/files/{{.AnswerFileID}}/edit">{{t "editor.edit"}}</a>{{end}}
         {{if and $.CanOpen (ne .Status "missing")}}<form method="post" action="/files/{{.AnswerFileID}}/open" class="inline"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><button type="submit" class="small">{{t "set.open"}}</button></form>{{end}}</span></td>
-      <td data-label="{{t "set.col.status"}}"><span class="badge status-{{.Status}}">{{answerLabel .Status}}</span></td>
+      <td data-label="{{t "set.col.status"}}"><span class="badge status-{{.Status}}">{{answerLabel .Status}}</span>{{if .BadSyntax}} <a class="badge warn" href="/files/{{.AnswerFileID}}/edit">{{t "editor.syntax"}}</a>{{end}}</td>
     </tr>{{end}}</tbody>
   </table>
   {{end}}
@@ -174,7 +174,7 @@
   <p class="note">{{t "topic.version" (fa .Version)}}{{with .Dir}} · {{t "project.dir"}} <code dir="ltr">{{.}}</code>{{end}}</p>
   {{with .Brief}}<article class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.}}</article>{{end}}
   <h3>{{t "project.files"}}</h3>
-  <ul>{{range .Files}}<li><a href="/files/{{.ID}}"><bdi dir="ltr">{{.Name}}</bdi></a> <a class="button small" href="/files/{{.ID}}/edit">{{t "editor.edit"}}</a></li>{{end}}</ul>
+  <ul>{{range .Files}}<li><a href="/files/{{.ID}}"><bdi dir="ltr">{{.Name}}</bdi></a> <a class="button small" href="/files/{{.ID}}/edit">{{t "editor.edit"}}</a>{{if .BadSyntax}} <a class="badge warn" href="/files/{{.ID}}/edit">{{t "editor.syntax"}}</a>{{end}}</li>{{end}}</ul>
   <p class="hint">{{th "project.hint"}}</p>
   <form method="post" action="/topics/{{$.Panel.ID}}/jobs/project-evaluate" hx-post="/topics/{{$.Panel.ID}}/jobs/project-evaluate" hx-target="#job-area" hx-swap="outerHTML" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="tab" value="project">

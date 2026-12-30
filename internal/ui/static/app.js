@@ -237,19 +237,32 @@ let keepDraft, draftTimer;
 if (editor) {
   const { content, base } = editor.elements, pageBase = base.value;
   const key = "draft:" + editor.dataset.draft, note = document.getElementById("draft-note");
+  const errors = document.getElementById("syntax-errors"); // of the text the server sent, not of a restored draft (T26.1)
   keepDraft = () => drafts((s) => unsent(content) ? s.setItem(key, JSON.stringify({ text: content.value, base: base.value })) : s.removeItem(key));
   const draft = drafts((s) => JSON.parse(s.getItem(key)));
   if (draft && editor.dataset.unsaved === undefined && draft.text !== content.value) {
     content.value = draft.text;
     base.value = draft.base; // what this text started from, so a newer saved version is still a conflict (CR-146)
     note.hidden = false;
+    if (errors) errors.hidden = true;
   } else keepDraft(); // equal: drops it; an error page: keeps its text with its base
   note.querySelector("button").addEventListener("click", () => {
     content.value = content.defaultValue;
     base.value = pageBase;
     note.hidden = true;
+    if (errors) errors.hidden = false;
     keepDraft();
     content.focus();
+  });
+  errors?.addEventListener("click", (ev) => {
+    const line = +ev.target.closest("[data-line]")?.dataset.line;
+    if (!line) return;
+    const lines = content.value.split("\n"), start = lines.slice(0, line - 1).join("\n").length + (line > 1 ? 1 : 0);
+    content.setSelectionRange(start, start + (lines[line - 1] ?? "").length);
+    content.scrollTop = content.scrollHeight * (line - 4) / lines.length; // no wrapping, so all lines are equally high
+    content.focus({ preventScroll: true });
+    const top = content.getBoundingClientRect().top + content.scrollHeight * line / lines.length - content.scrollTop;
+    document.defaultView.scrollBy(0, top - document.defaultView.innerHeight / 2); // the box can be taller than a phone
   });
 }
 const saved = document.querySelector("[data-saved]");
