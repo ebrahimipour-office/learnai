@@ -1,0 +1,52 @@
+{{define "content"}}
+{{if .Share}}{{template "share" .}}{{else}}
+<h1 data-url="/library">{{t "library.title"}}</h1>{{/* data-url: this page also answers a POST */}}
+<p><a href="/topics">{{t "common.back"}}</a></p>
+{{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+<p class="note">{{t "library.hint"}}{{if .IsAdmin}} {{t "library.hint.admin"}}{{end}}</p>
+{{range .Library}}<section class="roadmap" aria-labelledby="course-{{.N}}">
+  <h2 id="course-{{.N}}"><bdi>{{.Title}}</bdi></h2>
+  {{with .Description}}<p class="plain" dir="auto">{{.}}</p>{{end}}
+  <p class="note">{{t "library.counts" (fa .Topics) (fa .Lessons) (fa .Sets)}} · {{t "library.language"}}: {{contentName .Language}} · {{t "library.shared"}}: {{template "learner-day" .Created}}</p>
+  {{$again := eq .N $.LibraryAgain}}
+  {{if $again}}<p class="error" role="alert">{{t "library.again"}}</p>{{end}}
+  <form method="post" action="/library/{{.N}}/add" class="inline">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">{{if $again}}<input type="hidden" name="again" value="1">{{end}}
+    <button type="submit" class="primary" aria-describedby="course-{{.N}}">{{if $again}}{{t "library.add.again"}}{{else}}{{t "library.add"}}{{end}}</button>
+  </form>
+  {{if $.IsAdmin}}<form method="post" action="/library/{{.N}}/remove" class="inline">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <button type="submit" class="danger" data-confirm="{{t "library.remove.confirm" .Title}}" aria-describedby="course-{{.N}}">{{t "library.remove"}}</button>
+  </form>{{end}}
+</section>{{else}}<p class="note empty">{{t "library.none"}}</p>{{end}}
+{{end}}
+{{end}}
+
+{{define "share"}}{{with .Share}}
+<h1 data-url="/library/share?course={{.ID}}">{{t "share.title"}}</h1>
+<p><a href="/topics">{{t "common.back"}}</a> · <a href="/library">{{t "library.title"}}</a></p>
+{{with $.Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+<p>{{t "share.copied"}}</p>
+<p class="note">{{t "share.notcopied"}}</p>
+<table class="grid"><thead><tr><th>{{t "admin.topic"}}</th><th>{{t "admin.topic.lesson"}}</th><th>{{t "share.exercises"}}</th></tr></thead>
+  <tbody>{{range .Content.Topics}}<tr>
+    <td data-label="{{t "admin.topic"}}"><bdi>{{.Title}}</bdi></td>
+    <td data-label="{{t "admin.topic.lesson"}}">{{if .Lesson}}<a href="/topics/{{.ID}}" target="_blank" aria-label="{{t "share.open.lesson" .Title}}">{{t "share.open"}}</a>{{else}}–{{end}}</td>
+    <td data-label="{{t "share.exercises"}}">{{if .Set}}<a href="/topics/{{.ID}}/exercises" target="_blank" aria-label="{{t "share.open.exercises" .Title}}">{{t "share.open"}}</a>{{else}}–{{end}}</td>
+  </tr>{{end}}</tbody>
+</table>
+{{with .Gaps}}
+{{with .NoLesson}}<h2>{{t "share.gap.lesson"}}</h2><ul>{{range .}}<li><bdi>{{.}}</bdi></li>{{end}}</ul>{{end}}
+{{with .LeftOut}}<h2>{{t "share.gap.set"}}</h2><ul>{{range .}}<li><bdi>{{.}}</bdi></li>{{end}}</ul>{{end}}
+{{with .Broken}}<h2>{{t "share.gap.broken"}}</h2><ul>{{range .}}<li><bdi>{{.}}</bdi></li>{{end}}</ul>{{end}}
+{{with .Suggested}}<h2>{{t "share.gap.suggested"}}</h2><ul>{{range .}}<li><bdi>{{.}}</bdi></li>{{end}}</ul>{{end}}
+{{end}}
+<details><summary>{{t "share.outline"}}</summary><div class="plain" dir="auto">{{.Content.Outline}}</div></details>
+<form method="post" action="/library" class="qa">
+  <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="course" value="{{.ID}}"><input type="hidden" name="sha" value="{{.SHA}}">
+  <label>{{t "share.name"}} <input type="text" name="title" value="{{.Title}}" maxlength="200" dir="auto" required></label>
+  <label>{{t "share.description"}} <textarea name="description" rows="3" maxlength="500" dir="auto">{{.Description}}</textarea></label>
+  <label><input type="checkbox" name="read" value="1" required> {{t "share.read"}}</label>
+  <button type="submit" class="primary">{{t "share.submit"}}</button>
+</form>
+{{end}}{{end}}

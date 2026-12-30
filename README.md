@@ -442,6 +442,7 @@ The master key encrypts the users' API keys. `LEARNINGHUB_MASTER_KEY` overrides 
 | **Access** | This machine only, no sign-in | Still listens on loopback, published by your TLS proxy. Apart from public pages such as sign-in, invite, password reset and `/healthz`, every page needs a session; `Host` and `Origin` must match `public_origin`; HSTS is sent |
 | **Accounts** | None | Invite links, password change and reset, session list and closing the account at `/account`; emails if `[server.smtp]` is set |
 | **Admins** | None | `/admin` manages users. **Admins can read every user's courses, answers, results and notes** (read-only, recorded in `/admin/audit`), but never API keys |
+| **Shared courses** | None | Admins can publish one of their own courses; every user can add a copy at `/library`, without a key or tokens |
 | **Answers** | Your own editor; on `server` also the browser | The browser; each save moves the old version to `history/` |
 | **Data** | `<base_dir>/app.db`, `topics/`, … | `<base_dir>/accounts.db`, and the same layout per user in `<base_dir>/users/<id>/` |
 | **Limits** | Optional daily token budget in `config.toml` | Each user sets their own daily token budget and time zone in Settings; storage limit per user; AI job slots shared by all users |

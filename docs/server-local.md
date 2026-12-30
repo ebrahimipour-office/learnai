@@ -159,6 +159,11 @@ and 390 px:
 - [x] Speed, for a user with 1,000 topics, 6,000 answers and 100 attempts on one topic: course page 0.6 – 0.85 s (median; one
   request took 1.05 s), user page 0.05 s (0.75 s when the storage number is measured again), topic page below 0.1 s
 
+Shared courses (T26.5) passed on 2026-12-30 on Linux, in Chrome through Caddy, in Persian and English, at 1200 and 390 px:
+
+- [x] An admin previews, shares and removes a course; a user without a key adds it and opens its lesson
+- [x] Adding the same course again asks first; no page is wider than the screen
+
 The Linux steps were run on 2026-12-29 on Ubuntu 24.04, up to the login page in Chrome through Caddy. Installing the
 certificate authority was not part of that run.
 

@@ -28,6 +28,7 @@ import (
 	"learninghub/internal/jobs"
 	"learninghub/internal/render"
 	"learninghub/internal/roadmap"
+	"learninghub/internal/services/library"
 	"learninghub/internal/services/maintenance"
 	"learninghub/internal/services/recall"
 	"learninghub/internal/services/roadmaps"
@@ -53,6 +54,7 @@ type app struct {
 	lastLive  *Live                         // also under probeMu
 	liveMu    sync.Mutex                    // one live check at a time (TryLock)
 	editMu    sync.Mutex                    // one answer save at a time: the history number and the replace are not interleaved
+	addMu     sync.Mutex                    // one shared course is added at a time (T26.5)
 	profileMu sync.Mutex                    // one profile.md save at a time, so the sha check and the write are not interleaved
 	jalali    atomic.Bool                   // meta.calendar == "jalali" (O7); cached so localTime never queries per render
 	loc       atomic.Pointer[time.Location] // meta.timezone; nil = none stored, or local mode (T24.10)
@@ -74,6 +76,10 @@ type pageData struct {
 	Audit                                []accounts.AuditRow
 	AuditViews                           bool // Audit holds views of learners' work, not actions
 	KeyInfo                              *accounts.APIKey
+	Library                              []library.Course // shared courses: /library, and the link to it on /topics
+	LibraryAgain                         int              // the one to confirm, because the user has its outline already
+	CanShare                             bool             // /topics: an admin may publish their courses
+	Share                                *shareView
 	Anon                                 bool   // login, forgot and invite pages: no nav
 	Token                                string // invite token
 	Sessions                             []accounts.SessionInfo
@@ -287,6 +293,7 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 		"lang":          a.uiLang,
 		"dir":           func() string { return i18n.Dir(a.uiLang()) },
 		"contentDir":    func() string { return i18n.ContentDir(cmp.Or(settings.ContentLanguage, "fa")) },
+		"contentName":   func(s string) string { return cmp.Or(a.label("label.content_language", s), s) },
 		"contentLang":   func() string { return cmp.Or(settings.ContentLanguage, "fa") },
 		"activeDays": func(g []actDay) int {
 			n := 0
@@ -302,7 +309,7 @@ func newApp(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics.Ser
 			return itemData{TopicID: topicID, CSRF: csrf, Return: ret, X: x}
 		},
 	}
-	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync", "batch", "review", "insights", "jobs", "login", "forgot", "invite", "account", "aikey", "editor", "admin", "adminuser", "admincourse", "admintopic", "audit"} {
+	for _, p := range []string{"new", "draft", "topics", "topic", "settings", "sync", "batch", "review", "insights", "jobs", "login", "forgot", "invite", "account", "aikey", "editor", "admin", "adminuser", "admincourse", "admintopic", "audit", "library"} {
 		a.pages[p] = template.Must(template.New(p).Funcs(funcs).ParseFS(ui.FS, "templates/layout.html", "templates/items.html", "templates/"+p+".html"))
 	}
 	var cal string

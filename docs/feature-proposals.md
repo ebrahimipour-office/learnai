@@ -670,7 +670,7 @@ Scores: value and learning impact 1–5 (5 = most), effort S/M/L, confidence H/M
 
 # Phase 26 — Better answer editor and shared courses (2026-12-30)
 
-Status: **accepted by the user on 2026-12-30** ("ok design that and add to tasks"). F-34, F-35 and F-36 are built (T26.1, T26.2 and T26.3, 2026-12-30). Of F-42 the package is built (T26.4, 2026-12-30), the pages are not yet (T26.5). Tasks are T26.1 – T26.5 in `PROGRESS.md`. No task needs a real API key, a host or a database migration.
+Status: **accepted by the user on 2026-12-30** ("ok design that and add to tasks"). All four are built (2026-12-30): F-34 (T26.1), F-35 (T26.2), F-36 (T26.3) and F-42 (T26.4 and T26.5). Tasks are T26.1 – T26.5 in `PROGRESS.md`. No task needs a real API key, a host or a database migration.
 
 **Persona for every card:** an invited learner on the server (`mode = "server"`): works only in the browser, pays for AI with their own key, and cannot reach the server's disk.
 
@@ -816,6 +816,6 @@ The same list of 2026-12-30 also named these ideas, which are **not designed**: 
 **Tests:** `library_test.go` (round trip, marker words, left-out set, rollback at each step, changed parser key), `TestLibraryPages`, `TestLibraryNeedsAdmin`, `TestLibraryLocalMode`, an audit row test, and a browser run in Persian and English at 1200 and 390 px.
 **Risk:** a mistake in a shared lesson reaches the whole group; the preview is the only check. Text from a book in the outline is copied too, so the admin must be allowed to share it.
 **Effort:** L, split into the package with its import hook (T26.4) and the pages, audit and documents (T26.5).
-**Open questions:** Should every user be able to publish? Recommendation: no, admins only; decide before T26.5.
+**Open questions:** none. The user decided on 2026-12-30 that only admins publish.
 
 **Rejected for this card:** links to the publisher's data (breaks the folder boundary and makes one user's edits change another's work); a table in `accounts.db` (large texts in the account database, and a migration); copying whole backups (they hold private data); a job for adding (nothing slow enough is known; measure first).

@@ -126,6 +126,13 @@ lessons, exercises, answers and their earlier versions, scores and feedback, pro
 page and hour). Both hold IDs, not titles or addresses, so a deleted account leaves none there. If a visit cannot be
 recorded, the page is not shown.
 
+**Shared courses.** An admin can publish a course of their own account: *Topics → topic list → Share with the group*. The
+preview shows what is copied (the whole outline text, the current lessons, and the current exercises with empty answer
+files) and what is not. Read the lessons first: they may have been written with the admin's profile, and nobody else checks
+them. Every signed-in user can then add the course at `/library`, without a key or tokens; the copy counts toward their
+storage. Removing a course from the list leaves the copies that users added. Both actions are in `/admin/audit`, without the
+course name.
+
 Users can also close their own account (Account page), which works like `delete`. If a user's language is not known yet,
 emails use `ui_language`.
 
@@ -150,6 +157,9 @@ The server writes these by itself, keeping `backup_keep` (default 7) of each:
 | --- | --- |
 | accounts (users, sessions, encrypted keys) | `<base_dir>/.app/backup/accounts-YYYY-MM-DD.db` |
 | each user's database | `<base_dir>/users/<id>/.app/backup/app-YYYY-MM-DD.db` |
+
+Shared courses (`<base_dir>/shared/`) are not in these: only your host backup of `base_dir` has them. They stay when the
+admin who published them closes their account.
 
 Every user's database is covered, inactive and disabled users too: the server checks hourly and makes at most one
 backup a day (UTC), skipping a database that has not changed since its last one. Copy the whole `base_dir` with your normal host backup for user files. A user can also download a

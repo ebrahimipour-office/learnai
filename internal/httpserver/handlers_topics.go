@@ -38,11 +38,17 @@ func (a *app) listTopics(w http.ResponseWriter, r *http.Request) {
 		slog.Error("checking first run", "error", err) // the guide is only a hint
 	}
 	data.Doctor = a.doctor()
+	data.CanShare = a.settings.Library != nil && isAdmin(w)
 	// A search keystroke (htmx) swaps only #topic-results; the resume card and «برای مرور» do not depend
 	// on the query, so they are loaded for full pages only (T12.1).
 	if r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-History-Restore-Request") != "true" {
 		a.render(w, http.StatusOK, "topics", "topic-results", data)
 		return
+	}
+	if a.settings.Library != nil {
+		if data.Library, err = a.settings.Library.List(); err != nil {
+			slog.Error("listing shared courses", "error", err) // only a link depends on it
+		}
 	}
 	if data.Resume, err = a.topics.Resume(r.Context()); err != nil {
 		slog.Error("loading resume card", "error", err)

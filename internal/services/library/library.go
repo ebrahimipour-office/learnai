@@ -40,6 +40,7 @@ type Content struct {
 }
 
 type Topic struct {
+	ID     int64   `json:"-"` // in the publisher's database, for the preview; set by Collect
 	Key    string  `json:"key"`
 	Title  string  `json:"title"`
 	Lesson *Lesson `json:"lesson,omitempty"`
@@ -170,7 +171,7 @@ func Collect(ctx context.Context, db *store.DB, root *fsx.Root, roadmapID int64)
 			continue
 		}
 		delete(rows, key)
-		out := Topic{Key: t.StableKey, Title: r.title}
+		out := Topic{ID: r.id, Key: t.StableKey, Title: r.title}
 		if out.Lesson, err = r.readLesson(root); err != nil {
 			return nil, nil, err
 		}

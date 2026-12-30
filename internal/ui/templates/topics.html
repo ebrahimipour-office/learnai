@@ -13,7 +13,7 @@
       </form></li>{{end}}
     <li>{{t "first.import"}}: {{if gt .TopicTotal 0}}<span class="badge">{{t "first.done"}}</span>{{else}}
       <a class="button primary" href="/roadmaps/new">{{t "topics.empty.import"}}</a>
-      <form method="post" action="/roadmaps/drafts/sample" class="inline"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit">{{t "first.sample"}}</button></form>{{end}}</li>
+      <form method="post" action="/roadmaps/drafts/sample" class="inline"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit">{{t "first.sample"}}</button></form>{{if .Library}} <a href="/library">{{t "library.first"}}</a>{{end}}{{end}}</li>
     <li>{{t "first.lesson"}}: {{if gt .TopicTotal 0}}{{t "first.lesson.open"}}{{else}}<span class="note">{{t "first.waiting"}}</span>{{end}}</li>
   </ol>
 </section>{{end}}
@@ -52,7 +52,7 @@
   <noscript><button type="submit">{{t "common.apply"}}</button></noscript>
 </form>
 {{template "topic-results" .}}
-<p><a href="/roadmaps/new" class="button">{{t "topics.import"}}</a></p>
+<p><a href="/roadmaps/new" class="button">{{t "topics.import"}}</a>{{if .Library}} <a href="/library">{{t "library.title"}}</a>{{end}}</p>
 {{end}}
 {{end}}
 
@@ -95,7 +95,7 @@
         <button type="submit" name="kind" value="exercises"{{if $.KeyBanner}} disabled{{end}}>{{t "topics.batch.exercises"}}</button>{{template "key-link" $}}
       </form>
       <ul class="tree">{{range .Items}}{{template "tnode" .}}{{end}}</ul>
-      <p><a href="/roadmaps/{{.ID}}/export/cards.tsv" download>{{t "cards.export"}}</a></p>
+      <p><a href="/roadmaps/{{.ID}}/export/cards.tsv" download>{{t "cards.export"}}</a>{{if $.CanShare}} · <a href="/library/share?course={{.ID}}">{{t "share.title"}}</a>{{end}}</p>
     </details>
   </section>
   {{end}}

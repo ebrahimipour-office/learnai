@@ -30,7 +30,7 @@ Phase 2 fixes these three. It also lets a local user bring their data along and,
 - **G10.** Every Phase 1 requirement that shipped partially is complete.
 
 ### Non-goals (Phase 2)
-- Billing, plans, teams, public profiles, sharing roadmaps between users.
+- Billing, plans, teams, public profiles, sharing roadmaps between users. *(The last one was added later, for admins to publish: F-42 in [feature proposals](feature-proposals.md).)*
 - OAuth/SSO and MFA.
 - Running languages other than Go (the Go-only decision of 2026-12-06 stands).
 - A full code editor component. The textarea editor stays.

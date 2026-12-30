@@ -21,7 +21,7 @@ type AuditRow struct {
 	At                    time.Time
 	Actor, Target         int64
 	ActorMail, TargetMail string
-	Action                string // invite, reinvite, reset, disable, enable or view
+	Action                string // invite, reinvite, reset, disable, enable, share, unshare or view
 	LinkShown             bool
 	Course, Topic         int64 // of a view: ids in the target's database; 0, 0 = the user page
 }
@@ -42,6 +42,18 @@ func (s *Store) record(tx *sql.Tx, actor int64, action string, target int64, sho
 	}
 	_, err := tx.Exec(`INSERT INTO audit(at, actor, action, target, link_shown) VALUES(?, ?, ?, ?, ?)`, s.unix(), actor, action, target, shown)
 	return err
+}
+
+// AuditShare records that an admin publishes ("share") or removes ("unshare") a shared course, and runs do
+// inside the transaction: when either fails there is no row. The target is the admin too; course stays 0,
+// because the audit page reads it as a view.
+func (s *Store) AuditShare(actor int64, action string, do func() error) error {
+	return s.inTx(func(tx *sql.Tx) error {
+		if err := s.record(tx, actor, action, actor, false); err != nil {
+			return err
+		}
+		return do()
+	})
 }
 
 func (s *Store) pruneAudit(tx *sql.Tx) error {

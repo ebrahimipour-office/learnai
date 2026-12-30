@@ -130,6 +130,9 @@ func NewHandler(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics
 		mux.HandleFunc("POST /settings/token-budget", a.saveTokenBudget)
 		mux.HandleFunc("POST /settings/timezone", a.saveTimezone)
 	}
+	if settings.Library != nil {
+		a.libraryRoutes(mux)
+	}
 	if sm.Import != nil {
 		mux.HandleFunc("POST /settings/import", a.importArchive)
 	}

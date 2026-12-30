@@ -28,7 +28,7 @@ Phase 1 is deliberately small: **accounts, one API key per user, and full isolat
 
 ### Non-goals (Phase 1)
 - Billing, plans or quotas sold by us: users pay their AI provider directly.
-- Teams, sharing or public profiles.
+- Teams, sharing or public profiles. *(Sharing courses inside one server was added later: F-42 in [feature proposals](feature-proposals.md).)*
 - SSO/OAuth sign-in, MFA, email verification, self-service password reset by email.
 - Running learners' code on the server (`evaluation.run_tests`, drills, `compile_check`).
 - CLI adapters (`agy`, `claude`, `codex`) on the server.

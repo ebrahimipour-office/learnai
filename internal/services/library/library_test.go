@@ -22,6 +22,7 @@ import (
 	"learninghub/internal/jobs"
 	"learninghub/internal/roadmap"
 	"learninghub/internal/schema"
+	"learninghub/internal/services/evaluation"
 	"learninghub/internal/services/exercises"
 	"learninghub/internal/services/lessons"
 	"learninghub/internal/services/library"
@@ -73,6 +74,8 @@ func newUser(t testing.TB) *user {
 	u.runner.Register(domain.JobKindLesson, (&lessons.Service{DB: db, Root: root, Adapter: u.ad, Language: "fa", Timeout: time.Minute, Stall: time.Minute, MaxSource: 1 << 20}).Handle)
 	u.runner.Register(domain.JobKindExercises, (&exercises.Service{DB: db, Root: root, Adapter: u.ad, Language: "fa", Timeout: time.Minute, Stall: time.Minute,
 		Config: cfg, MaxSource: 1 << 20}).Handle)
+	u.runner.Register(domain.JobKindEvaluate, (&evaluation.Service{DB: db, Root: root, Adapter: u.ad, Language: "fa", Timeout: time.Minute, JobTimeout: time.Minute,
+		Stall: time.Minute, Parallel: 1, MaxAnswerBytes: 1 << 20, MaxSource: 1 << 20}).Handle)
 	rctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() { defer close(done); u.runner.Run(rctx) }()
@@ -376,6 +379,14 @@ func TestShareAndAdd(t *testing.T) {
 	defer fresh.Close()
 	if rep, err := rebuild.Run(ctx, fresh, b.root); err != nil || rep.Lessons != 3 || rep.Sets != 2 || rep.Topics != 5 || len(rep.Warnings) != 0 {
 		t.Errorf("rebuild %+v %v", rep, err)
+	}
+
+	// An answer to an added exercise is graded like any other (T26.5).
+	b.save("topics/"+b.topicDir("Types")+"/answers/v2/q01-a.go", "package main // mine")
+	b.job(domain.JobKindEvaluate, "Types", []byte(`{"exercise_id":"q01","criteria_scores":[{"criterion_id":"c1","awarded":70,"comment":"ok"}],
+		"score":70,"errors":[],"strengths":[],"corrected_answer":{"format":"text","content":"x"},"teaching_notes_markdown":"n"}`), `{"mode":"incremental"}`)
+	if got := b.str(`SELECT group_concat(answered_count || '/' || total_count || ' ' || is_partial) FROM attempts`); got != "1/2 1" {
+		t.Errorf("attempts %q", got)
 	}
 
 	// Next versions, with the added user's own AI.

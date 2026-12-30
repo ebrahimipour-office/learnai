@@ -547,7 +547,7 @@ func runServe(args []string) error {
 		m.start(sm.Accounts)
 		handler = withHealth(sm.Accounts, cfg.BaseDir, m)
 	} else {
-		t, err := openTenant(ctx, cfg, sm, true, 0)
+		t, err := openTenant(ctx, cfg, sm, true, 0, nil)
 		if err != nil {
 			return err
 		}

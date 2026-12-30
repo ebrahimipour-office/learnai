@@ -27,6 +27,7 @@ import (
 	"learninghub/internal/i18n"
 	"learninghub/internal/jobs"
 	"learninghub/internal/services/archive"
+	"learninghub/internal/services/library"
 	"learninghub/internal/services/maintenance"
 	"learninghub/internal/store"
 	"learninghub/skills"
@@ -49,6 +50,7 @@ type Settings struct {
 	MaxViewBytes    int64                      // largest Markdown file a page renders; 0 = 1 MB (T10.6)
 	Editor          string                     // config editor.command: program run as Editor <abs path>; "" hides «باز کردن»
 	Review          config.ReviewConfig        // «برای مرور» thresholds on /topics; zero = 70 and 14 days
+	Library         *library.Store             // server mode: courses shared between the users (T26.5); nil = none
 	Maintenance     *maintenance.Service       // backups on /settings (T10.20); nil hides the section
 	CompileCheck    bool                       // evaluation.compile_check or run_tests: doctor also reports `go version` (T11.4, T12.4)
 	RunTests        bool                       // evaluation.run_tests: the only setting under which drills are built (T16.5)

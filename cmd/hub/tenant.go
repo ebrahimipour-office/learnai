@@ -27,6 +27,7 @@ import (
 	"learninghub/internal/services/exercises"
 	"learninghub/internal/services/flashcards"
 	"learninghub/internal/services/lessons"
+	"learninghub/internal/services/library"
 	"learninghub/internal/services/maintenance"
 	"learninghub/internal/services/projects"
 	"learninghub/internal/services/qa"
@@ -53,8 +54,8 @@ type tenant struct {
 
 // openTenant wires everything under cfg.BaseDir. run=false builds the handler only (the signed-out guest
 // instance, which renders the login pages and never runs a job). uid > 0 (server mode) gives the tenant
-// the user's own AI key.
-func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityManager, run bool, uid int64) (*tenant, error) {
+// the user's own AI key. lib holds the courses users share; nil = none (local mode, guest).
+func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityManager, run bool, uid int64, lib *library.Store) (*tenant, error) {
 	root, err := fsx.OpenRoot(cfg.BaseDir)
 	if err != nil {
 		return nil, err
@@ -174,7 +175,7 @@ func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 	topicsSvc := topics.NewService(db, root)
 	topicsSvc.Retention = cfg.Review.Retention
 	t.h = httpserver.NewHandler(sm, drafts, topicsSvc, runner, root,
-		httpserver.Settings{DB: db, Server: server, Keys: keys, Adapter: adapter, Switch: sw, Model: cfg.Adapter.Model, SkipPermissions: cfg.Adapter.SkipPermissions, Exercises: cfg.Exercises, MaxAnswerBytes: cfg.Limits.MaxAnswerBytes, Admit: admit, Storage: storage, MaxViewBytes: cfg.Limits.MaxRoadmapBytes, Editor: cfg.Editor.Command, Review: cfg.Review, Maintenance: maint, CompileCheck: cfg.Evaluation.CompileCheck || cfg.Evaluation.RunTests, RunTests: cfg.Evaluation.RunTests, TokenBudget: cfg.Jobs.DailyTokenBudget, BatchMax: cfg.Jobs.BatchMax, BackupKeep: cfg.BackupKeep, UILanguage: cfg.UILanguage, ContentLanguage: cfg.Language})
+		httpserver.Settings{DB: db, Server: server, Keys: keys, Adapter: adapter, Switch: sw, Model: cfg.Adapter.Model, SkipPermissions: cfg.Adapter.SkipPermissions, Exercises: cfg.Exercises, MaxAnswerBytes: cfg.Limits.MaxAnswerBytes, Admit: admit, Library: lib, Storage: storage, MaxViewBytes: cfg.Limits.MaxRoadmapBytes, Editor: cfg.Editor.Command, Review: cfg.Review, Maintenance: maint, CompileCheck: cfg.Evaluation.CompileCheck || cfg.Evaluation.RunTests, RunTests: cfg.Evaluation.RunTests, TokenBudget: cfg.Jobs.DailyTokenBudget, BatchMax: cfg.Jobs.BatchMax, BackupKeep: cfg.BackupKeep, UILanguage: cfg.UILanguage, ContentLanguage: cfg.Language})
 	t.touch()
 	if !run {
 		return t, nil
@@ -267,6 +268,8 @@ type manager struct {
 	guest *tenant // serves /login, /invite and the other signed-out pages; never runs jobs
 	idle  time.Duration
 
+	library *library.Store // <base>/shared
+
 	mu     sync.Mutex
 	ts     map[int64]*tenant
 	sizes  map[int64]*quota // what /admin shows of each user's storage; ids are never used twice
@@ -280,11 +283,16 @@ func newManager(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 	if err := os.MkdirAll(gc.BaseDir, 0o755); err != nil {
 		return nil, err
 	}
-	g, err := openTenant(ctx, gc, sm, false, 0)
+	g, err := openTenant(ctx, gc, sm, false, 0, nil)
 	if err != nil {
 		return nil, err
 	}
-	m := &manager{cfg: cfg, sm: sm, ctx: ctx, guest: g, idle: 30 * time.Minute, ts: map[int64]*tenant{}, busy: map[int64]bool{}, sizes: map[int64]*quota{}}
+	lib, err := library.OpenStore(filepath.Join(cfg.BaseDir, "shared"))
+	if err != nil {
+		g.close()
+		return nil, fmt.Errorf("opening the shared courses: %w", err)
+	}
+	m := &manager{cfg: cfg, sm: sm, ctx: ctx, guest: g, library: lib, idle: 30 * time.Minute, ts: map[int64]*tenant{}, busy: map[int64]bool{}, sizes: map[int64]*quota{}}
 	m.backed = sync.NewCond(&m.mu)
 	sm.Admin = m
 	sm.ImportLimit = m.importLimit
@@ -331,7 +339,7 @@ func (m *manager) get(id int64, hold bool) (*tenant, error) {
 	}
 	uc := m.cfg
 	uc.BaseDir = m.dir(id)
-	t, err := openTenant(m.ctx, uc, m.sm, true, id)
+	t, err := openTenant(m.ctx, uc, m.sm, true, id, m.library)
 	if err != nil {
 		return nil, fmt.Errorf("opening data of user %d: %w", id, err)
 	}
@@ -578,4 +586,5 @@ func (m *manager) close() {
 		t.close()
 	}
 	m.guest.close()
+	m.library.Close()
 }
