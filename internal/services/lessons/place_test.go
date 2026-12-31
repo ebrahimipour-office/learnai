@@ -128,6 +128,29 @@ func TestValidateBlocks(t *testing.T) {
 		}
 	}
 
+	// T27.6: both arrays share the markers, the ids and the limit of the lesson.
+	seq := func(id string) json.RawMessage {
+		return json.RawMessage(`{"id":"` + id + `","title":"S","text":"talk","actors":[{"id":"a","label":"A"},{"id":"b","label":"B"}],"messages":[{"from":"a","to":"b","kind":"request","label":"L","text":"x"},{"from":"b","to":"a","kind":"reply","label":"M","text":"y"}]}`)
+	}
+	raw, err := json.Marshal(map[string]any{"keywords": list{}, "suggestions": list{},
+		"lesson_markdown": "# درس\n\n{{viz:s1}}\n\n{{viz:d0}}\n\n{{viz:d1}}\n\n{{viz:d2}}\n\n{{viz:d3}}\n\n{{viz:s2}}",
+		"diagrams":        many[:4], "sequences": list{seq("s1"), seq("d1"), seq("s2")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := lessons.Validate(raw, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	for _, f := range viz.Find([]byte(out.LessonMarkdown)) {
+		kinds = append(kinds, f.Key+" "+f.Kind)
+	}
+	if got := strings.Join(kinds, ","); got != "s1 sequence,d0 diagram,d1 diagram,d2 diagram,d3 diagram" ||
+		len(out.Dropped) != 2 || out.Dropped[0].Key != "d1" || out.Dropped[1].Key != "s2" || !strings.HasSuffix(out.LessonMarkdown, "[شکل: S] talk") {
+		t.Errorf("pictures %s, dropped %+v in\n%s", got, out.Dropped, out.LessonMarkdown)
+	}
+
 	// The rest of the output is as strict as before.
 	for _, raw := range []string{`{"diagrams":[]}`, `[]`, `null`, `{"lesson_markdown":"# a long lesson","keywords":[],"suggestions":[],"diagrams":[],"x":1}`,
 		`{"lesson_markdown":"\n\n{{viz:d1}}\n\n","keywords":[],"suggestions":[],"diagrams":[]}`} {

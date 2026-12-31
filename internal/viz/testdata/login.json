@@ -1,0 +1,22 @@
+{
+  "id": "s1",
+  "title": "ورود با OAuth",
+  "text": "مرورگر از برنامه می‌خواهد کاربر را وارد کند. برنامه او را به سرور احراز هویت می‌فرستد. پس از ورود، مرورگر یک کد یک‌بارمصرف به برنامه می‌دهد و برنامه آن را با token عوض می‌کند و داده را از API می‌گیرد.",
+  "actors": [
+    {"id": "browser", "label": "مرورگر"},
+    {"id": "app", "label": "برنامه"},
+    {"id": "auth", "label": "سرور احراز هویت"},
+    {"id": "api", "label": "API"}
+  ],
+  "messages": [
+    {"from": "browser", "to": "app", "kind": "request", "label": "GET /login", "text": "کاربر دکمه ورود را می‌زند."},
+    {"from": "app", "to": "browser", "kind": "reply", "label": "302 به سرور احراز هویت", "text": "برنامه رمز را خودش نمی‌گیرد؛ مرورگر را به سرور احراز هویت می‌فرستد."},
+    {"from": "browser", "to": "auth", "kind": "request", "label": "نام کاربری و رمز عبور", "text": "کاربر رمز را فقط به سرور احراز هویت می‌دهد."},
+    {"from": "auth", "to": "browser", "kind": "reply", "label": "code یک‌بارمصرف", "text": "کد کوتاه‌عمر است و بدون رمز برنامه به کار نمی‌آید."},
+    {"from": "browser", "to": "app", "kind": "request", "label": "code", "text": "مرورگر کد را به برنامه می‌رساند."},
+    {"from": "app", "to": "auth", "kind": "request", "label": "code و client_secret", "text": "این پیام از سرور به سرور است و مرورگر آن را نمی‌بیند."},
+    {"from": "auth", "to": "app", "kind": "reply", "label": "access token", "text": "token جای رمز کاربر را می‌گیرد."},
+    {"from": "app", "to": "api", "kind": "request", "label": "GET /me با Bearer token", "text": "برنامه با token داده کاربر را می‌خواهد."},
+    {"from": "api", "to": "browser", "kind": "reply", "label": "نام و ایمیل کاربر، برای نمایش در صفحه", "text": "پاسخ به مرورگر می‌رسد و ورود تمام است."}
+  ]
+}

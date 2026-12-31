@@ -272,6 +272,8 @@ progress::-moz-progress-bar { background: var(--accent); }
 .viz .node.store rect { fill: var(--bg); stroke-dasharray: 5 3; }
 .viz .edge path { fill: none; stroke: var(--muted); stroke-width: 1.5; }
 .viz .edge .head { fill: var(--muted); stroke: none; }
+.viz .life { stroke: var(--line); stroke-width: 1.5; }
+.viz .edge.reply path { stroke-dasharray: 3 4; }
 /* T27.5: steps. app.js adds .one and shows .now; all steps share one grid cell, so the height stays that of the longest. */
 .viz .steps { margin: .75rem 0 0; }
 .viz .player { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; margin-top: .75rem; }
@@ -293,6 +295,13 @@ progress::-moz-progress-bar { background: var(--accent); }
   .viz .edge.rev.on path { animation-direction: reverse; } /* drawn from its end to its start */
 }
 @keyframes viz-flow { from { stroke-dashoffset: 12; } to { stroke-dashoffset: 0; } }
+/* A reply keeps its open arrowhead when lit: the moving dashes then look the same on both kinds. */
+.viz .edge.reply .head { fill: none; stroke: var(--muted); stroke-dasharray: none; animation: none; }
+@media screen {
+  .viz .node.on .life { stroke: var(--accent); stroke-width: 2.5; }
+  .viz .edge.reply.on path { stroke-dasharray: 7 5; }
+  .viz .edge.reply.on .head { fill: none; stroke: var(--accent); stroke-dasharray: none; }
+}
 .viz .alt { margin-top: .5rem; font-size: .92em; }
 .md h2, .md h3, .md h4 { margin-top: 2rem; line-height: 1.35; }
 /* Markdown headings render one level down (T10.2); keep the sizes they had */

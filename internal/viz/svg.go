@@ -33,11 +33,15 @@ func arrow(b *strings.Builder, x, y, dx, dy float64) {
 	fmt.Fprintf(b, `<path class="head" d="M%.1f %.1fL%.1f %.1fL%.1f %.1fZ"/>`, x, y, x-dx*9-dy*4.5, y-dy*9+dx*4.5, x-dx*9+dy*4.5, y-dy*9-dx*4.5)
 }
 
+func svgOpen(b *strings.Builder, w, h float64, title string) {
+	fmt.Fprintf(b, `<svg class="%s" viewBox="0 0 %.0f %.0f" width="%.0f" height="%.0f" role="img" aria-label="%s">`, fit(w), w, h, w, h, html.EscapeString(title))
+}
+
 // svg draws d with SVG attributes and classes only: the CSP blocks inline styles.
 func (d *Diagram) svg(title string) string {
 	boxes, routes, W, H := layout(d)
 	var b strings.Builder
-	fmt.Fprintf(&b, `<svg class="%s" viewBox="0 0 %.0f %.0f" width="%.0f" height="%.0f" role="img" aria-label="%s">`, fit(W), W, H, W, H, html.EscapeString(title))
+	svgOpen(&b, W, H, title)
 	port := func(n *box, other *box, list []*box) float64 { // spread the lines along the side, in the order of where they go
 		if n.node < 0 || len(list) < 2 {
 			return n.x

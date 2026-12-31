@@ -181,6 +181,24 @@ func TestSchemaLimits(t *testing.T) {
 			t.Errorf("%s: schema %v, code %v", what, c[0], c[1])
 		}
 	}
+	q := s.Defs["sequence"].Properties
+	a, m := q["actors"].Items.Properties, q["messages"].Items.Properties
+	for what, c := range map[string][2]any{
+		"title": {q["title"].MaxLength, maxTitle}, "text": {q["text"].MaxLength, maxText},
+		"min actors": {q["actors"].MinItems, minActors}, "max actors": {q["actors"].MaxItems, maxActors},
+		"min messages": {q["messages"].MinItems, minMessages}, "max messages": {q["messages"].MaxItems, maxMessages},
+		"actor label": {a["label"].MaxLength, maxLabel}, "message label": {m["label"].MaxLength, maxLabel}, "message text": {m["text"].MaxLength, maxStepText},
+		"id": {q["id"].Pattern, idRe.String()}, "actor id": {a["id"].Pattern, idRe.String()},
+	} {
+		if c[0] != c[1] {
+			t.Errorf("sequence %s: schema %v, code %v", what, c[0], c[1])
+		}
+	}
+	for _, kind := range m["kind"].Enum {
+		if _, err := New(KindSequence, []byte(strings.Replace(smallSeq, `"kind":"request"`, `"kind":"`+kind+`"`, 1))); err != nil {
+			t.Error(err)
+		}
+	}
 	for _, style := range n["style"].Enum {
 		mustNew(t, strings.Replace(small, `"style":"box"`, `"style":"`+style+`"`, 1))
 	}
@@ -286,13 +304,17 @@ func TestSVGGolden(t *testing.T) {
 			t.Fatal("the same spec gave two pictures")
 		}
 	}
-	const golden = "testdata/goroutine.golden.svg"
+	golden(t, "testdata/goroutine.golden.svg", got)
+}
+
+func golden(t *testing.T, file, got string) {
+	t.Helper()
 	if *update {
-		if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
+		if err := os.WriteFile(file, []byte(got), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	want, err := os.ReadFile(golden)
+	want, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatalf("missing golden (run go test ./internal/viz -update): %v", err)
 	}

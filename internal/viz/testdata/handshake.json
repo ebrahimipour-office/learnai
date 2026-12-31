@@ -1,0 +1,11 @@
+{
+  "id": "s1",
+  "title": "TCP handshake",
+  "text": "The client sends SYN. The server answers with SYN-ACK. The client confirms with ACK and the connection is open.",
+  "actors": [{"id": "client", "label": "Client"}, {"id": "server", "label": "Server"}],
+  "messages": [
+    {"from": "client", "to": "server", "kind": "request", "label": "SYN, seq=100", "text": "The client picks a first sequence number."},
+    {"from": "server", "to": "client", "kind": "reply", "label": "SYN-ACK, seq=300, ack=101", "text": "The server confirms it and sends its own."},
+    {"from": "client", "to": "server", "kind": "request", "label": "ACK, ack=301", "text": "Both sides now know that the other one hears them."}
+  ]
+}

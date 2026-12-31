@@ -52,6 +52,18 @@ func TestLessonPageBlocks(t *testing.T) {
 		!strings.Contains(body, `<bdi dir="rtl">goroutine از یک`) || !strings.Contains(body, `<p dir="rtl">goroutine پس از`) {
 		t.Errorf("%d steps in the page, want 5:\n%s", n, body)
 	}
+	login, err := os.ReadFile("../viz/testdata/login.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := viz.New(viz.KindSequence, login)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body := write(s.Fence()); !strings.Contains(body, `<figure class="viz viz-sequence" id="viz-s1">`) || strings.Count(body, "<li data-show=") != 9 ||
+		!strings.Contains(body, `<li data-show="api 9 browser">`) || !strings.Contains(body, `<g class="edge reply" data-id="9">`) {
+		t.Errorf("no sequence with a step for each message:\n%s", body)
+	}
 	body = write(strings.Replace(b.Fence(), `"show":["new"`, `"show":["nowhere"`, 1))
 	if !strings.Contains(body, "<svg") || strings.Contains(body, `class="steps"`) {
 		t.Errorf("a bad step must leave the picture without steps:\n%s", body)
