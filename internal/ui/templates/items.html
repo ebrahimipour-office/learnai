@@ -68,3 +68,11 @@
 {{else if eq .Kind "fix"}}<a href="/topics/{{.ID}}/reports">{{t "step.fix.report"}}</a> · <a href="/topics/{{.ID}}/exercises">{{t "step.fix.set"}}</a>{{with .Next}} · <a href="/topics/{{.ID}}">{{th "step.anyway" .Title}}</a>{{end}}
 {{else if eq .Kind "end"}}{{t "step.end"}}
 {{else}}{{with .Next}}<a href="/topics/{{.ID}}">{{th "step.chapter" .Title}}</a>{{end}}{{end}}</p>{{end}}
+
+{{/* a lesson: []render.Part. No spaces around the parts, so a lesson without pictures is exactly its HTML. */}}
+{{define "lesson-body"}}{{range .}}{{if .Block}}<figure class="viz viz-{{.Block.Kind}}" id="viz-{{.Block.Key}}">
+<figcaption><bdi>{{.Block.Title}}</bdi></figcaption>
+<div class="stage">{{.HTML}}</div>
+<details class="alt"><summary>{{t "viz.text"}}</summary><p dir="auto">{{.Block.Text}}</p></details>
+</figure>
+{{else}}{{.HTML}}{{end}}{{end}}{{end}}

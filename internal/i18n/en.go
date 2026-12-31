@@ -390,6 +390,7 @@ var en = map[string]string{
 	"topic.versions":         "Versions (%s)",
 	"topic.version":          "Version %s",
 	"topic.toc":              "Contents",
+	"viz.text":               "Description in words",
 	"topic.oldversion":       "Viewing old version %s.",
 	"topic.currentversion":   "Current version",
 	"topic.qa":               "Ask about the lesson",

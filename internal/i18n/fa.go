@@ -390,6 +390,7 @@ var fa = map[string]string{
 	"topic.versions":         "نسخه‌ها (%s)",
 	"topic.version":          "نسخه %s",
 	"topic.toc":              "فهرست مطالب",
+	"viz.text":               "شرح متنی شکل",
 	"topic.oldversion":       "در حال مشاهده نسخه قدیمی %s.",
 	"topic.currentversion":   "نسخه جاری",
 	"topic.qa":               "پرسش درباره درس",

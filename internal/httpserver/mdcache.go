@@ -16,16 +16,18 @@ var errTooLarge = errors.New("file too large to display")
 
 // rendered is one Markdown file as the panel shows it.
 type rendered struct {
-	HTML template.HTML
-	TOC  []render.Heading
+	HTML  template.HTML
+	Parts []render.Part // a lesson has these instead of HTML
+	TOC   []render.Heading
 }
 
 // mdKey changes whenever the file is rewritten or hand-edited, so entries never need invalidating.
 // Size+mtime rather than files.sha256: the DB hash is only refreshed by sync, a hand edit is not.
 type mdKey struct {
-	rel  string
-	size int64
-	mod  time.Time
+	rel    string
+	size   int64
+	mod    time.Time
+	lesson bool
 }
 
 // mdCache renders Markdown files read through root, at most max bytes each (T10.6).
@@ -48,7 +50,12 @@ func (a *app) fileError(err error, missingKey, rel string) string {
 }
 
 // get returns the rendered file. Errors are fs errors (missing file) or errTooLarge.
-func (c *mdCache) get(rel string) (rendered, error) {
+func (c *mdCache) get(rel string) (rendered, error) { return c.load(rel, false) }
+
+// lesson is get for a lesson file, whose pictures are drawn (T27.2).
+func (c *mdCache) lesson(rel string) (rendered, error) { return c.load(rel, true) }
+
+func (c *mdCache) load(rel string, lesson bool) (rendered, error) {
 	f, err := c.root.Open(rel)
 	if err != nil {
 		return rendered{}, err
@@ -61,7 +68,7 @@ func (c *mdCache) get(rel string) (rendered, error) {
 	if fi.Size() > c.max {
 		return rendered{}, errTooLarge
 	}
-	k := mdKey{rel, fi.Size(), fi.ModTime()}
+	k := mdKey{rel, fi.Size(), fi.ModTime(), lesson}
 	c.mu.Lock()
 	r, ok := c.entries[k]
 	c.mu.Unlock()
@@ -75,7 +82,12 @@ func (c *mdCache) get(rel string) (rendered, error) {
 	if int64(len(b)) > c.max {
 		return rendered{}, errTooLarge
 	}
-	r = rendered{render.Markdown(b), render.TOC(b)}
+	r = rendered{TOC: render.TOC(b)}
+	if lesson {
+		r.Parts = render.Lesson(b)
+	} else {
+		r.HTML = render.Markdown(b)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if len(c.entries) >= mdCacheSize {

@@ -40,6 +40,7 @@ document.addEventListener("click", async (ev) => {
 
 // T9.11: a copy button before each rendered code block, on load and after htmx swaps.
 function addCodeButtons(root) {
+  for (const wide of root.querySelectorAll(".viz .stage:has(svg.wide)")) wide.tabIndex = 0; // scrolls, also from the keyboard
   for (const pre of root.querySelectorAll(".md pre")) {
     pre.tabIndex = 0; // CR-153: a wide block scrolls, also from the keyboard
     if (pre.previousElementSibling?.classList.contains("copy-code")) continue;
@@ -66,7 +67,7 @@ function highlight(root, q) {
   if (!q) return null;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const hits = [];
-  for (let n; (n = walker.nextNode()); ) if (fold(n.nodeValue).includes(q)) hits.push(n);
+  for (let n; (n = walker.nextNode()); ) if (!n.parentElement?.closest("svg") && fold(n.nodeValue).includes(q)) hits.push(n); // a <mark> inside SVG text is not drawn
   let first = null;
   for (let n of hits) {
     // shortcut: assumes toLowerCase keeps length (true for Persian and ASCII), rare Unicode may shift the mark
@@ -76,6 +77,8 @@ function highlight(root, q) {
       const mark = document.createElement("mark");
       mark.textContent = hit.nodeValue;
       hit.replaceWith(mark);
+      const closed = mark.closest("details"); // a picture's text (T27.2)
+      if (closed) closed.open = true;
       first ??= mark;
     }
   }

@@ -58,7 +58,7 @@
 {{end}}</div>
 {{if .Panel.Lessons}}
   {{with .Viewing}}{{if not .Current}}<p class="note">{{t "topic.oldversion" (fa .Version)}} <a href="/topics/{{$.Panel.ID}}/lesson">{{t "topic.currentversion"}}</a></p>{{end}}{{end}}
-  <article class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.Lesson}}</article>
+  <article class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{template "lesson-body" .Parts}}</article>
   {{template "sec-qa" .}}
   {{template "sec-recall" .}}
   {{template "sec-cards" .}}
