@@ -106,7 +106,7 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 		return err
 	}
 	// The current bytes on disk: the user may have edited lesson.md or source.md.
-	if in.Files["lesson.md"], err = prompt.ReadSource(s.Root, lessonRel, s.MaxSource); err != nil {
+	if in.Files["lesson.md"], err = prompt.ReadLesson(s.Root, lessonRel, s.MaxSource); err != nil {
 		return err
 	}
 	if sourceRel != "" {

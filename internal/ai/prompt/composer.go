@@ -16,6 +16,7 @@ import (
 
 	"learninghub/internal/ai"
 	"learninghub/internal/fsx"
+	"learninghub/internal/viz"
 )
 
 // MaxPrompt is the -p size ceiling (T3.3); big data lives in WorkDir files.
@@ -172,6 +173,13 @@ func ReadSource(root *fsx.Root, rel string, max int64) ([]byte, error) {
 		return nil, fmt.Errorf("%w: %s is over %d bytes", ai.ErrSourceTooLarge, rel, max)
 	}
 	return b, nil
+}
+
+// ReadLesson is ReadSource for a lesson.md, with every picture as its text: the JSON would cost tokens and
+// tell the AI nothing more (T27.3).
+func ReadLesson(root *fsx.Root, rel string, max int64) ([]byte, error) {
+	b, err := ReadSource(root, rel, max)
+	return viz.Plain(b), err
 }
 
 // Cleanup removes the job's sandbox; missing is fine.

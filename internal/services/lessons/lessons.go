@@ -22,6 +22,7 @@ import (
 	"learninghub/internal/schema"
 	"learninghub/internal/services/exercises"
 	"learninghub/internal/store"
+	"learninghub/internal/viz"
 	"learninghub/skills"
 )
 
@@ -253,6 +254,7 @@ func (s *Service) input(ctx context.Context, jobID int64, t topic, p Params, cur
 		if err != nil {
 			return in, fmt.Errorf("reading current lesson: %w", err)
 		}
+		prev = viz.Plain(prev) // before the cut, which could leave half a picture
 		if s.MaxSource > 0 && int64(len(prev)) > s.MaxSource {
 			prev = []byte(strings.ToValidUTF8(string(prev[:s.MaxSource]), ""))
 		}
@@ -505,6 +507,9 @@ func (s *Service) record(ctx context.Context, j jobs.Job, skill ai.SkillRef, t t
 			if _, err := tx.ExecContext(ctx, `UPDATE lesson_versions SET is_current = 0, file_id = ? WHERE id = ?`, histID, cur.ID); err != nil {
 				return err
 			}
+			if err := IndexBlocks(ctx, tx, cur.ID, prev); err != nil { // prev may have edits no sync has seen
+				return err
+			}
 		}
 
 		kw, _ := json.Marshal(out.Keywords)
@@ -523,6 +528,9 @@ func (s *Service) record(ctx context.Context, j jobs.Job, skill ai.SkillRef, t t
 			return err
 		}
 		if err := IndexText(ctx, tx, t.ID, md); err != nil {
+			return err
+		}
+		if err := IndexBlocks(ctx, tx, verID, md); err != nil {
 			return err
 		}
 		for _, x := range out.Suggestions {

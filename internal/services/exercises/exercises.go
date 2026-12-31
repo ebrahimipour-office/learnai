@@ -235,7 +235,7 @@ func (s *Service) currentLesson(ctx context.Context, t topic) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return prompt.ReadSource(s.Root, rel, s.MaxSource) // capped like qa/flashcards (T13.8)
+	return prompt.ReadLesson(s.Root, rel, s.MaxSource) // capped like qa/flashcards (T13.8)
 }
 
 // mixedLesson joins the sub-topic lessons into one lesson.md (the sandbox takes a single lesson file),
@@ -251,7 +251,7 @@ func (s *Service) mixedLesson(ctx context.Context, t topic) ([]byte, []string, e
 	var md []byte
 	titles := make([]string, len(subs))
 	for i, l := range subs {
-		b, err := prompt.ReadSource(s.Root, l.Rel, s.MaxSource)
+		b, err := prompt.ReadLesson(s.Root, l.Rel, s.MaxSource)
 		if err != nil {
 			return nil, nil, err
 		}

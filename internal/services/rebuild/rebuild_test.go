@@ -15,8 +15,10 @@ import (
 	"learninghub/internal/fsx"
 	"learninghub/internal/roadmap"
 	"learninghub/internal/schema"
+	"learninghub/internal/services/lessons"
 	"learninghub/internal/services/rebuild"
 	"learninghub/internal/store"
+	"learninghub/internal/viz"
 )
 
 const roadmapMD = "# Go\n\n## Basics\n\n### Variables\n\n### HTTP\n\n### Channels\n"
@@ -73,12 +75,20 @@ func TestRebuildFromFiles(t *testing.T) {
 	if err := schema.ValidateResult([]byte(result)); err != nil {
 		t.Fatal(err)
 	}
+	spec, err := os.ReadFile("../../viz/testdata/goroutine.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pic, err := viz.New(viz.KindDiagram, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
 	files := map[string]string{
 		"roadmaps/go/rev-001.md":                            roadmapMD,
 		"topics/02-http/source.md":                          "### HTTP\n\n",
 		"topics/02-http/source-history/source.0001.md":      "old\n",
 		"topics/02-http/lesson/lesson.md":                   "# HTTP v2\n",
-		"topics/02-http/lesson/history/lesson.0001.md":      "# HTTP v1\n",
+		"topics/02-http/lesson/history/lesson.0001.md":      "# HTTP v1\n\n" + pic.Fence(),
 		"topics/02-http/exercises/v1/exercises.md":          "## [q01] One\n\n## [q02] Two\n",
 		"topics/02-http/exercises/v1/manifest.json":         manifest,
 		"topics/02-http/.internal/rubric-v1.json":           "{}",
@@ -87,7 +97,7 @@ func TestRebuildFromFiles(t *testing.T) {
 		"topics/02-http/reports/v1/attempt-1/result.json":   result,
 		"topics/02-http/reports/v1/attempt-1/summary.md":    "summary\n",
 		"topics/02-http/reports/v1/attempt-1/q01-report.md": "report\n",
-		"topics/01-variables/lesson/lesson.md":              "# Variables\n",
+		"topics/01-variables/lesson/lesson.md":              "# Variables\n\n" + pic.Fence() + "\n```lh-diagram\nbroken\n```\n",
 		"topics/07-orphan/lesson/lesson.md":                 "# Orphan\n",
 	}
 	for rel, body := range files {
@@ -189,8 +199,17 @@ func TestRebuildFromFiles(t *testing.T) {
 		fts = append(fts, b)
 	}
 	rows.Close()
-	if strings.Join(fts, "|") != "#httpv2|#orphan|#variables" {
+	if strings.Join(fts, "|") != "#httpv2|#orphan|#variables"+lessons.SearchFold(pic.Plain()) {
 		t.Errorf("lesson_fts = %q", fts)
+	}
+	// T27.3: pictures of every version, history too; a broken one is left out.
+	var blocks string
+	if err := db.Writer().QueryRow(`SELECT group_concat(x) FROM (SELECT t.dir_name || ' v' || v.version || ' ' || b.key || ' ' || (b.spec_sha256 = ?) AS x
+		FROM lesson_blocks b JOIN lesson_versions v ON v.id = b.lesson_version_id JOIN topics t ON t.id = v.topic_id ORDER BY x)`, pic.SHA256).Scan(&blocks); err != nil {
+		t.Fatal(err)
+	}
+	if blocks != "01-variables v1 d1 1,02-http v1 d1 1" {
+		t.Errorf("lesson_blocks = %q", blocks)
 	}
 	// The chapter text is linked to its topic with its own hash; the range comes from the revision (§12.6).
 	var srcRel, srcSHA, topicSHA string

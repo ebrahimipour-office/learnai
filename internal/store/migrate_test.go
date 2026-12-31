@@ -478,3 +478,29 @@ func TestMigrate0020ProjectEvaluations(t *testing.T) {
 		}
 	}
 }
+
+// T27.3: 0031 adds lesson_blocks, one row per key of a lesson version, with all five kinds from the start.
+func TestMigrate0031LessonBlocks(t *testing.T) {
+	d := openAt(t, 30)
+	w := d.writer
+	mustExec(t, w, `INSERT INTO roadmaps (id, slug, title, select_rule) VALUES (1, 'r', 'R', '{}')`)
+	mustExec(t, w, `INSERT INTO topics (id, roadmap_id, stable_key, title, title_norm, ord, slug, dir_name) VALUES (7, 1, 'k', 'T', 't', 1, 't', '01-t')`)
+	mustExec(t, w, `INSERT INTO files (id, topic_id, kind, rel_path, sha256, size_bytes) VALUES (40, 7, 'lesson', 'a', 'h', 3)`)
+	mustExec(t, w, `INSERT INTO lesson_versions (id, topic_id, version, file_id, keywords, is_current) VALUES (5, 7, 1, 40, '[]', 1)`)
+	if err := d.migrateTo(31); err != nil {
+		t.Fatalf("migrate to 31: %v", err)
+	}
+	const ins = `INSERT INTO lesson_blocks (lesson_version_id, key, kind, ord, title, alt_text, spec, spec_sha256) VALUES (?, ?, ?, 1, 't', 'a', '{}', 'h')`
+	for _, kind := range []string{"diagram", "sequence", "trace", "explore", "check"} {
+		mustExec(t, w, ins, 5, kind, kind)
+	}
+	for _, bad := range [][]any{{5, "diagram", "diagram"}, {5, "x", "video"}, {6, "d1", "diagram"}} {
+		if _, err := w.Exec(ins, bad...); err == nil {
+			t.Errorf("must be rejected: %v", bad)
+		}
+	}
+	var n int
+	if err := w.QueryRow(`SELECT COUNT(*) FROM lesson_versions`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("lesson versions = %d (%v), want 1", n, err)
+	}
+}
