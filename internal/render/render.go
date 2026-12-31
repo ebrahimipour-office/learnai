@@ -5,6 +5,7 @@ package render
 import (
 	"bytes"
 	"html/template"
+	"log/slog"
 	"regexp"
 	"strconv"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/yuin/goldmark/util"
 
 	"learninghub/internal/bidi"
+	"learninghub/internal/viz"
 )
 
 // StripBidi removes BiDi control characters; use it on any displayed text.
@@ -59,8 +61,52 @@ func parse(src []byte) (ast.Node, []byte) {
 
 // Markdown renders src to sanitized HTML safe to embed in a template.
 func Markdown(src []byte) template.HTML {
-	var buf bytes.Buffer
 	doc, src := parse(src)
+	shiftHeadings(doc)
+	return toHTML(doc, src)
+}
+
+// Part is a piece of a lesson page: sanitized HTML, or the picture of Block as SVG.
+type Part struct {
+	HTML  template.HTML
+	Block *viz.Block
+}
+
+// Lesson renders src like Markdown, with its block fences drawn (docs/lesson-visuals.md §6). A block that cannot
+// be drawn is replaced by its own text. The SVG skips bluemonday: viz writes every tag and escapes every text.
+func Lesson(src []byte) []Part {
+	doc, src := parse(src)
+	shiftHeadings(doc)
+	var parts []Part
+	for _, f := range viz.FindIn(doc, src) {
+		before := ast.NewDocument()
+		for n := doc.FirstChild(); n != f.Node; n = doc.FirstChild() {
+			before.AppendChild(before, n) // moves it out of doc
+		}
+		doc.RemoveChild(doc, f.Node)
+		if before.HasChildren() {
+			parts = append(parts, Part{HTML: toHTML(before, src)})
+		}
+		if f.Err == nil {
+			parts = append(parts, Part{HTML: template.HTML(f.SVG()), Block: &f.Block})
+			continue
+		}
+		slog.Warn("lesson block shown as text", "key", f.Key, "kind", f.Kind, "error", f.Err)
+		if f.Text != "" {
+			h := template.HTMLEscapeString(f.Text)
+			if f.Title != "" {
+				h = "<strong>" + template.HTMLEscapeString(f.Title) + "</strong><br>" + h
+			}
+			parts = append(parts, Part{HTML: template.HTML(`<p dir="auto">` + h + "</p>\n")})
+		}
+	}
+	if doc.HasChildren() || len(parts) == 0 {
+		parts = append(parts, Part{HTML: toHTML(doc, src)})
+	}
+	return parts
+}
+
+func shiftHeadings(doc ast.Node) {
 	// T10.2: the page owns the only <h1>, so Markdown headings go one level down (TOC keeps Markdown levels).
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if h, ok := n.(*ast.Heading); ok && entering {
@@ -68,6 +114,10 @@ func Markdown(src []byte) template.HTML {
 		}
 		return ast.WalkContinue, nil
 	})
+}
+
+func toHTML(doc ast.Node, src []byte) template.HTML {
+	var buf bytes.Buffer
 	if err := md.Renderer().Render(&buf, src, doc); err != nil {
 		return template.HTML(template.HTMLEscapeString(string(src)))
 	}

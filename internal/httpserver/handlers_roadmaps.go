@@ -152,7 +152,8 @@ type pageData struct {
 
 	Panel     *topics.Panel
 	Viewing   *topics.LessonVersion // lesson version shown; nil = none
-	Lesson    template.HTML         // sanitized by render.Markdown; also the chapter text on the source tab
+	Lesson    template.HTML         // the chapter text on the source tab, sanitized by render.Markdown
+	Parts     []render.Part         // the lesson: HTML and pictures
 	TOC       []render.Heading      // level 2–3 headings of the lesson (T9.10)
 	Job       *jobs.Info            // latest job of the topic; nil = none
 	Notice    string                // job action feedback inside the job area

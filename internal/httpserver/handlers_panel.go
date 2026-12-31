@@ -245,13 +245,13 @@ func (a *app) fillQuestions(r *http.Request, d *pageData) {
 }
 
 func (a *app) readLesson(d *pageData) {
-	m, err := a.md.get(d.Viewing.RelPath)
+	m, err := a.md.lesson(d.Viewing.RelPath)
 	if err != nil {
 		slog.Warn("reading lesson file", "path", d.Viewing.RelPath, "error", err)
 		d.Error = a.fileError(err, "msg.file.lesson_missing", d.Viewing.RelPath)
 		return
 	}
-	d.Lesson, d.TOC = m.HTML, m.TOC
+	d.Parts, d.TOC = m.Parts, m.TOC
 }
 
 // jobSections maps the lesson-tab job forms (path …/jobs/{kind}) and job kinds to the section that shows their status (F-25).

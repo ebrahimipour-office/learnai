@@ -793,7 +793,7 @@ func TestSearchHighlightAndShortcuts(t *testing.T) {
 	}
 	script := `
 const code = process.argv[1];
-class Node_ { constructor() { this.parent = null; } replaceWith(n) { const p = this.parent, i = p.kids.indexOf(this); p.kids[i] = n; n.parent = p; } }
+class Node_ { constructor() { this.parent = null; } get parentElement() { return this.parent; } closest(t) { return this.tag === t ? this : this.parent?.closest(t) ?? null; } replaceWith(n) { const p = this.parent, i = p.kids.indexOf(this); p.kids[i] = n; n.parent = p; } }
 class Text extends Node_ {
   constructor(v) { super(); this.nodeValue = v; }
   splitText(i) { const t = new Text(this.nodeValue.slice(i)); this.nodeValue = this.nodeValue.slice(0, i);
@@ -836,6 +836,9 @@ if (r.get().scrolled?.tag !== "mark" || r.get().scrolled.kids[0].nodeValue !== "
 // T12.1: the query folds like the server (ي→ی, ك→ک, ۲→2) and the original text is kept inside the mark.
 a = new El("article", [new El("p", ["كتاب ی و ۲ تا"])]); run({ q: "?q=" + encodeURIComponent("کتاب ي و 2") }, a);
 if (a.html() !== "<article><p><mark>كتاب ی و ۲</mark> تا</p></article>") { console.error(a.html()); process.exit(13); }
+// T27.2: labels inside a picture stay whole; a match in its closed description opens it.
+a = new El("article", [new El("svg", [new El("text", ["WaitGroup"])]), new El("details", [new El("p", ["WaitGroup"])])]); run({ q: "?q=WaitGroup" }, a);
+if (a.html() !== "<article><svg><text>WaitGroup</text></svg><details><p><mark>WaitGroup</mark></p></details></article>" || !a.kids[1].open) { console.error(a.html()); process.exit(18); }
 for (const q of ["", "?q=", "?q=%20%20", "?q=nomatch"]) { a = mk(); r = run({ q }, a); if (a.html() !== mk().html() || r.get().scrolled) process.exit(4); }
 r = run({ q: "", input: true });
 if (!r.key("Slash") || !r.get().focused) process.exit(5);

@@ -55,6 +55,7 @@ type Block struct {
 // New checks spec. On an error the block still has whatever title and text could be read.
 func New(kind string, spec []byte) (Block, error) {
 	b := Block{Kind: kind}
+	spec = []byte(bidi.Strip(string(spec))) // as the page does with the whole file: one block, one hash
 	if len(spec) > maxSpec {
 		return b, invalid("%d bytes, over %d", len(spec), maxSpec)
 	}
@@ -113,9 +114,10 @@ func (b Block) Plain() string {
 	return "[شکل: " + b.Title + "] " + b.Text
 }
 
-// Found is a block fence at src[Start:End] (whole lines). Err is why the block cannot be drawn.
+// Found is the block fence Node at src[Start:End] (whole lines). Err is why the block cannot be drawn.
 type Found struct {
 	Block
+	Node       ast.Node
 	Start, End int
 	Err        error
 }
@@ -126,9 +128,13 @@ func Find(src []byte) []Found {
 	if !bytes.Contains(src, []byte(fencePrefix)) {
 		return nil
 	}
+	return FindIn(goldmark.DefaultParser().Parse(text.NewReader(src)), src)
+}
+
+// FindIn is Find in src already parsed as doc.
+func FindIn(doc ast.Node, src []byte) []Found {
 	var out []Found
 	seen := map[string]bool{}
-	doc := goldmark.DefaultParser().Parse(text.NewReader(src))
 	for n := doc.FirstChild(); n != nil; n = n.NextSibling() {
 		c, ok := n.(*ast.FencedCodeBlock)
 		if !ok {
@@ -138,7 +144,7 @@ func Find(src []byte) []Found {
 		if !ok {
 			continue
 		}
-		f := Found{Start: bytes.LastIndexByte(src[:c.Info.Segment.Start], '\n') + 1}
+		f := Found{Node: c, Start: bytes.LastIndexByte(src[:c.Info.Segment.Start], '\n') + 1}
 		f.End = lineEnd(src, c.Info.Segment.Start)
 		if l := c.Lines(); l.Len() > 0 {
 			f.End = l.At(l.Len() - 1).Stop

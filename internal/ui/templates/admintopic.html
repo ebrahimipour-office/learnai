@@ -43,7 +43,7 @@
   </details>{{end}}
 </div>
 {{with .Viewing}}{{if not .Current}}<p class="note">{{t "topic.oldversion" (fa .Version)}} <a href="{{$base}}">{{t "topic.currentversion"}}</a></p>{{end}}{{end}}
-<article class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{.Lesson}}</article>{{end}}
+<article class="md" dir="{{contentDir}}" lang="{{contentLang}}">{{template "lesson-body" .Parts}}</article>{{end}}
 </section>{{end}}
 
 {{define "at-sets"}}{{$to := printf "%s/%s" .Learner.Topic.Base .Learner.Topic.Tab}}

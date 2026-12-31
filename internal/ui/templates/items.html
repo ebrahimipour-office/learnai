@@ -117,3 +117,11 @@
 {{else if not .Text}}<p class="note">{{t "admin.ex.empty"}}</p>
 {{else if .Prose}}<div class="plain" dir="auto">{{.Text}}</div>
 {{else}}<pre dir="ltr"><code>{{.Text}}</code></pre>{{end}}{{end}}
+
+{{/* a lesson: []render.Part. No spaces around the parts, so a lesson without pictures is exactly its HTML. */}}
+{{define "lesson-body"}}{{range .}}{{if .Block}}<figure class="viz viz-{{.Block.Kind}}" id="viz-{{.Block.Key}}">
+<figcaption><bdi>{{.Block.Title}}</bdi></figcaption>
+<div class="stage">{{.HTML}}</div>
+<details class="alt"><summary>{{t "viz.text"}}</summary><p dir="auto">{{.Block.Text}}</p></details>
+</figure>
+{{else}}{{.HTML}}{{end}}{{end}}{{end}}

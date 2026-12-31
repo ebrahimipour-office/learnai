@@ -23,6 +23,8 @@ import (
 const (
 	evil     = `<script>alert(1)</script><img src=x onerror=alert(1)>`
 	topicURL = "/courses/1/topics/1"
+	// T27.2: the admin sees the pictures of a lesson too.
+	lessonDiagram = "```lh-diagram\n" + `{"id":"d1","title":"T","text":"X","nodes":[{"id":"a","label":"A","style":"box"},{"id":"b","label":"B","style":"box"}],"edges":[]}` + "\n```\n"
 )
 
 // topicTabs is every tab of topic 1 with something chosen on it.
@@ -45,7 +47,7 @@ func seedTopicWork(t *testing.T, dir string, db *store.DB, mark string) {
 	t.Helper()
 	seedWork(t, dir, db)
 	for _, f := range [][2]string{
-		{"lesson.md", "# Lesson two\n\nLESSON-NOW " + mark}, {"lesson/history/v0.md", "LESSON-OLD " + mark}, {"source.md", "SOURCE " + mark},
+		{"lesson.md", "# Lesson two\n\nLESSON-NOW " + mark + "\n\n" + lessonDiagram}, {"lesson/history/v0.md", "LESSON-OLD " + mark}, {"source.md", "SOURCE " + mark},
 		{"exercises/set-01/exercises.md", "# Set\n\n## [q01] q\n\nQUESTION-1 " + mark + "\n\n## [q02] q\n\nQUESTION-2\n"},
 		{"exercises/set-01/manifest.json", `{"exercises":[{"id":"q01","estimated_minutes":7}]}`},
 		{"exercises/set-01/q01.go", "// head\n// " + fsx.AnswerMarker + "\n\nANSWER-NOW " + mark},
@@ -154,7 +156,7 @@ func TestAdminTopicPage(t *testing.T) {
 	}
 
 	p := boss.page(base)
-	has(t, "lesson", p, "LESSON-NOW", i18n.T("en", "admin.view.bar", "u@x.org"), `href="`+base+`?v=1"`)
+	has(t, "lesson", p, "LESSON-NOW", `id="viz-d1"`, "<svg ", i18n.T("en", "admin.view.bar", "u@x.org"), `href="`+base+`?v=1"`)
 	lacks(t, "lesson", p, "LESSON-OLD")
 	has(t, "old lesson", boss.page(base+"?v=1"), "LESSON-OLD")
 	has(t, "source", boss.page(base+"/source"), "SOURCE")
