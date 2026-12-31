@@ -272,6 +272,27 @@ progress::-moz-progress-bar { background: var(--accent); }
 .viz .node.store rect { fill: var(--bg); stroke-dasharray: 5 3; }
 .viz .edge path { fill: none; stroke: var(--muted); stroke-width: 1.5; }
 .viz .edge .head { fill: var(--muted); stroke: none; }
+/* T27.5: steps. app.js adds .one and shows .now; all steps share one grid cell, so the height stays that of the longest. */
+.viz .steps { margin: .75rem 0 0; }
+.viz .player { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; margin-top: .75rem; }
+.viz .player button { padding: .2rem .8rem; margin: 0; }
+.viz .player button[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.viz .player span { color: var(--muted); font-size: .92em; }
+@media screen {
+  .viz .steps.one { display: grid; padding: 0; list-style: none; }
+  .viz .steps.one li { grid-area: 1 / 1; visibility: hidden; }
+  .viz .steps.one li.now { visibility: visible; }
+  /* thicker and dashed too, not only another colour */
+  .viz .node.on rect { stroke: var(--accent); stroke-width: 3.5; fill: var(--accent-soft); }
+  .viz .edge.on path { stroke: var(--accent); stroke-width: 3; stroke-dasharray: 7 5; }
+  .viz .edge.on .head { fill: var(--accent); stroke: none; }
+  .viz .edge.on .lab { fill: var(--fg); font-weight: 700; }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .viz .edge.on path { animation: viz-flow .8s linear infinite; }
+  .viz .edge.rev.on path { animation-direction: reverse; } /* drawn from its end to its start */
+}
+@keyframes viz-flow { from { stroke-dashoffset: 12; } to { stroke-dashoffset: 0; } }
 .viz .alt { margin-top: .5rem; font-size: .92em; }
 .md h2, .md h3, .md h4 { margin-top: 2rem; line-height: 1.35; }
 /* Markdown headings render one level down (T10.2); keep the sizes they had */
@@ -408,7 +429,7 @@ kbd { font-family: var(--mono); border: 1px solid var(--line); border-radius: va
     color-scheme: light; --bg: #fff; --surface: #fff; --surface-2: #fff; --fg: #000; --muted: #333; --line: #999;
     --accent: #000; --mark: #000;
   }
-  header, nav, form, button, .skip, .qa, #flash, #job-area, .tools, .versions, .children, .next-step, main > p:first-child { display: none !important; }
+  header, nav, form, button, .player, .skip, .qa, #flash, #job-area, .tools, .versions, .children, .next-step, main > p:first-child { display: none !important; }
   main { width: auto; min-height: 0; padding: 0; border: 0; }
   .md > * { max-width: none; }
   pre { white-space: pre-wrap; overflow: visible; }

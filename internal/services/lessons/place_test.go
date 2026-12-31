@@ -65,6 +65,7 @@ func TestValidateBlocks(t *testing.T) {
 		bigMD += "\n\n{{viz:" + id + "}}"
 	}
 
+	badStep := diagram("d1", `"label":""}]`, `"label":""}],"steps":[{"show":["zz"],"text":"x"}]`)
 	for _, c := range []struct {
 		name, md string
 		diagrams any
@@ -81,6 +82,7 @@ func TestValidateBlocks(t *testing.T) {
 			"# درس\n\n" + fence("d1") + "\n\n[شکل: T] text of d2\n\nبعد", "d2"},
 		{"bad id", "# درس\n\n{{viz:D-1}}", list{diagram("D-1")}, "# درس\n\n[شکل: T] text of D-1", "D-1"},
 		{"bad without text", "# درس\n\n{{viz:d1}}\n\nبعد", list{json.RawMessage(`{"id":"d1"}`)}, "# درس\n\n\n\nبعد", "d1"},
+		{"bad step", "# درس\n\n{{viz:d1}}", list{badStep}, "# درس\n\n" + strings.Replace(fence("d1"), `"label":""}]`, `"label":""}],"steps":[{"show":["zz"],"text":"x"}]`, 1), "d1"}, // still drawn
 		{"not an object", "# درس\n\nمتن اصلی", list{json.RawMessage(`5`)}, "# درس\n\nمتن اصلی", ""},
 		{"markup in the text", "# درس\n\n{{viz:d1}}", list{diagram("d1", `"style":"box"`, `"style":"x"`, "text of d1", "*p <T> a_b_c `x` [y](z) \\\\")},
 			"# درس\n\n[شکل: T] \\*p \\<T> a\\_b\\_c \\`x\\` \\[y\\](z) \\\\", "d1"},

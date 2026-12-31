@@ -21,6 +21,18 @@ type Diagram struct {
 	Edges []Edge
 }
 
+// ids is what a step can show.
+func (d *Diagram) ids() map[string]bool {
+	ids := map[string]bool{}
+	for _, n := range d.Nodes {
+		ids[n.ID] = true
+	}
+	for _, e := range d.Edges {
+		ids[e.ID] = true
+	}
+	return ids
+}
+
 func parseDiagram(spec []byte) (*Diagram, error) {
 	var d Diagram
 	if err := json.Unmarshal(spec, &d); err != nil {

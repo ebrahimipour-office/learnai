@@ -71,8 +71,9 @@
 
 {{/* a lesson: []render.Part. No spaces around the parts, so a lesson without pictures is exactly its HTML. */}}
 {{define "lesson-body"}}{{range .}}{{if .Block}}<figure class="viz viz-{{.Block.Kind}}" id="viz-{{.Block.Key}}">
-<figcaption><bdi>{{.Block.Title}}</bdi></figcaption>
+<figcaption><bdi dir="{{.Block.TitleDir}}">{{.Block.Title}}</bdi></figcaption>
 <div class="stage">{{.HTML}}</div>
-<details class="alt"><summary>{{t "viz.text"}}</summary><p dir="auto">{{.Block.Text}}</p></details>
+{{with .Block.Steps}}<ol class="steps">{{range .}}<li data-show="{{.IDs}}"><bdi dir="{{.Dir}}">{{.Text}}</bdi></li>{{end}}</ol>
+{{end}}<details class="alt"><summary>{{t "viz.text"}}</summary><p dir="{{.Block.TextDir}}">{{.Block.Text}}</p></details>
 </figure>
 {{else}}{{.HTML}}{{end}}{{end}}{{end}}
