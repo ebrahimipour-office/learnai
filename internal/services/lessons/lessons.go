@@ -370,14 +370,14 @@ func excerpt(t topic) string {
 // A rendered lesson over maxBytes (> 0) is invalid output (CR-30).
 func Validate(raw json.RawMessage, maxBytes int64) (Output, error) {
 	var out Output
-	raw, diagrams := takeBlocks(raw)
+	raw, pictures := takeBlocks(raw)
 	if err := schema.ValidateAILessonOutput(raw); err != nil {
 		return out, fmt.Errorf("%w: %v", ai.ErrInvalidOutput, err)
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return out, fmt.Errorf("%w: %v", ai.ErrInvalidOutput, err)
 	}
-	out.LessonMarkdown, out.Dropped = placeBlocks(out.LessonMarkdown, diagrams)
+	out.LessonMarkdown, out.Dropped = placeBlocks(out.LessonMarkdown, pictures)
 	if out.LessonMarkdown == "" {
 		return out, fmt.Errorf("%w: empty lesson_markdown", ai.ErrInvalidOutput)
 	}

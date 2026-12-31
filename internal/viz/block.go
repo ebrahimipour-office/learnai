@@ -21,8 +21,10 @@ import (
 	"learninghub/internal/fsx"
 )
 
-// KindDiagram is nodes and edges: states, flows, architecture.
-const KindDiagram = "diagram"
+const (
+	KindDiagram  = "diagram"  // nodes and edges: states, flows, architecture
+	KindSequence = "sequence" // messages between a few actors: protocols, authentication, channels
+)
 
 const (
 	fencePrefix = "lh-"
@@ -53,7 +55,7 @@ type Block struct {
 	// StepsErr is why Steps is nil although the spec has some. The picture is still drawn.
 	StepsErr error
 
-	diagram *Diagram
+	drawing interface{ svg(title string) string } // nil when the block did not pass New
 }
 
 // New checks spec. On an error the block still has whatever title and text could be read.
@@ -86,8 +88,17 @@ func New(kind string, spec []byte) (Block, error) {
 	}
 	switch kind {
 	case KindDiagram:
-		if b.diagram, err = parseDiagram(b.Spec); err == nil {
-			b.Steps, b.StepsErr = parseSteps(b.Spec, b.diagram.ids())
+		var d *Diagram
+		if d, err = parseDiagram(b.Spec); err == nil {
+			b.drawing = d
+			b.Steps, b.StepsErr = parseSteps(b.Spec, d.ids())
+		}
+	case KindSequence:
+		var s *Sequence
+		if s, err = parseSequence(b.Spec); err == nil {
+			s.RTL = Dir(b.Text) == "rtl" // the longest text of the block: the language of the lesson
+			b.drawing = s
+			b.Steps, b.StepsErr = s.steps()
 		}
 	default:
 		err = invalid("unknown kind %q", kind)
@@ -101,10 +112,10 @@ func (b Block) TextDir() string  { return Dir(b.Text) }
 
 // SVG draws the block; "" when it did not pass New. Every text of the block is escaped in it.
 func (b Block) SVG() string {
-	if b.diagram == nil {
+	if b.drawing == nil {
 		return ""
 	}
-	return b.diagram.svg(b.Title)
+	return b.drawing.svg(b.Title)
 }
 
 // Fence is the block as it stands in lesson.md. The JSON is one line that starts with "{", so nothing

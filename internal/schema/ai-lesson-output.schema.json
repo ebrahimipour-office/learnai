@@ -4,7 +4,7 @@
   "title": "AILessonOutput",
   "type": "object",
   "additionalProperties": false,
-  "required": ["lesson_markdown", "keywords", "suggestions", "diagrams"],
+  "required": ["lesson_markdown", "keywords", "suggestions", "diagrams", "sequences"],
   "properties": {
     "lesson_markdown": { "type": "string", "minLength": 10 },
     "keywords": {
@@ -39,6 +39,12 @@
       "type": "array",
       "maxItems": 5,
       "items": { "$ref": "#/$defs/diagram" }
+    },
+    "sequences": {
+      "description": "Talks between a few parties, drawn as messages in order; [] when none helps. Placed like diagrams, with ids of their own.",
+      "type": "array",
+      "maxItems": 5,
+      "items": { "$ref": "#/$defs/sequence" }
     }
   },
   "$defs": {
@@ -91,6 +97,48 @@
             "properties": {
               "show": { "description": "Ids of the nodes and edges of this step.", "type": "array", "minItems": 1, "items": { "type": "string" } },
               "text": { "type": "string", "minLength": 1, "maxLength": 300 }
+            }
+          }
+        }
+      }
+    },
+    "sequence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "text", "actors", "messages"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,23}$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "text": { "description": "The whole talk in sentences.", "type": "string", "minLength": 1, "maxLength": 800 },
+        "actors": {
+          "description": "In the order of the columns; the one that starts comes first.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "label"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,23}$" },
+              "label": { "type": "string", "minLength": 1, "maxLength": 40 }
+            }
+          }
+        },
+        "messages": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["from", "to", "kind", "label", "text"],
+            "properties": {
+              "from": { "description": "An actor id.", "type": "string" },
+              "to": { "description": "Another actor id.", "type": "string" },
+              "kind": { "enum": ["request", "reply"] },
+              "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+              "text": { "description": "What happens here and why.", "type": "string", "minLength": 1, "maxLength": 300 }
             }
           }
         }

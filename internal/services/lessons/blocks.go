@@ -25,21 +25,30 @@ type Dropped struct {
 	Reason string `json:"reason"`
 }
 
-// takeBlocks splits the pictures from the rest of the AI output, which is returned with an empty array in their
-// place. A bad picture must never cost a second generation of the whole lesson, so the schema of the output is
+// blockArrays are the fields of the AI output that hold pictures, one per kind.
+var blockArrays = []struct{ field, kind string }{
+	{"diagrams", viz.KindDiagram},
+	{"sequences", viz.KindSequence},
+}
+
+// takeBlocks splits the pictures (by field) from the rest of the AI output, which is returned with empty arrays in
+// their place. A bad picture must never cost a second generation of the whole lesson, so the schema of the output is
 // checked without them and viz.New checks each one alone.
-func takeBlocks(raw json.RawMessage) (rest, diagrams json.RawMessage) {
+func takeBlocks(raw json.RawMessage) (rest json.RawMessage, pictures map[string]json.RawMessage) {
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(raw, &fields) != nil || fields == nil {
 		return raw, nil // not an object: the schema check says so
 	}
-	diagrams = fields["diagrams"]
-	fields["diagrams"] = json.RawMessage("[]")
+	pictures = map[string]json.RawMessage{}
+	for _, a := range blockArrays {
+		pictures[a.field] = fields[a.field]
+		fields[a.field] = json.RawMessage("[]")
+	}
 	rest, err := json.Marshal(fields)
 	if err != nil {
 		return raw, nil
 	}
-	return rest, diagrams
+	return rest, pictures
 }
 
 // markerRe is {{viz:id}}; groups 1 and 3 match when it has its line to itself.
@@ -47,15 +56,9 @@ var markerRe = regexp.MustCompile(`(?m)(^[ \t]*)?\{\{[ \t]*viz:[ \t]*([^{}\s]*)[
 
 // placeBlocks replaces every marker of md with its picture. One that breaks a rule or is over a limit becomes its
 // text, a marker without a picture goes away, and a picture without a marker is left out.
-func placeBlocks(md string, diagrams json.RawMessage) (string, []Dropped) {
+func placeBlocks(md string, pictures map[string]json.RawMessage) (string, []Dropped) {
 	var dropped []Dropped
 	drop := func(key, reason string) { dropped = append(dropped, Dropped{key, reason}) }
-	var specs []json.RawMessage
-	if len(diagrams) > 0 {
-		if err := json.Unmarshal(diagrams, &specs); err != nil {
-			drop("", "diagrams is not an array")
-		}
-	}
 	type picture struct {
 		viz.Block
 		err    error
@@ -63,15 +66,23 @@ func placeBlocks(md string, diagrams json.RawMessage) (string, []Dropped) {
 	}
 	var pics []*picture
 	byKey := map[string]*picture{}
-	for _, spec := range specs {
-		b, err := viz.New(viz.KindDiagram, spec)
-		if byKey[b.Key] != nil {
-			drop(b.Key, "the id is used twice")
-			continue
+	for _, a := range blockArrays {
+		var specs []json.RawMessage
+		if raw := pictures[a.field]; len(raw) > 0 {
+			if err := json.Unmarshal(raw, &specs); err != nil {
+				drop("", a.field+" is not an array")
+			}
 		}
-		p := &picture{Block: b, err: err}
-		byKey[b.Key] = p
-		pics = append(pics, p)
+		for _, spec := range specs {
+			b, err := viz.New(a.kind, spec)
+			if byKey[b.Key] != nil {
+				drop(b.Key, "the id is used twice")
+				continue
+			}
+			p := &picture{Block: b, err: err}
+			byKey[b.Key] = p
+			pics = append(pics, p)
+		}
 	}
 
 	code := codeLines(md)
