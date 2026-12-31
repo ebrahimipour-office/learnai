@@ -265,7 +265,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .viz .stage { overflow-x: auto; direction: ltr; text-align: center; }
 .viz svg { display: inline-block; vertical-align: top; max-width: none; }
 .viz svg.fit { max-width: 100%; height: auto; }
-.viz svg text { fill: var(--fg); font-size: 15px; text-anchor: middle; dominant-baseline: central; unicode-bidi: plaintext; }
+.viz svg text { fill: var(--fg); font-size: 15px; text-anchor: middle; dominant-baseline: central; }
 .viz svg .lab { fill: var(--muted); font-size: 13px; }
 .viz .lbg { fill: var(--surface); }
 .viz .node rect { fill: var(--surface-2); stroke: var(--muted); stroke-width: 1.25; }

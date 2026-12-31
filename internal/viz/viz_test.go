@@ -189,6 +189,30 @@ func TestLayoutNoOverlap(t *testing.T) {
 	}
 }
 
+func TestLabelDirection(t *testing.T) {
+	for label, want := range map[string]string{
+		"Goroutineهای زیاد":        `direction="rtl" class="">Goroutineهای زیاد<`,
+		"ساخت array تازه و buffer": `direction="rtl" class="">buffer<`, // a Latin line of a Persian label
+		"fib(2)":                   `direction="ltr" class="">fib(2)<`,
+	} {
+		if svg := mustNew(t, strings.Replace(small, `"label":"A"`, `"label":"`+label+`"`, 1)).SVG(); !strings.Contains(svg, want) {
+			t.Errorf("%s: no %s in\n%s", label, want, svg)
+		}
+	}
+}
+
+func TestWrap(t *testing.T) {
+	for s, want := range map[string]string{
+		"base: len 5, cap 5":           "base: len 5,|cap 5",
+		"Go runtime scheduler":         "Go runtime|scheduler",
+		strings.Repeat("W", 20) + " 5": strings.Repeat("W", 20) + "|5",
+	} {
+		if got := strings.Join(wrap(s, wrapAt), "|"); got != want {
+			t.Errorf("wrap(%q) = %q, want %q", s, got, want)
+		}
+	}
+}
+
 func TestSVGEscapes(t *testing.T) {
 	evil := `</text><script>x\"'&\u202e\u0000`
 	js := func(s string) string { return `"` + s + `"` }

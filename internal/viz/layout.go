@@ -43,7 +43,8 @@ func textW(s string, size float64) float64 {
 	return w * size
 }
 
-// wrap breaks s between words into lines of about n characters.
+// wrap breaks s between words into lines of about n characters. One or two characters are not left alone on the
+// last line: "len 5, cap" / "5" becomes "len 5," / "cap 5".
 func wrap(s string, n int) []string {
 	var out []string
 	cur := ""
@@ -53,6 +54,11 @@ func wrap(s string, n int) []string {
 			cur = w
 		} else {
 			cur = strings.TrimSpace(cur + " " + w)
+		}
+	}
+	if n := len(out); n > 0 && len([]rune(cur)) <= 2 {
+		if i := strings.LastIndex(out[n-1], " "); i > 0 {
+			out[n-1], cur = out[n-1][:i], out[n-1][i+1:]+" "+cur
 		}
 	}
 	return append(out, cur)
