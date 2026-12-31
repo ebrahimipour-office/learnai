@@ -52,6 +52,23 @@ type tenant struct {
 	closeOne sync.Once
 }
 
+// upgradeSkills brings every outdated skill to the version of this program; the old file stays as .bak.md. A
+// failure is only logged: the old skill still works.
+func upgradeSkills(root *fsx.Root) {
+	ups, err := skills.Outdated(root)
+	if err != nil {
+		slog.Error("Failed to check for outdated skills", "dir", root.BaseDir(), "error", err)
+		return
+	}
+	for _, u := range ups {
+		if err := skills.Upgrade(root, u.Name); err != nil {
+			slog.Error("Failed to upgrade a skill", "dir", root.BaseDir(), "skill", u.Name, "error", err)
+			continue
+		}
+		slog.Info("Upgraded a skill", "dir", root.BaseDir(), "skill", u.Name, "from", u.Installed, "to", u.Embedded)
+	}
+}
+
 // openTenant wires everything under cfg.BaseDir. run=false builds the handler only (the signed-out guest
 // instance, which renders the login pages and never runs a job). uid > 0 (server mode) gives the tenant
 // the user's own AI key. lib holds the courses users share; nil = none (local mode, guest).
@@ -86,6 +103,9 @@ func openTenant(ctx context.Context, cfg config.Config, sm *httpserver.SecurityM
 		return fail(err)
 	} else if n > 0 {
 		slog.Info("Installed default AGENTS.md, profile and skills", "files", n)
+	}
+	if cfg.Mode == "server" { // users have no upgrade button and cannot reach these files (T27.4)
+		upgradeSkills(root)
 	}
 	adapter := newAdapter(cfg, root, httpserver.SavedAdapter(ctx, db, cfg.Adapter.Kind))
 	httpserver.ApplyModels(adapter, httpserver.SavedModels(ctx, db))

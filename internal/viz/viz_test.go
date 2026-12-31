@@ -13,6 +13,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"learninghub/internal/schema"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden SVG; look at it in a browser afterwards")
@@ -113,6 +115,42 @@ func TestCheckDiagram(t *testing.T) {
 		if b, err := New(KindDiagram, []byte(spec)); !errors.Is(err, ErrInvalid) || b.SVG() != "" {
 			t.Errorf("%s: err %v, svg %q", name, err, b.SVG())
 		}
+	}
+}
+
+// The AI is told the limits that New applies (T27.4).
+func TestSchemaLimits(t *testing.T) {
+	raw, err := schema.GetSchemaBytes("ai-lesson-output.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type node struct {
+		MaxLength, MinItems, MaxItems int
+		Pattern                       string
+		Enum                          []string
+		Properties                    map[string]*node
+		Items                         *node
+	}
+	var s struct {
+		Defs map[string]*node `json:"$defs"`
+	}
+	if err := json.Unmarshal(raw, &s); err != nil {
+		t.Fatal(err)
+	}
+	d := s.Defs["diagram"].Properties
+	n, e := d["nodes"].Items.Properties, d["edges"].Items.Properties
+	for what, c := range map[string][2]any{
+		"title": {d["title"].MaxLength, maxTitle}, "text": {d["text"].MaxLength, maxText},
+		"min nodes": {d["nodes"].MinItems, minNodes}, "max nodes": {d["nodes"].MaxItems, maxNodes}, "edges": {d["edges"].MaxItems, maxEdges},
+		"node label": {n["label"].MaxLength, maxLabel}, "edge label": {e["label"].MaxLength, maxLabel},
+		"id": {d["id"].Pattern, idRe.String()}, "node id": {n["id"].Pattern, idRe.String()}, "edge id": {e["id"].Pattern, idRe.String()},
+	} {
+		if c[0] != c[1] {
+			t.Errorf("%s: schema %v, code %v", what, c[0], c[1])
+		}
+	}
+	for _, style := range n["style"].Enum {
+		mustNew(t, strings.Replace(small, `"style":"box"`, `"style":"`+style+`"`, 1))
 	}
 }
 

@@ -21,6 +21,7 @@ import (
 	"learninghub/internal/config"
 	"learninghub/internal/httpserver"
 	"learninghub/internal/store"
+	"learninghub/skills"
 )
 
 // AC-1 (T23.3): two users share nothing, and deleting an account removes its folder.
@@ -393,4 +394,53 @@ func TestStartOpensOnlyUsersWithJobs(t *testing.T) {
 func previousSchema(t *testing.T, db *store.DB) {
 	t.Helper()
 	mustExec(t, db.Writer(), `DROP TABLE lesson_blocks`, fmt.Sprintf(`PRAGMA user_version = %d`, store.SchemaVersion()-1))
+}
+
+// T27.4: a server user has no upgrade button, so opening their folder upgrades old skills and keeps a copy; a
+// local install still waits for the button.
+func TestTenantUpgradesSkills(t *testing.T) {
+	old := []byte("---\nname: lesson-generator\nversion: 1.4.0\n---\nold rules\n")
+	want, err := skills.FS.ReadFile("lesson-generator/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"server", "local"} {
+		cfg := config.DefaultConfig(t.TempDir())
+		cfg.Mode = mode
+		dir := filepath.Join(cfg.BaseDir, ".agent", "lesson-generator")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), old, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		sm, _ := httpserver.NewSecurityManager("127.0.0.1:8787")
+		for range 2 { // opening again changes nothing
+			tn, err := openTenant(context.Background(), cfg, sm, false, 0, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tn.close()
+		}
+		got, err := os.ReadFile(filepath.Join(dir, "SKILL.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		baks, _ := filepath.Glob(filepath.Join(dir, "*.bak.md"))
+		if mode == "local" {
+			if !bytes.Equal(got, old) || len(baks) != 0 {
+				t.Errorf("local: the skill changed without the button; backups %v", baks)
+			}
+			continue
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("server: skill not upgraded: %.80s", got)
+		}
+		if len(baks) != 1 {
+			t.Fatalf("server: backups %v, want one", baks)
+		}
+		if b, _ := os.ReadFile(baks[0]); !bytes.Equal(b, old) {
+			t.Errorf("server: backup = %q", b)
+		}
+	}
 }

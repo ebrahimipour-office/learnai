@@ -1,0 +1,136 @@
+package lessons_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"learninghub/internal/ai"
+	"learninghub/internal/render"
+	"learninghub/internal/services/lessons"
+	"learninghub/internal/viz"
+)
+
+// diagram is a small valid diagram; edits are old, new pairs applied to its JSON.
+func diagram(id string, edits ...string) json.RawMessage {
+	s := `{"id":"` + id + `","title":"T","text":"text of ` + id + `","nodes":[{"id":"a","label":"A","style":"box"},{"id":"b","label":"B","style":"state"}],"edges":[{"id":"e1","from":"a","to":"b","label":""}]}`
+	return json.RawMessage(strings.NewReplacer(edits...).Replace(s))
+}
+
+// withDiagrams is output(text) with a diagrams field; nil leaves the field out.
+func withDiagrams(t *testing.T, text string, diagrams any) json.RawMessage {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal(output(text, "k"), &m); err != nil {
+		t.Fatal(err)
+	}
+	if diagrams != nil {
+		m["diagrams"] = diagrams
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// T27.4: pictures are checked one by one and never make the output invalid.
+func TestValidateBlocks(t *testing.T) {
+	long := strings.Repeat("ب", 41)
+	fence := func(id string) string {
+		b, err := viz.New(viz.KindDiagram, diagram(id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(b.Fence())
+	}
+	type list = []json.RawMessage
+	var many list
+	manyMD, manyWant := "# درس", "# درس"
+	for i := range 6 {
+		id := fmt.Sprintf("d%d", i)
+		many = append(many, diagram(id))
+		manyMD += "\n\n{{viz:" + id + "}}"
+		if i < 5 {
+			manyWant += "\n\n" + fence(id)
+		}
+	}
+	manyWant += "\n\n[شکل: T] text of d5"
+	var big list
+	bigMD := "# درس"
+	for i := range 5 { // each under 16 KB, over 64 KB together
+		id := fmt.Sprintf("d%d", i)
+		big = append(big, diagram(id, `"title"`, `"note":"`+strings.Repeat("n", 15<<10)+`","title"`))
+		bigMD += "\n\n{{viz:" + id + "}}"
+	}
+
+	for _, c := range []struct {
+		name, md string
+		diagrams any
+		want     string // "" = not compared
+		dropped  string // keys
+	}{
+		{"no field", "# درس یک\n\nمتن", nil, "# درس یک\n\nمتن", ""},
+		{"empty", "# درس یک\n\nمتن", list{}, "# درس یک\n\nمتن", ""},
+		{"null field", "# درس یک\n\nمتن", json.RawMessage("null"), "# درس یک\n\nمتن", ""},
+		{"not an array", "# درس یک\n\n{{viz:d1}}\n\nمتن", "x", "# درس یک\n\n\n\nمتن", ""},
+		{"one", "# درس\n\nقبل\n\n{{viz:d1}}\n\nبعد", list{diagram("d1")}, "# درس\n\nقبل\n\n" + fence("d1") + "\n\nبعد", ""},
+		{"tight lines", "# درس\r\nقبل\r\n  {{ viz: d1 }} \r\nبعد", list{diagram("d1")}, "# درس\r\nقبل\n\n" + fence("d1") + "\n\nبعد", ""},
+		{"good and bad", "# درس\n\n{{viz:d1}}\n\n{{viz:d2}}\n\nبعد", list{diagram("d1"), diagram("d2", `"label":"A"`, `"label":"`+long+`"`)},
+			"# درس\n\n" + fence("d1") + "\n\n[شکل: T] text of d2\n\nبعد", "d2"},
+		{"bad id", "# درس\n\n{{viz:D-1}}", list{diagram("D-1")}, "# درس\n\n[شکل: T] text of D-1", "D-1"},
+		{"bad without text", "# درس\n\n{{viz:d1}}\n\nبعد", list{json.RawMessage(`{"id":"d1"}`)}, "# درس\n\n\n\nبعد", "d1"},
+		{"not an object", "# درس\n\nمتن اصلی", list{json.RawMessage(`5`)}, "# درس\n\nمتن اصلی", ""},
+		{"markup in the text", "# درس\n\n{{viz:d1}}", list{diagram("d1", `"style":"box"`, `"style":"x"`, "text of d1", "*p <T> a_b_c `x` [y](z) \\\\")},
+			"# درس\n\n[شکل: T] \\*p \\<T> a\\_b\\_c \\`x\\` \\[y\\](z) \\\\", "d1"},
+		{"no marker", "# درس\n\nمتن اصلی", list{diagram("d1")}, "# درس\n\nمتن اصلی", "d1"},
+		{"no picture", "# درس\n\n{{viz:d9}}\n\nمتن", list{}, "# درس\n\n\n\nمتن", ""},
+		{"inside a sentence", "# درس\n\nشکل {{viz:d1}} را ببینید", list{diagram("d1")}, "# درس\n\nشکل  را ببینید", "d1"},
+		{"two markers", "# درس\n\n{{viz:d1}}\n\nوسط\n\n{{viz:d1}}", list{diagram("d1")}, "# درس\n\n" + fence("d1") + "\n\nوسط", ""},
+		{"same id twice", "# درس\n\n{{viz:d1}}", list{diagram("d1"), diagram("d1", "text of", "other")}, "# درس\n\n" + fence("d1"), "d1"},
+		{"in code", "# درس\n\n```txt\n{{viz:d1}}\n```\n\nبعد", list{diagram("d1")}, "# درس\n\n```txt\n{{viz:d1}}\n```\n\nبعد", "d1"},
+		{"in a list", "# درس\n\n1. یک\n\n   {{viz:d1}}\n\n2. دو", list{diagram("d1")}, "# درس\n\n1. یک\n\n" + fence("d1") + "\n\n2. دو", ""},
+		{"too many", manyMD, many, manyWant, "d5"},
+		{"too big", bigMD, big, "", "d4"},
+	} {
+		out, err := lessons.Validate(withDiagrams(t, c.md, c.diagrams), 0)
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		if c.want != "" && out.LessonMarkdown != c.want {
+			t.Errorf("%s:\n got %q\nwant %q", c.name, out.LessonMarkdown, c.want)
+		}
+		var keys []string
+		for _, d := range out.Dropped {
+			if d.Reason == "" {
+				t.Errorf("%s: %s dropped without a reason", c.name, d.Key)
+			}
+			if d.Key != "" {
+				keys = append(keys, d.Key)
+			}
+		}
+		if got := strings.Join(keys, ","); got != c.dropped {
+			t.Errorf("%s: dropped %q, want %q", c.name, got, c.dropped)
+		}
+		for _, f := range viz.Find([]byte(out.LessonMarkdown)) {
+			if f.Err != nil {
+				t.Errorf("%s: stored picture %s cannot be drawn: %v", c.name, f.Key, f.Err)
+			}
+		}
+		if c.name == "markup in the text" {
+			if html := string(render.Markdown([]byte(out.LessonMarkdown))); !strings.Contains(html, "*p &lt;T&gt; a_b_c `x` [y](z) \\") {
+				t.Errorf("the text reads differently on the page: %s", html)
+			}
+		}
+	}
+
+	// The rest of the output is as strict as before.
+	for _, raw := range []string{`{"diagrams":[]}`, `[]`, `null`, `{"lesson_markdown":"# a long lesson","keywords":[],"suggestions":[],"diagrams":[],"x":1}`,
+		`{"lesson_markdown":"\n\n{{viz:d1}}\n\n","keywords":[],"suggestions":[],"diagrams":[]}`} {
+		if _, err := lessons.Validate(json.RawMessage(raw), 0); ai.Code(err) != "invalid_output" {
+			t.Errorf("%s: %v, want invalid output", raw, err)
+		}
+	}
+}

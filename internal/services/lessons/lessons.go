@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path"
 	"strings"
 	"time"
@@ -59,6 +60,7 @@ type Output struct {
 		Title  string `json:"title"`
 		Reason string `json:"reason"`
 	} `json:"suggestions"`
+	Dropped []Dropped `json:"-"` // by Validate, which also puts the pictures into LessonMarkdown
 }
 
 // Keyword is one entry of lesson_versions.keywords.
@@ -145,6 +147,9 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 	}
 
 	// 3) validate: done inside WatchValid, which retries once on invalid output.
+	for _, d := range out.Dropped {
+		slog.Info("Lesson picture dropped", "job", j.ID, "key", d.Key, "reason", d.Reason)
+	}
 	md := []byte(Render(out))
 
 	// 4) commit
@@ -360,17 +365,19 @@ func excerpt(t topic) string {
 	return b.String()
 }
 
-// Validate checks the AI output against its schema and drops blank keywords/suggestions.
+// Validate checks the AI output against its schema, puts its pictures into the text and drops blank
+// keywords/suggestions. A bad picture is not invalid output (T27.4).
 // A rendered lesson over maxBytes (> 0) is invalid output (CR-30).
 func Validate(raw json.RawMessage, maxBytes int64) (Output, error) {
 	var out Output
+	raw, diagrams := takeBlocks(raw)
 	if err := schema.ValidateAILessonOutput(raw); err != nil {
 		return out, fmt.Errorf("%w: %v", ai.ErrInvalidOutput, err)
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return out, fmt.Errorf("%w: %v", ai.ErrInvalidOutput, err)
 	}
-	out.LessonMarkdown = strings.TrimSpace(out.LessonMarkdown)
+	out.LessonMarkdown, out.Dropped = placeBlocks(out.LessonMarkdown, diagrams)
 	if out.LessonMarkdown == "" {
 		return out, fmt.Errorf("%w: empty lesson_markdown", ai.ErrInvalidOutput)
 	}
@@ -518,7 +525,11 @@ func (s *Service) record(ctx context.Context, j jobs.Job, skill ai.SkillRef, t t
 				return err
 			}
 		}
-		ref, _ := json.Marshal(map[string]int64{"lesson_version_id": verID})
+		result := map[string]any{"lesson_version_id": verID}
+		if len(out.Dropped) > 0 {
+			result["dropped"] = out.Dropped
+		}
+		ref, _ := json.Marshal(result)
 		_, err = tx.ExecContext(ctx, `UPDATE jobs SET result_ref = ? WHERE id = ?`, string(ref), j.ID)
 		return err
 	})

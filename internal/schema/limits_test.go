@@ -70,6 +70,54 @@ func TestAIExercisesLimitsMatchDownstream(t *testing.T) {
 	}
 }
 
+// T27.4: the API refuses schemas with over 24 optional fields or 16 anyOf; pictures must not use any of them.
+func TestLessonSchemaLimits(t *testing.T) {
+	b, err := schema.GetSchemaBytes("ai-lesson-output.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var root map[string]any
+	if err := json.Unmarshal(b, &root); err != nil {
+		t.Fatal(err)
+	}
+	var optional []string
+	var walk func(path string, v any)
+	walk = func(path string, v any) {
+		switch v := v.(type) {
+		case []any:
+			for _, x := range v {
+				walk(path, x)
+			}
+		case map[string]any:
+			if props, ok := v["properties"].(map[string]any); ok {
+				need := map[string]bool{}
+				req, _ := v["required"].([]any)
+				for _, r := range req {
+					need[r.(string)] = true
+				}
+				for name := range props {
+					if !need[name] {
+						optional = append(optional, path+"."+name)
+					}
+				}
+				if v["additionalProperties"] != false {
+					t.Errorf("%s: additionalProperties must be false", path)
+				}
+			}
+			for k, x := range v {
+				if k == "anyOf" || k == "oneOf" {
+					t.Errorf("%s uses %s", path, k)
+				}
+				walk(path+"."+k, x)
+			}
+		}
+	}
+	walk("", root)
+	if len(optional) != 1 || !strings.HasSuffix(optional[0], ".gloss") {
+		t.Errorf("optional fields %v, want only the gloss of a keyword", optional)
+	}
+}
+
 // T13.8(g): AI output that lands in immutable reports (WriteNew) and FTS has a size cap.
 func TestAIOutputCaps(t *testing.T) {
 	const ev, le = "ai-evaluation-output.schema.json", "ai-lesson-output.schema.json"

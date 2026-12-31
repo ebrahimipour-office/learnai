@@ -935,7 +935,10 @@ AI فقط یکی از این ساختارها (به‌علاوه `suggestions`) 
 // ai-lesson-output
 { "lesson_markdown": "string (بدون سرفصل کلیدواژه‌ها)",
   "keywords": [ { "term": "string", "gloss": "string (اختیاری)" } ],
-  "suggestions": [ { "kind": "prerequisite|supplementary", "title": "...", "reason": "..." } ] }
+  "suggestions": [ { "kind": "prerequisite|supplementary", "title": "...", "reason": "..." } ],
+  "diagrams": [ { "id": "d1", "title": "...", "text": "شرح کامل با جمله",      // جای آن در متن: خط {{viz:d1}}
+                  "nodes": [ { "id": "a", "label": "...", "style": "box|state|store" } ],
+                  "edges": [ { "id": "e1", "from": "a", "to": "b", "label": "" } ] } ] }
 
 // ai-exercises-output  (id را نرم‌افزار می‌دهد: q01, q02, ...)
 { "exercises": [ { "title": "...", "type": "coding|conceptual|code_analysis|problem_solving",
@@ -966,6 +969,7 @@ AI فقط یکی از این ساختارها (به‌علاوه `suggestions`) 
 - «متن خام پاسخ کاربر» **هرگز** از AI گرفته نمی‌شود؛ گزارش از بایت‌های فایل واقعی ساخته می‌شود. بلاک کد با تعداد backtick بزرگ‌تر از بیشترین دنباله backtick داخل پاسخ ساخته می‌شود تا محتوا دقیقاً بازتولید شود (معیار پذیرش R11.2).
 - `weight` را AI پیشنهاد می‌دهد ولی نرم‌افزار آن را به بازه معتبر تحدید می‌کند و در manifest ثبت می‌کند.
 - `rubric` در خروجی تمرین به‌صورت تو در تو برای هر تمرین است تا ارتباط تمرین↔معیار از ابتدا یکپارچه باشد؛ نرم‌افزار آن را به فایل `rubric-vN.json` مجزا می‌شکند.
+- `diagrams` (فاز ۲۷، `docs/lesson-visuals.md`) جدا از بقیه خروجی درس بررسی می‌شود: نمودار نامعتبر به `text` خودش تبدیل و در `result_ref.dropped` ثبت می‌شود و هرگز تلاش دوباره نمی‌سازد. نبود آرایه یعنی خالی.
 
 ---
 
