@@ -198,7 +198,8 @@ func TestValidateAILessonOutput(t *testing.T) {
 		"keywords": [ { "term": "Go", "gloss": "زبان برنامه نویسی" } ],
 		"suggestions": [ { "kind": "prerequisite", "title": "مبانی متغیرها", "reason": "پیش نیاز" } ],
 		"diagrams": [],
-		"sequences": []
+		"sequences": [],
+		"checks": []
 	}`
 
 	if err := schema.ValidateAILessonOutput([]byte(valid)); err != nil {

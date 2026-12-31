@@ -4,7 +4,7 @@
   "title": "AILessonOutput",
   "type": "object",
   "additionalProperties": false,
-  "required": ["lesson_markdown", "keywords", "suggestions", "diagrams", "sequences"],
+  "required": ["lesson_markdown", "keywords", "suggestions", "diagrams", "sequences", "checks"],
   "properties": {
     "lesson_markdown": { "type": "string", "minLength": 10 },
     "keywords": {
@@ -45,9 +45,41 @@
       "type": "array",
       "maxItems": 5,
       "items": { "$ref": "#/$defs/sequence" }
+    },
+    "checks": {
+      "description": "Questions inside the lesson; [] when none helps. Placed like diagrams, with ids of their own.",
+      "type": "array",
+      "maxItems": 3,
+      "items": { "$ref": "#/$defs/check" }
     }
   },
   "$defs": {
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "question", "code", "options"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,23}$" },
+        "question": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "code": { "description": "Code the question is about; may be empty.", "type": "string", "maxLength": 1200 },
+        "options": {
+          "description": "Exactly one is correct.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["text", "correct", "feedback"],
+            "properties": {
+              "text": { "type": "string", "minLength": 1, "maxLength": 160 },
+              "correct": { "type": "boolean" },
+              "feedback": { "description": "Why this option is right or wrong; shown after it is chosen.", "type": "string", "minLength": 1, "maxLength": 300 }
+            }
+          }
+        }
+      }
+    },
     "diagram": {
       "type": "object",
       "additionalProperties": false,

@@ -194,6 +194,17 @@ func TestSchemaLimits(t *testing.T) {
 			t.Errorf("sequence %s: schema %v, code %v", what, c[0], c[1])
 		}
 	}
+	k := s.Defs["check"].Properties
+	o := k["options"].Items.Properties
+	for what, c := range map[string][2]any{
+		"question": {k["question"].MaxLength, maxQuestion}, "code": {k["code"].MaxLength, maxCode}, "id": {k["id"].Pattern, idRe.String()},
+		"min options": {k["options"].MinItems, minOptions}, "max options": {k["options"].MaxItems, maxOptions},
+		"option": {o["text"].MaxLength, maxOption}, "feedback": {o["feedback"].MaxLength, maxFeedback},
+	} {
+		if c[0] != c[1] {
+			t.Errorf("check %s: schema %v, code %v", what, c[0], c[1])
+		}
+	}
 	for _, kind := range m["kind"].Enum {
 		if _, err := New(KindSequence, []byte(strings.Replace(smallSeq, `"kind":"request"`, `"kind":"`+kind+`"`, 1))); err != nil {
 			t.Error(err)

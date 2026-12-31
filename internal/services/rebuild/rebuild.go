@@ -47,6 +47,7 @@ var NotRecovered = []string{
 	"review cards and the review log",
 	"output-prediction drills and their answers",
 	"recall results",
+	"answers to the questions inside lessons",
 	"chapter projects and their gradings",
 	"revealed exercise hints",
 	"broken-exercise marks set or cleared after the last evaluation, and their reasons",

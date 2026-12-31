@@ -235,6 +235,7 @@ func TestReadmeNamesNotRecovered(t *testing.T) {
 		"review cards":          {"review cards", "review log"},
 		"output-prediction":     {"output-prediction drills"},
 		"recall results":        {"recall results"},
+		"answers to the":        {"answers to the questions inside lessons"},
 		"chapter projects":      {"chapter projects", "gradings"},
 		"revealed":              {"revealed hints"},
 		"broken-exercise marks": {"broken-exercise marks set or cleared after the last evaluation"},

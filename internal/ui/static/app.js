@@ -222,7 +222,7 @@ document.addEventListener("toggle", (ev) => {
   } catch {}
 }, true);
 document.body.addEventListener("htmx:afterSwap", (ev) => {
-  addCodeButtons(ev.detail.target);
+  addCodeButtons(ev.detail.target.isConnected ? ev.detail.target : document); // outerHTML removed the target (T27.7)
   // The search swaps #topic-results outerHTML, so target is the removed node. A poll (CR-150) leaves the groups alone.
   if (ev.detail.target.id === "topic-results") restoreGroups(document);
 });

@@ -234,7 +234,7 @@ func (a *app) fillLesson(r *http.Request, d *pageData) {
 		d.Error = a.fileError(err, "msg.file.lesson_missing", d.Viewing.RelPath)
 		return
 	}
-	d.Parts, d.TOC = m.Parts, m.TOC
+	d.Parts, d.TOC = a.lessonParts(r, m.Parts, d.Panel.ID, d.Viewing.Version, true), m.TOC
 }
 
 // jobSections maps the lesson-tab job forms (path …/jobs/{kind}) and job kinds to the section that shows their status (F-25).
