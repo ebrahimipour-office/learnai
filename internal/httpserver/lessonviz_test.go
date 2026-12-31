@@ -204,7 +204,7 @@ assert.deepStrictEqual([p.now(), p.play.textContent, p.live().length], ["0", "پ
 assert.strictEqual(run(["a", "b", "e1"], 1).now(), "1"); // a search opens its own step
 assert.strictEqual(run(["a"]).play.hidden, true);
 `
-	if out, err := exec.Command(nodePath, "-e", script, appJS, faCatalogJSON(t)).CombinedOutput(); err != nil {
+	if out, err := nodeCommand(t, nodePath, script, appJS, faCatalogJSON(t)).CombinedOutput(); err != nil {
 		t.Fatalf("node step player test failed (%v): %s", err, out)
 	}
 }
