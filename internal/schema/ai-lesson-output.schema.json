@@ -4,7 +4,7 @@
   "title": "AILessonOutput",
   "type": "object",
   "additionalProperties": false,
-  "required": ["lesson_markdown", "keywords", "suggestions", "diagrams", "sequences", "checks"],
+  "required": ["lesson_markdown", "keywords", "suggestions", "diagrams", "sequences", "traces", "checks"],
   "properties": {
     "lesson_markdown": { "type": "string", "minLength": 10 },
     "keywords": {
@@ -45,6 +45,12 @@
       "type": "array",
       "maxItems": 5,
       "items": { "$ref": "#/$defs/sequence" }
+    },
+    "traces": {
+      "description": "Short code run line by line, with its values after each line; [] when none helps. Placed like diagrams, with ids of their own.",
+      "type": "array",
+      "maxItems": 5,
+      "items": { "$ref": "#/$defs/trace" }
     },
     "checks": {
       "description": "Questions inside the lesson; [] when none helps. Placed like diagrams, with ids of their own.",
@@ -171,6 +177,62 @@
               "kind": { "enum": ["request", "reply"] },
               "label": { "type": "string", "minLength": 1, "maxLength": 40 },
               "text": { "description": "What happens here and why.", "type": "string", "minLength": 1, "maxLength": 300 }
+            }
+          }
+        }
+      }
+    },
+    "trace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "text", "language", "code", "steps"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,23}$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "text": { "description": "The whole run in sentences.", "type": "string", "minLength": 1, "maxLength": 800 },
+        "language": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "code": { "description": "At most 25 lines.", "type": "string", "minLength": 1, "maxLength": 2000 },
+        "steps": {
+          "description": "In the order the lines run.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 15,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["line", "text", "vars", "rows"],
+            "properties": {
+              "line": { "description": "The line of code that runs in this step, from 1.", "type": "integer", "minimum": 1, "maximum": 25 },
+              "text": { "description": "What this line does and why.", "type": "string", "minLength": 1, "maxLength": 300 },
+              "vars": {
+                "description": "Every variable in scope and its value right after the line.",
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["name", "value"],
+                  "properties": {
+                    "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+                    "value": { "type": "string", "minLength": 1, "maxLength": 80 }
+                  }
+                }
+              },
+              "rows": {
+                "description": "Arrays, slices, stacks or queues right after the line, as cells; [] when there are none.",
+                "type": "array",
+                "maxItems": 3,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["name", "cells", "mark"],
+                  "properties": {
+                    "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+                    "cells": { "description": "All elements from index 0.", "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 20 } },
+                    "mark": { "description": "Indexes of the cells this step reads or writes; may be empty.", "type": "array", "items": { "type": "integer", "minimum": 0 } }
+                  }
+                }
+              }
             }
           }
         }

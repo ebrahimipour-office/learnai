@@ -64,6 +64,38 @@ func TestLessonPageBlocks(t *testing.T) {
 		!strings.Contains(body, `<li data-show="api 9 browser">`) || !strings.Contains(body, `<g class="edge reply" data-id="9">`) {
 		t.Errorf("no sequence with a step for each message:\n%s", body)
 	}
+	reverse, err := os.ReadFile("../viz/testdata/reverse.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := viz.New(viz.KindTrace, reverse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = write(tr.Fence())
+	for _, want := range []string{
+		`<figure class="viz viz-trace" id="viz-t1">`,
+		`<pre dir="ltr"><code dir="ltr"><span class="line" data-id="1">a := []int{10, 200, 3000}` + "\n</span>", // no number in the text: it would be copied
+		`<li data-show="1"><p class="say"><strong>خط ۱:</strong> <bdi dir="rtl">`,
+		`<td><code dir="ltr">0</code></td>`,
+		`<td class="changed"><code dir="ltr">1</code> <span class="sr-only">(عوض شد)</span></td>`,
+		`<td class="marked changed"><code dir="ltr">3000</code>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %s in the trace:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, `style="`) || strings.Count(body, "<li data-show=") != len(tr.Trace.Steps) {
+		t.Error("an inline style, or not one item for each step")
+	}
+	const evil = `</code><script>alert(1)</script>`
+	evilSpec := strings.NewReplacer(`"i"`, `"`+evil+`"`, `"200"`, `"<img src=x>"`, `"Go"`, `"<script>"`, `a[i], a[j]`, evil).Replace(string(reverse))
+	if tr, err = viz.New(viz.KindTrace, []byte(evilSpec)); err != nil {
+		t.Fatal(err)
+	}
+	if body = write(tr.Fence()); strings.Contains(body, "<script>") || strings.Contains(body, "<img src=x") || strings.Count(body, "&lt;script&gt;alert(1)") < 3 || !strings.Contains(body, "&lt;img src=x&gt;") {
+		t.Errorf("AI text reached the page as HTML:\n%s", body)
+	}
 	body = write(strings.Replace(b.Fence(), `"show":["new"`, `"show":["nowhere"`, 1))
 	if !strings.Contains(body, "<svg") || strings.Contains(body, `class="steps"`) {
 		t.Errorf("a bad step must leave the picture without steps:\n%s", body)

@@ -169,6 +169,24 @@ func TestValidateBlocks(t *testing.T) {
 		t.Errorf("%d blocks, dropped %+v in\n%s", n, out.Dropped, out.LessonMarkdown)
 	}
 
+	// T27.8: a trace is a picture like the others; one at a line that is not there becomes its text.
+	trace := func(id string, line int) json.RawMessage {
+		return json.RawMessage(fmt.Sprintf(`{"id":"%s","title":"R","text":"run","language":"Go","code":"x := 1","steps":[{"line":%d,"text":"s","vars":[{"name":"x","value":"1"}],"rows":[]}]}`, id, line))
+	}
+	raw, err = json.Marshal(map[string]any{"keywords": list{}, "suggestions": list{},
+		"lesson_markdown": "# درس\n\n{{viz:t1}}\n\n{{viz:t2}}\n\n{{viz:d0}}\n\n{{viz:d1}}\n\n{{viz:d2}}\n\n{{viz:d3}}\n\n{{viz:d4}}",
+		"diagrams":        many[:5], "traces": list{trace("t1", 1), trace("t2", 2)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err = lessons.Validate(raw, 0); err != nil {
+		t.Fatal(err)
+	}
+	if f := viz.Find([]byte(out.LessonMarkdown)); len(f) != 5 || f[0].Kind != viz.KindTrace || len(out.Dropped) != 2 ||
+		out.Dropped[0].Key != "t2" || out.Dropped[1].Key != "d4" || !strings.Contains(out.LessonMarkdown, "[شکل: R] run") {
+		t.Errorf("%d blocks, dropped %+v in\n%s", len(f), out.Dropped, out.LessonMarkdown)
+	}
+
 	// The rest of the output is as strict as before.
 	for _, raw := range []string{`{"diagrams":[]}`, `[]`, `null`, `{"lesson_markdown":"# a long lesson","keywords":[],"suggestions":[],"diagrams":[],"x":1}`,
 		`{"lesson_markdown":"\n\n{{viz:d1}}\n\n","keywords":[],"suggestions":[],"diagrams":[]}`} {

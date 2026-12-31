@@ -24,6 +24,7 @@ import (
 const (
 	KindDiagram  = "diagram"  // nodes and edges: states, flows, architecture
 	KindSequence = "sequence" // messages between a few actors: protocols, authentication, channels
+	KindTrace    = "trace"    // code run line by line, with its values
 	KindCheck    = "check"    // a question with options; its answer is stored
 )
 
@@ -57,8 +58,9 @@ type Block struct {
 	StepsErr error
 
 	Check *Check // of a KindCheck block that passed New; such a block has no title and no SVG
+	Trace *Trace // of a KindTrace block that passed New; the page writes it as HTML, so it has no SVG either
 
-	drawing interface{ svg(title string) string } // nil for a Check, and when the block did not pass New
+	drawing interface{ svg(title string) string } // nil for a Check and a Trace, and when the block did not pass New
 }
 
 // New checks spec. On an error the block still has whatever title and text could be read.
@@ -112,6 +114,8 @@ func New(kind string, spec []byte) (Block, error) {
 			b.drawing = s
 			b.Steps, b.StepsErr = s.steps()
 		}
+	case KindTrace:
+		b.Trace, err = parseTrace(b.Spec)
 	default:
 		err = invalid("unknown kind %q", kind)
 	}
@@ -122,7 +126,7 @@ func New(kind string, spec []byte) (Block, error) {
 func (b Block) TitleDir() string { return Dir(b.Title) }
 func (b Block) TextDir() string  { return Dir(b.Text) }
 
-// SVG draws the block; "" for a Check and when it did not pass New. Every text of the block is escaped in it.
+// SVG draws the block; "" for a Check, a Trace and when it did not pass New. Every text of the block is escaped in it.
 func (b Block) SVG() string {
 	if b.drawing == nil {
 		return ""

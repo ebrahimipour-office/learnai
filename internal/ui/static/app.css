@@ -322,6 +322,32 @@ progress::-moz-progress-bar { background: var(--accent); }
   .viz .edge.reply.on .head { fill: none; stroke: var(--accent); stroke-dasharray: none; }
 }
 .viz .alt { margin-top: .5rem; font-size: .92em; }
+/* T27.8: code run line by line. The numbers are CSS counters: neither the copy button nor a selection takes them. */
+.viz-trace .stage { text-align: start; }
+.viz-trace pre { margin: 0; padding-inline: 0; border: 0; tab-size: 4; counter-reset: line; }
+.viz-trace pre code { display: block; width: max-content; min-width: 100%; }
+.viz-trace .line { display: block; position: relative; padding-inline: 3.25rem 1rem; }
+.viz-trace .line::before { counter-increment: line; content: counter(line); position: absolute; left: 0; width: 2.5rem; text-align: right; color: var(--muted); }
+.viz-trace .note, .viz-trace .say { margin: 0 0 .5rem; }
+.viz-trace .steps li + li { margin-top: 1rem; }
+.viz-trace .steps.one li + li { margin-top: 0; }
+.viz-trace .steps li { min-width: 0; }
+.viz-trace table { display: table; margin: 0 0 .5rem; }
+.viz-trace th, .viz-trace td { padding: .2rem .6rem; }
+.viz-trace .changed { background: var(--accent-soft); }
+.viz-trace .changed code { font-weight: 700; text-decoration: underline; text-underline-offset: .25em; }
+.viz-trace td code, .viz-trace th code { background: none; padding: 0; }
+.viz-trace .cells { overflow-x: auto; }
+.viz-trace .cells caption { text-align: left; white-space: nowrap; }
+.viz-trace .cells th, .viz-trace .cells td { text-align: center; min-width: 2.5rem; }
+.viz-trace .cells th { padding-block: 0; border: 0; font-size: .8em; }
+.viz-trace .cells code { white-space: nowrap; overflow-wrap: normal; }
+.viz-trace .cells .marked { outline: 3px solid var(--accent); outline-offset: -3px; }
+@media screen {
+  .viz-trace .steps.one { grid-template-columns: minmax(0, 1fr); }
+  .viz-trace .line.on { background: var(--accent-soft); box-shadow: inset 4px 0 var(--accent); }
+  .viz-trace .line.on::before { content: "▸ " counter(line); color: var(--fg); font-weight: 700; }
+}
 /* T27.7: a question inside a lesson */
 .viz-check fieldset { border: 0; padding: 0; margin: 0 0 .75rem; min-width: 0; }
 .viz-check legend { padding: 0; margin-bottom: .5rem; }
@@ -469,7 +495,7 @@ kbd { font-family: var(--mono); border: 1px solid var(--line); border-radius: va
 @media print {
   :root, :root[data-theme], :root:not([data-theme="light"]) {
     color-scheme: light; --bg: #fff; --surface: #fff; --surface-2: #fff; --fg: #000; --muted: #333; --line: #999;
-    --accent: #000; --mark: #000;
+    --accent: #000; --accent-soft: #eee; --mark: #000;
   }
   header, nav, form, button, .button, .player, .skip, .qa, #flash, #job-area, .tools, .versions, .children, .next-step, main > p:first-child { display: none !important; }
   .viz-check form { display: block !important; } /* the question stays, its button does not */
@@ -477,6 +503,8 @@ kbd { font-family: var(--mono); border: 1px solid var(--line); border-radius: va
   .md > * { max-width: none; }
   pre { white-space: pre-wrap; overflow: visible; }
   .md > table { display: table; }
+  .viz-trace pre code { width: auto; }
+  .viz-trace li, .viz-trace table { break-inside: avoid; }
   h2, h3, h4 { break-after: avoid; }
   .md a[href^="http"]::after { content: " (" attr(href) ")"; font-size: .85em; overflow-wrap: anywhere; }
 }

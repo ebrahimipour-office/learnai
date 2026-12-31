@@ -199,6 +199,7 @@ func TestValidateAILessonOutput(t *testing.T) {
 		"suggestions": [ { "kind": "prerequisite", "title": "مبانی متغیرها", "reason": "پیش نیاز" } ],
 		"diagrams": [],
 		"sequences": [],
+		"traces": [],
 		"checks": []
 	}`
 

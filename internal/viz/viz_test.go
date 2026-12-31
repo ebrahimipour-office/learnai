@@ -156,11 +156,11 @@ func TestSchemaLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	type node struct {
-		MaxLength, MinItems, MaxItems int
-		Pattern                       string
-		Enum                          []string
-		Properties                    map[string]*node
-		Items                         *node
+		MaxLength, MinItems, MaxItems, Maximum int
+		Pattern                                string
+		Enum                                   []string
+		Properties                             map[string]*node
+		Items                                  *node
 	}
 	var s struct {
 		Defs map[string]*node `json:"$defs"`
@@ -203,6 +203,20 @@ func TestSchemaLimits(t *testing.T) {
 	} {
 		if c[0] != c[1] {
 			t.Errorf("check %s: schema %v, code %v", what, c[0], c[1])
+		}
+	}
+	tr := s.Defs["trace"].Properties
+	ts := tr["steps"].Items.Properties
+	v, row := ts["vars"].Items.Properties, ts["rows"].Items.Properties
+	for what, c := range map[string][2]any{
+		"title": {tr["title"].MaxLength, maxTitle}, "text": {tr["text"].MaxLength, maxText}, "id": {tr["id"].Pattern, idRe.String()},
+		"language": {tr["language"].MaxLength, maxLanguage}, "code": {tr["code"].MaxLength, maxTraceCode},
+		"steps": {tr["steps"].MaxItems, maxTraceSteps}, "min steps": {tr["steps"].MinItems, 1}, "line": {ts["line"].Maximum, maxLines}, "step text": {ts["text"].MaxLength, maxStepText},
+		"vars": {ts["vars"].MaxItems, maxVars}, "rows": {ts["rows"].MaxItems, maxRows}, "cells": {row["cells"].MaxItems, maxCells},
+		"name": {v["name"].MaxLength, maxName}, "value": {v["value"].MaxLength, maxValue}, "row name": {row["name"].MaxLength, maxName}, "cell": {row["cells"].Items.MaxLength, maxCell},
+	} {
+		if c[0] != c[1] {
+			t.Errorf("trace %s: schema %v, code %v", what, c[0], c[1])
 		}
 	}
 	for _, kind := range m["kind"].Enum {
