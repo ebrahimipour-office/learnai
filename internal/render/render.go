@@ -18,16 +18,12 @@ import (
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
-)
 
-// bidiControls are embeddings, overrides and isolates (Trojan Source); ZWNJ and LRM/RLM stay.
-var bidiControls = strings.NewReplacer(
-	"\u202A", "", "\u202B", "", "\u202C", "", "\u202D", "", "\u202E", "",
-	"\u2066", "", "\u2067", "", "\u2068", "", "\u2069", "",
+	"learninghub/internal/bidi"
 )
 
 // StripBidi removes BiDi control characters; use it on any displayed text.
-func StripBidi(s string) string { return bidiControls.Replace(s) }
+func StripBidi(s string) string { return bidi.Strip(s) }
 
 var md = goldmark.New(
 	goldmark.WithExtensions(extension.NewTable(extension.WithTableCellAlignMethod(extension.TableCellAlignAttribute)), extension.Strikethrough, extension.Linkify),

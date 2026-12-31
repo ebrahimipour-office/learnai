@@ -1,0 +1,27 @@
+{
+  "id": "d1",
+  "title": "حالت‌های یک goroutine",
+  "text": "goroutine پس از ساخته شدن در حالت Runnable است. زمان‌بند آن را Running می‌کند. اگر منتظر channel یا I/O بماند Waiting می‌شود و پس از آماده شدن داده دوباره Runnable. با پایان تابع، Dead می‌شود.",
+  "nodes": [
+    {"id": "new", "label": "دستور go", "style": "box"},
+    {"id": "runnable", "label": "Runnable", "style": "state"},
+    {"id": "running", "label": "Running", "style": "state"},
+    {"id": "waiting", "label": "Waiting", "style": "state"},
+    {"id": "dead", "label": "Dead", "style": "state"}
+  ],
+  "edges": [
+    {"id": "e1", "from": "new", "to": "runnable", "label": "ساخته شد"},
+    {"id": "e2", "from": "runnable", "to": "running", "label": "نوبت اجرا"},
+    {"id": "e3", "from": "running", "to": "runnable", "label": "پایان سهم زمانی"},
+    {"id": "e4", "from": "running", "to": "waiting", "label": "خواندن از channel خالی"},
+    {"id": "e5", "from": "waiting", "to": "runnable", "label": "داده رسید"},
+    {"id": "e6", "from": "running", "to": "dead", "label": "return"}
+  ],
+  "steps": [
+    {"show": ["new", "e1", "runnable"], "text": "با دستور go یک goroutine ساخته می‌شود و در صف یک P می‌نشیند. هنوز هیچ خطی از آن اجرا نشده است."},
+    {"show": ["runnable", "e2", "running"], "text": "زمان‌بند آن را از صف برمی‌دارد و روی یک thread سیستم‌عامل (M) اجرا می‌کند."},
+    {"show": ["running", "e4", "waiting"], "text": "goroutine از یک channel خالی می‌خواند. thread آزاد می‌شود تا goroutine دیگری را اجرا کند؛ به همین دلیل goroutine ارزان است."},
+    {"show": ["waiting", "e5", "runnable"], "text": "فرستنده مقدار را می‌فرستد. goroutine مستقیم اجرا نمی‌شود، دوباره به صف برمی‌گردد."},
+    {"show": ["running", "e6", "dead"], "text": "تابع برمی‌گردد و goroutine تمام می‌شود. حافظه پشته آن دوباره استفاده می‌شود."}
+  ]
+}
