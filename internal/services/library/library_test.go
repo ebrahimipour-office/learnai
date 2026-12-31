@@ -287,6 +287,10 @@ const topicList = `SELECT group_concat(x, char(10)) FROM (SELECT t.stable_key ||
 
 func TestShareAndAdd(t *testing.T) {
 	a := publisher(t)
+	if _, err := a.db.Writer().Exec(`INSERT INTO block_answers (lesson_version_id, block_key, spec_sha256, choice, correct)
+		SELECT id, 'c1', 'h', 0, 1 FROM lesson_versions`); err != nil {
+		t.Fatal(err)
+	}
 	content, gaps := collect(t, a)
 	if want := (library.Gaps{NoLesson: []string{"Basics", "Web"}, LeftOut: []string{"Loops"}, Broken: []string{"HTTP: Second"},
 		Suggested: []string{"Extra"}}); fmt.Sprint(*gaps) != fmt.Sprint(want) {
@@ -370,6 +374,9 @@ func TestShareAndAdd(t *testing.T) {
 	}
 	if n := b.str(`SELECT COUNT(*) FROM lesson_fts`); n != "3" {
 		t.Errorf("%s lessons are searchable, want 3", n)
+	}
+	if n := b.str(`SELECT COUNT(*) FROM block_answers`); n != "0" { // T27.7
+		t.Errorf("%s answers of the publisher were copied", n)
 	}
 	// T27.3: the pictures of a shared lesson are recorded for the user who adds it.
 	const blocks = `SELECT group_concat(t.title || ' ' || b.key || ' ' || b.spec_sha256) FROM lesson_blocks b

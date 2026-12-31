@@ -1,0 +1,10 @@
+{
+  "id": "c1",
+  "question": "خروجی این برنامه چیست؟",
+  "code": "ch := make(chan int, 1)\nch <- 1\nselect {\ncase ch <- 2:\n\tfmt.Println(\"sent\")\ndefault:\n\tfmt.Println(\"full\")\n}",
+  "options": [
+    { "text": "sent", "correct": false, "feedback": "بافر یک جا دارد و همان هم پر است؛ این ارسال آماده نیست." },
+    { "text": "full", "correct": true, "feedback": "ارسال آماده نیست، پس select بی‌درنگ شاخه default را اجرا می‌کند." },
+    { "text": "برنامه deadlock می‌شود", "correct": false, "feedback": "این وقتی رخ می‌دهد که select شاخه‌ای برای حالت «هیچ‌کدام آماده نیست» نداشته باشد." }
+  ]
+}

@@ -114,7 +114,7 @@ state; job and token counts). Without SMTP the admin sees each link once and mus
 deleting accounts stay in the CLI, and CLI commands are not audited.
 
 **An admin can read every user's work.** Each email in the list opens that user's courses, and from there every topic:
-lessons, exercises, answers and their earlier versions, scores and feedback, projects, questions and personal notes.
+lessons and the last answers to the questions inside them, exercises, answers and their earlier versions, scores and feedback, projects, questions and personal notes.
 
 - It is read-only: looking changes nothing for the user, starts no job and uses no API key. Disabled users can be opened too.
 - Admins never see API keys (not even the last digits), passwords, sessions, raw AI logs or server paths.

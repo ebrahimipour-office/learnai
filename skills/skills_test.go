@@ -158,10 +158,10 @@ func TestLessonSkillDiagrams(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if older(Version(b), "1.7.0") {
-		t.Errorf("lesson-generator version %s, want >= 1.7.0", Version(b))
+	if older(Version(b), "1.8.0") {
+		t.Errorf("lesson-generator version %s, want >= 1.8.0", Version(b))
 	}
-	for _, want := range []string{"`diagrams`", "{{viz:d1}}", "فقط در صورت نیاز", "آرایه خالی `[]` کاملاً درست است", "متن بدون نمودار هم کامل بماند", "`steps`", "اگر نمودار ترتیب ندارد", "`sequences`", "`messages`"} {
+	for _, want := range []string{"`diagrams`", "{{viz:d1}}", "فقط در صورت نیاز", "آرایه خالی `[]` کاملاً درست است", "متن بدون نمودار هم کامل بماند", "`steps`", "اگر نمودار ترتیب ندارد", "`sequences`", "`messages`", "`checks`", "{{viz:c1}}", "گزینه درست را لو ندهد"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("lesson-generator/SKILL.md lacks %q", want)
 		}

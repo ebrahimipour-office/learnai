@@ -24,6 +24,7 @@ import (
 const (
 	KindDiagram  = "diagram"  // nodes and edges: states, flows, architecture
 	KindSequence = "sequence" // messages between a few actors: protocols, authentication, channels
+	KindCheck    = "check"    // a question with options; its answer is stored
 )
 
 const (
@@ -55,7 +56,9 @@ type Block struct {
 	// StepsErr is why Steps is nil although the spec has some. The picture is still drawn.
 	StepsErr error
 
-	drawing interface{ svg(title string) string } // nil when the block did not pass New
+	Check *Check // of a KindCheck block that passed New; such a block has no title and no SVG
+
+	drawing interface{ svg(title string) string } // nil for a Check, and when the block did not pass New
 }
 
 // New checks spec. On an error the block still has whatever title and text could be read.
@@ -65,9 +68,12 @@ func New(kind string, spec []byte) (Block, error) {
 	if len(spec) > maxSpec {
 		return b, invalid("%d bytes, over %d", len(spec), maxSpec)
 	}
-	var head struct{ ID, Title, Text string }
+	var head struct{ ID, Title, Text, Question string }
 	err := json.Unmarshal(spec, &head) // a wrong type in one field still fills the others
 	b.Key, b.Title, b.Text = head.ID, clean(head.Title), clean(head.Text)
+	if kind == KindCheck {
+		b.Title, b.Text = "", clean(head.Question)
+	}
 	if err != nil {
 		return b, invalid("%v", err)
 	}
@@ -79,6 +85,12 @@ func New(kind string, spec []byte) (Block, error) {
 	b.SHA256 = fsx.HashBytes(b.Spec)
 	if !idRe.MatchString(b.Key) {
 		return b, invalid("id %q", b.Key)
+	}
+	if kind == KindCheck {
+		if b.Check, err = parseCheck(b.Spec); err == nil {
+			b.Text = b.Check.plain()
+		}
+		return b, err
 	}
 	if err := length("title", b.Title, 1, maxTitle); err != nil {
 		return b, err
@@ -110,7 +122,7 @@ func New(kind string, spec []byte) (Block, error) {
 func (b Block) TitleDir() string { return Dir(b.Title) }
 func (b Block) TextDir() string  { return Dir(b.Text) }
 
-// SVG draws the block; "" when it did not pass New. Every text of the block is escaped in it.
+// SVG draws the block; "" for a Check and when it did not pass New. Every text of the block is escaped in it.
 func (b Block) SVG() string {
 	if b.drawing == nil {
 		return ""
@@ -128,6 +140,9 @@ func (b Block) Fence() string {
 func (b Block) Plain() string {
 	if b.Text == "" {
 		return ""
+	}
+	if b.Kind == KindCheck {
+		return "[پرسش] " + b.Text
 	}
 	if b.Title == "" {
 		return "[شکل] " + b.Text

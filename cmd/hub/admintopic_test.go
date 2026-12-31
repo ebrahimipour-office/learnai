@@ -18,6 +18,7 @@ import (
 	"learninghub/internal/schema"
 	"learninghub/internal/services/evaluation"
 	"learninghub/internal/store"
+	"learninghub/internal/viz"
 )
 
 const (
@@ -26,6 +27,49 @@ const (
 	// T27.2: the admin sees the pictures of a lesson too.
 	lessonDiagram = "```lh-diagram\n" + `{"id":"d1","title":"T","text":"X","nodes":[{"id":"a","label":"A","style":"box"},{"id":"b","label":"B","style":"box"}],"edges":[],"steps":[{"show":["a"],"text":"S"}]}` + "\n```\n"
 )
+
+// lessonCheck is a question inside the lesson; option 1 is the correct one.
+func lessonCheck(t *testing.T, key, mark string) viz.Block {
+	t.Helper()
+	spec, _ := json.Marshal(map[string]any{"id": key, "question": "CHECK-Q " + mark, "code": "CHECK-CODE " + mark, "options": []any{
+		map[string]any{"text": "CHECK-0 " + mark, "correct": false, "feedback": "FEEDBACK-0 " + mark},
+		map[string]any{"text": "CHECK-1 " + mark, "correct": true, "feedback": "FEEDBACK-1 " + mark}}})
+	b, err := viz.New(viz.KindCheck, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// T27.7, AC-1: an answer to a question inside a lesson goes to the learner's own data only, and a plain form
+// carries the token of its session.
+func TestCheckAnswerIsolated(t *testing.T) {
+	m, acc := serverManager(t)
+	h := httpserver.Wrap("", m.sm, m).Handler
+	id := addUser(t, acc, "u@x.org")
+	addUser(t, acc, "v@x.org")
+	db := openClosed(t, m.dir(id))
+	defer db.Close()
+	seedTopicWork(t, m.dir(id), db, "")
+	u, v := signIn(t, h, acc, "u@x.org"), signIn(t, h, acc, "v@x.org")
+	const url1 = "/topics/1/blocks/c2/answer"
+	count := func() (n int) {
+		t.Helper()
+		if err := db.Writer().QueryRow(`SELECT COUNT(*) FROM block_answers WHERE block_key = 'c2'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	form := url.Values{"version": {"2"}, "sha": {lessonCheck(t, "c2", "").SHA256}, "choice": {"0"}}
+	if w := v.do("POST", url1, form); w.Code != 404 || count() != 0 {
+		t.Errorf("another user's question: %d, %d answers", w.Code, count())
+	}
+	p := u.page("/topics/1")
+	has(t, "lesson", p, `<input type="hidden" name="csrf_token" value="`+u.csrf+`">`+"\n"+`<input type="hidden" name="version" value="2">`)
+	if w := u.do("POST", url1, form); w.Code != 303 || count() != 1 {
+		t.Errorf("own question: %d, %d answers", w.Code, count())
+	}
+}
 
 // topicTabs is every tab of topic 1 with something chosen on it.
 var topicTabs = []string{"", "?v=1", "/source", "/exercises", "/exercises?ex=q01&old=2", "/results", "/results?attempt=1&ex=q01", "/project", "/project?v=1&attempt=1", "/more", "/more?qa=all"}
@@ -47,7 +91,7 @@ func seedTopicWork(t *testing.T, dir string, db *store.DB, mark string) {
 	t.Helper()
 	seedWork(t, dir, db)
 	for _, f := range [][2]string{
-		{"lesson.md", "# Lesson two\n\nLESSON-NOW " + mark + "\n\n" + lessonDiagram}, {"lesson/history/v0.md", "LESSON-OLD " + mark}, {"source.md", "SOURCE " + mark},
+		{"lesson.md", "# Lesson two\n\nLESSON-NOW " + mark + "\n\n" + lessonDiagram + "\n" + lessonCheck(t, "c1", mark).Fence() + "\n" + lessonCheck(t, "c2", mark).Fence()}, {"lesson/history/v0.md", "LESSON-OLD " + mark}, {"source.md", "SOURCE " + mark},
 		{"exercises/set-01/exercises.md", "# Set\n\n## [q01] q\n\nQUESTION-1 " + mark + "\n\n## [q02] q\n\nQUESTION-2\n"},
 		{"exercises/set-01/manifest.json", `{"exercises":[{"id":"q01","estimated_minutes":7}]}`},
 		{"exercises/set-01/q01.go", "// head\n// " + fsx.AnswerMarker + "\n\nANSWER-NOW " + mark},
@@ -88,6 +132,7 @@ func seedTopicWork(t *testing.T, dir string, db *store.DB, mark string) {
 		`UPDATE topics SET source_file_id = 22, source_start_line = 3, source_end_line = 9 WHERE id = 1`,
 		`UPDATE lesson_versions SET version = 2 WHERE id = 1`,
 		`INSERT INTO lesson_versions (id, topic_id, version, file_id, keywords, is_current, created_at) VALUES (2, 1, 1, 21, '[]', 0, '2026-01-20T10:00:00.000Z')`,
+		fmt.Sprintf(`INSERT INTO block_answers (lesson_version_id, block_key, spec_sha256, choice, correct) VALUES (1, 'c1', '%[1]s', 1, 1), (1, 'c1', '%[1]s', 0, 0)`, lessonCheck(t, "c1", mark).SHA256),
 		`INSERT INTO hint_reveals (exercise_id, level) VALUES (1, 1)`, `INSERT INTO exercise_flags (exercise_id) VALUES (2)`,
 		fmt.Sprintf(`INSERT INTO attempt_items (id, attempt_id, exercise_id, status, answer_sha256, score, report_file, error_types, flags) VALUES (1, 1, 1, 'evaluated', '%s', 82, 23, '[]', '[]')`, fsx.HashBytes(graded)),
 		`INSERT INTO attempt_items (id, attempt_id, exercise_id, status, score, error_types, flags) VALUES (2, 1, 2, 'unanswered', 0, '[]', '[]')`,
@@ -158,6 +203,9 @@ func TestAdminTopicPage(t *testing.T) {
 	p := boss.page(base)
 	has(t, "lesson", p, "LESSON-NOW", `id="viz-d1"`, "<svg ", `<ol class="steps"><li data-show=`, i18n.T("en", "admin.view.bar", "u@x.org"), `href="`+base+`?v=1"`)
 	lacks(t, "lesson", p, "LESSON-OLD")
+	// T27.7: the questions with the last answer, without a form; an unanswered one keeps its answer to itself.
+	has(t, "lesson", p, `id="viz-c1"`, "FEEDBACK-0", `class="result wrong"`, `id="viz-c2"`, i18n.T("en", "check.unanswered"))
+	lacks(t, "lesson", p, "FEEDBACK-1", "/blocks/", i18n.T("en", "check.submit"), i18n.T("en", "check.again"))
 	has(t, "old lesson", boss.page(base+"?v=1"), "LESSON-OLD")
 	has(t, "source", boss.page(base+"/source"), "SOURCE")
 

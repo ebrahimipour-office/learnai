@@ -137,7 +137,7 @@ func (a *app) learnerTopic(r *http.Request, u accounts.User, course, id int64, t
 	switch tab {
 	case "":
 		if pickLesson(r, d); d.Viewing != nil {
-			a.readLesson(d)
+			a.readLesson(r, d, false)
 		}
 	case "source":
 		if p.Source != nil {

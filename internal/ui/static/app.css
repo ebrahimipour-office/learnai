@@ -322,6 +322,16 @@ progress::-moz-progress-bar { background: var(--accent); }
   .viz .edge.reply.on .head { fill: none; stroke: var(--accent); stroke-dasharray: none; }
 }
 .viz .alt { margin-top: .5rem; font-size: .92em; }
+/* T27.7: a question inside a lesson */
+.viz-check fieldset { border: 0; padding: 0; margin: 0 0 .75rem; min-width: 0; }
+.viz-check legend { padding: 0; margin-bottom: .5rem; }
+.viz-check label { display: flex; align-items: baseline; gap: .5rem; margin: .1rem 0; padding: .3rem .5rem; border-radius: var(--radius); }
+.viz-check label:has(input:checked) { background: var(--accent-soft); }
+.viz-check label bdi { min-width: 0; overflow-wrap: anywhere; }
+.viz-check .result { margin-top: .75rem; padding: .5rem .75rem; border-inline-start: 4px solid var(--danger); background: var(--danger-soft); }
+.viz-check .result.right { border-color: var(--ok); background: var(--ok-soft); }
+.viz-check .result p { margin: 0; }
+.viz-check .result details { margin-top: .5rem; }
 .md h2, .md h3, .md h4 { margin-top: 2rem; line-height: 1.35; }
 /* Markdown headings render one level down (T10.2); keep the sizes they had */
 .md h2 { font-size: 1.6rem; font-weight: 900; }
@@ -462,6 +472,7 @@ kbd { font-family: var(--mono); border: 1px solid var(--line); border-radius: va
     --accent: #000; --mark: #000;
   }
   header, nav, form, button, .button, .player, .skip, .qa, #flash, #job-area, .tools, .versions, .children, .next-step, main > p:first-child { display: none !important; }
+  .viz-check form { display: block !important; } /* the question stays, its button does not */
   main { width: auto; min-height: 0; padding: 0; border: 0; }
   .md > * { max-width: none; }
   pre { white-space: pre-wrap; overflow: visible; }

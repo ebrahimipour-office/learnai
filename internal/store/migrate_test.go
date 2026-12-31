@@ -504,3 +504,30 @@ func TestMigrate0031LessonBlocks(t *testing.T) {
 		t.Errorf("lesson versions = %d (%v), want 1", n, err)
 	}
 }
+
+// T27.7: 0032 adds block_answers; an answer needs a lesson version, not a lesson_blocks row, which come and go.
+func TestMigrate0032BlockAnswers(t *testing.T) {
+	d := openAt(t, 31)
+	w := d.writer
+	mustExec(t, w, `INSERT INTO roadmaps (id, slug, title, select_rule) VALUES (1, 'r', 'R', '{}')`)
+	mustExec(t, w, `INSERT INTO topics (id, roadmap_id, stable_key, title, title_norm, ord, slug, dir_name) VALUES (7, 1, 'k', 'T', 't', 1, 't', '01-t')`)
+	mustExec(t, w, `INSERT INTO files (id, topic_id, kind, rel_path, sha256, size_bytes) VALUES (40, 7, 'lesson', 'a', 'h', 3)`)
+	mustExec(t, w, `INSERT INTO lesson_versions (id, topic_id, version, file_id, keywords, is_current) VALUES (5, 7, 1, 40, '[]', 1)`)
+	mustExec(t, w, `INSERT INTO lesson_blocks (lesson_version_id, key, kind, ord, title, alt_text, spec, spec_sha256) VALUES (5, 'c1', 'check', 1, '', 'a', '{}', 'h')`)
+	if err := d.migrateTo(32); err != nil {
+		t.Fatalf("migrate to 32: %v", err)
+	}
+	const ins = `INSERT INTO block_answers (lesson_version_id, block_key, spec_sha256, choice, correct) VALUES (?, 'c1', 'h', ?, ?)`
+	mustExec(t, w, ins, 5, 0, 1)
+	mustExec(t, w, ins, 5, 0, 1) // the same form again
+	for _, bad := range [][]any{{6, 0, 1}, {5, -1, 0}, {5, 0, 2}} {
+		if _, err := w.Exec(ins, bad...); err == nil {
+			t.Errorf("must be rejected: %v", bad)
+		}
+	}
+	mustExec(t, w, `DELETE FROM lesson_blocks`)
+	var n int
+	if err := w.QueryRow(`SELECT COUNT(*) FROM block_answers WHERE created_at LIKE '20%Z'`).Scan(&n); err != nil || n != 2 {
+		t.Errorf("%d answers (%v), want 2", n, err)
+	}
+}

@@ -69,6 +69,7 @@ func NewHandler(sm *SecurityManager, drafts *roadmaps.Service, topicList *topics
 	mux.HandleFunc("POST /topics/{id}/jobs/project-evaluate", a.requireAck(a.evaluateProject))
 	mux.HandleFunc("GET /topics/{id}/exercises", a.showExercises)
 	mux.HandleFunc("POST /topics/{id}/exercises/{q}/hints", a.revealHint)
+	mux.HandleFunc("POST /topics/{id}/blocks/{key}/answer", a.answerCheck)
 	mux.HandleFunc("POST /topics/{id}/notes", a.saveNote)
 	mux.HandleFunc("POST /topics/{id}/exercises/{q}/flag", a.flagExercise(true))
 	mux.HandleFunc("POST /topics/{id}/exercises/{q}/unflag", a.flagExercise(false))

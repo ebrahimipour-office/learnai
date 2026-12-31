@@ -118,11 +118,36 @@
 {{else if .Prose}}<div class="plain" dir="auto">{{.Text}}</div>
 {{else}}<pre dir="ltr"><code>{{.Text}}</code></pre>{{end}}{{end}}
 
-{{/* a lesson: []render.Part. No spaces around the parts, so a lesson without pictures is exactly its HTML. */}}
-{{define "lesson-body"}}{{range .}}{{if .Block}}<figure class="viz viz-{{.Block.Kind}}" id="viz-{{.Block.Key}}">
+{{/* a lesson: []lessonPart. No spaces around the parts, so a lesson without pictures is exactly its HTML. */}}
+{{define "lesson-body"}}{{range .}}{{if .Question}}{{template "lesson-check" .Question}}{{else if .Block}}<figure class="viz viz-{{.Block.Kind}}" id="viz-{{.Block.Key}}">
 <figcaption><bdi dir="{{.Block.TitleDir}}">{{.Block.Title}}</bdi></figcaption>
 <div class="stage">{{.HTML}}</div>
 {{with .Block.Steps}}<ol class="steps">{{range .}}<li data-show="{{.IDs}}"><bdi dir="{{.Dir}}">{{.Text}}</bdi></li>{{end}}</ol>
 {{end}}<details class="alt"><summary>{{t "viz.text"}}</summary><p dir="{{.Block.TextDir}}">{{.Block.Text}}</p></details>
 </figure>
 {{else}}{{.HTML}}{{end}}{{end}}{{end}}
+
+{{/* the answer to a question: only that question */}}
+{{define "lesson-check-swap"}}{{template "lesson-body" .Parts}}{{end}}
+
+{{/* a *lessonCheck (T27.7). Nothing here may tell the correct option before it is chosen. */}}
+{{define "lesson-check"}}<figure class="viz viz-check" id="viz-{{.Key}}">
+<figcaption>{{t "check.title"}}</figcaption>
+{{if .Error}}<p class="error" role="alert">{{.Error}} <a href="">{{t "check.reload"}}</a></p>
+{{else}}{{$q := .}}{{if .Form}}<form method="post" action="/topics/{{.TopicID}}/blocks/{{.Key}}/answer" hx-post="/topics/{{.TopicID}}/blocks/{{.Key}}/answer" hx-target="#viz-{{.Key}}" hx-swap="outerHTML">
+<input type="hidden" name="csrf_token" value="{{.CSRF}}">
+<input type="hidden" name="version" value="{{.Version}}">
+<input type="hidden" name="sha" value="{{.SHA}}">
+{{end}}<fieldset><legend><bdi dir="{{.QuestionDir}}">{{.Question}}</bdi></legend>
+{{with .Code}}<pre dir="ltr"><code dir="ltr">{{.}}</code></pre>
+{{end}}{{range $i, $o := .Options}}<label><input type="radio" name="choice" value="{{$i}}" required{{if eq $i $q.Chosen}} checked{{end}}{{if not $q.Form}} disabled{{end}}> <bdi dir="{{$o.TextDir}}">{{$o.Text}}</bdi></label>
+{{end}}</fieldset>
+{{if .Form}}<button type="submit" id="viz-{{.Key}}-go"{{if .Answered}} aria-describedby="viz-{{.Key}}-result"{{end}}>{{if .Answered}}{{t "check.again"}}{{else}}{{t "check.submit"}}{{end}}</button>
+</form>
+{{end}}{{if .Answered}}<div class="result {{if .Right}}right{{else}}wrong{{end}}" id="viz-{{.Key}}-result">
+<p><strong>{{if .Right}}{{icon "check"}} {{t "check.right"}}{{else}}{{icon "x"}} {{t "check.wrong"}}{{end}}</strong> <bdi dir="{{.Choice.FeedbackDir}}">{{.Choice.Feedback}}</bdi></p>
+{{if .Right}}<details><summary>{{t "check.others"}}</summary><ul>{{range $i, $o := .Options}}{{if ne $i $q.Chosen}}<li><strong><bdi dir="{{$o.TextDir}}">{{$o.Text}}</bdi></strong><br><bdi dir="{{$o.FeedbackDir}}">{{$o.Feedback}}</bdi></li>{{end}}{{end}}</ul></details>
+{{end}}</div>
+{{else if not .Form}}<p class="note">{{t "check.unanswered"}}</p>
+{{end}}{{end}}</figure>
+{{end}}

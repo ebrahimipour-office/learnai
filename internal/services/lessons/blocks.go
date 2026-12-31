@@ -15,11 +15,13 @@ import (
 
 const (
 	maxPictures  = 5
+	maxChecks    = 3
 	maxBlockSpec = 64 << 10 // all pictures of one lesson together
 )
 
 // Dropped is a picture of the AI output that the lesson does not show; its text stands in for it when it has one.
 // A picture that lost only its steps is listed too.
+// "Picture" here also means a question (checks), which has a limit of its own.
 type Dropped struct {
 	Key    string `json:"key"`
 	Reason string `json:"reason"`
@@ -29,6 +31,7 @@ type Dropped struct {
 var blockArrays = []struct{ field, kind string }{
 	{"diagrams", viz.KindDiagram},
 	{"sequences", viz.KindSequence},
+	{"checks", viz.KindCheck},
 }
 
 // takeBlocks splits the pictures (by field) from the rest of the AI output, which is returned with empty arrays in
@@ -87,7 +90,7 @@ func placeBlocks(md string, pictures map[string]json.RawMessage) (string, []Drop
 
 	code := codeLines(md)
 	var out []byte
-	at, drawn, size := 0, 0, 0
+	at, drawn, checks, size := 0, 0, 0, 0
 	for _, m := range markerRe.FindAllStringSubmatchIndex(md, -1) {
 		if code(m[4]) {
 			continue
@@ -103,12 +106,18 @@ func placeBlocks(md string, pictures map[string]json.RawMessage) (string, []Drop
 		switch {
 		case p.err != nil:
 			drop(p.Key, p.err.Error())
-		case drawn == maxPictures:
+		case p.Kind == viz.KindCheck && checks == maxChecks:
+			drop(p.Key, "too many questions")
+		case p.Kind != viz.KindCheck && drawn == maxPictures:
 			drop(p.Key, "too many pictures")
 		case size+len(p.Spec) > maxBlockSpec:
 			drop(p.Key, "the pictures are too big together")
 		default:
-			drawn++
+			if p.Kind == viz.KindCheck {
+				checks++
+			} else {
+				drawn++
+			}
 			size += len(p.Spec)
 			s = p.Fence()
 			if p.StepsErr != nil {

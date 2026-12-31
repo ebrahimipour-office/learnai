@@ -211,7 +211,7 @@ func (a *app) fillLesson(r *http.Request, d *pageData) {
 		}
 	}
 	a.fillDrills(r, d)
-	a.readLesson(d)
+	a.readLesson(r, d, true)
 }
 
 // pickLesson sets the version in ?v=, by default the current one.
@@ -244,14 +244,15 @@ func (a *app) fillQuestions(r *http.Request, d *pageData) {
 	}
 }
 
-func (a *app) readLesson(d *pageData) {
+// readLesson renders the lesson version shown; form is false where its questions may only be read.
+func (a *app) readLesson(r *http.Request, d *pageData, form bool) {
 	m, err := a.md.lesson(d.Viewing.RelPath)
 	if err != nil {
 		slog.Warn("reading lesson file", "path", d.Viewing.RelPath, "error", err)
 		d.Error = a.fileError(err, "msg.file.lesson_missing", d.Viewing.RelPath)
 		return
 	}
-	d.Parts, d.TOC = m.Parts, m.TOC
+	d.Parts, d.TOC = a.lessonParts(r, m.Parts, d.Panel.ID, d.Viewing.Version, form), m.TOC
 }
 
 // jobSections maps the lesson-tab job forms (path …/jobs/{kind}) and job kinds to the section that shows their status (F-25).

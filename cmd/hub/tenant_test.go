@@ -390,10 +390,10 @@ func TestStartOpensOnlyUsersWithJobs(t *testing.T) {
 	}
 }
 
-// previousSchema undoes the newest migration (0031), as if an older hub had made db. Change it with each migration.
+// previousSchema undoes the newest migration (0032), as if an older hub had made db. Change it with each migration.
 func previousSchema(t *testing.T, db *store.DB) {
 	t.Helper()
-	mustExec(t, db.Writer(), `DROP TABLE lesson_blocks`, fmt.Sprintf(`PRAGMA user_version = %d`, store.SchemaVersion()-1))
+	mustExec(t, db.Writer(), `DROP TABLE block_answers`, fmt.Sprintf(`PRAGMA user_version = %d`, store.SchemaVersion()-1))
 }
 
 // T27.4: a server user has no upgrade button, so opening their folder upgrades old skills and keeps a copy; a

@@ -151,6 +151,24 @@ func TestValidateBlocks(t *testing.T) {
 		t.Errorf("pictures %s, dropped %+v in\n%s", got, out.Dropped, out.LessonMarkdown)
 	}
 
+	// T27.7: questions have a limit of their own; the text of a dropped one does not tell the answer.
+	check := func(id string) json.RawMessage {
+		return json.RawMessage(`{"id":"` + id + `","question":"Q ` + id + `","code":"","options":[{"text":"no","correct":false,"feedback":"bad"},{"text":"yes","correct":true,"feedback":"good"}]}`)
+	}
+	raw, err = json.Marshal(map[string]any{"keywords": list{}, "suggestions": list{},
+		"lesson_markdown": manyMD + "\n\n{{viz:c1}}\n\n{{viz:c2}}\n\n{{viz:c3}}\n\n{{viz:c4}}",
+		"diagrams":        many[:5], "checks": list{check("c1"), check("c2"), check("c3"), check("c4")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err = lessons.Validate(raw, 0); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(viz.Find([]byte(out.LessonMarkdown))); n != 8 || len(out.Dropped) != 1 || out.Dropped[0].Key != "c4" ||
+		!strings.HasSuffix(out.LessonMarkdown, `\[پرسش] Q c4 (no | yes)`) && !strings.HasSuffix(out.LessonMarkdown, `[پرسش] Q c4 (no | yes)`) {
+		t.Errorf("%d blocks, dropped %+v in\n%s", n, out.Dropped, out.LessonMarkdown)
+	}
+
 	// The rest of the output is as strict as before.
 	for _, raw := range []string{`{"diagrams":[]}`, `[]`, `null`, `{"lesson_markdown":"# a long lesson","keywords":[],"suggestions":[],"diagrams":[],"x":1}`,
 		`{"lesson_markdown":"\n\n{{viz:d1}}\n\n","keywords":[],"suggestions":[],"diagrams":[]}`} {

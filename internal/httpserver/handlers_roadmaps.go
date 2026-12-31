@@ -153,7 +153,7 @@ type pageData struct {
 	Panel     *topics.Panel
 	Viewing   *topics.LessonVersion // lesson version shown; nil = none
 	Lesson    template.HTML         // the chapter text on the source tab, sanitized by render.Markdown
-	Parts     []render.Part         // the lesson: HTML and pictures
+	Parts     []lessonPart          // the lesson: HTML, pictures and questions
 	TOC       []render.Heading      // level 2–3 headings of the lesson (T9.10)
 	Job       *jobs.Info            // latest job of the topic; nil = none
 	Notice    string                // job action feedback inside the job area
@@ -359,6 +359,11 @@ func (a *app) render(w http.ResponseWriter, status int, page, name string, d *pa
 	d.Page, d.Server = page, a.settings.Server
 	d.KeyBanner = a.keyMissing()
 	d.AskZone = d.Server && d.Account && a.loc.Load() == nil
+	for _, p := range d.Parts {
+		if p.Question != nil {
+			p.Question.CSRF = d.CSRF
+		}
+	}
 	var buf bytes.Buffer
 	if err := a.pages[page].ExecuteTemplate(&buf, name, d); err != nil {
 		slog.Error("rendering template", "page", page, "error", err)
