@@ -1,0 +1,207 @@
+// Package viz is the pictures of a lesson ("blocks", docs/lesson-visuals.md): the AI describes one as a small
+// JSON object, this package checks it, stores it in the lesson's Markdown and draws it. It knows no
+// database, file or HTTP.
+package viz
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
+
+	"learninghub/internal/bidi"
+	"learninghub/internal/fsx"
+)
+
+// KindDiagram is nodes and edges: states, flows, architecture.
+const KindDiagram = "diagram"
+
+const (
+	fencePrefix = "lh-"
+	maxTitle    = 120
+	maxText     = 800
+	maxSpec     = 16 << 10
+)
+
+// ErrInvalid is a block that breaks a rule of docs/lesson-visuals.md §8; its Text is shown instead.
+var ErrInvalid = errors.New("invalid block")
+
+func invalid(format string, args ...any) error {
+	return fmt.Errorf("%w: "+format, append([]any{ErrInvalid}, args...)...)
+}
+
+var idRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,23}$`)
+
+// Block is one picture. Title and Text are clean one-line text, not HTML.
+type Block struct {
+	Key    string // unique in its lesson: d1
+	Kind   string
+	Title  string
+	Text   string // the whole picture in sentences: stands in for it wherever it cannot be drawn
+	Spec   []byte // compact JSON
+	SHA256 string // of Spec
+
+	diagram *Diagram
+}
+
+// New checks spec. On an error the block still has whatever title and text could be read.
+func New(kind string, spec []byte) (Block, error) {
+	b := Block{Kind: kind}
+	if len(spec) > maxSpec {
+		return b, invalid("%d bytes, over %d", len(spec), maxSpec)
+	}
+	var head struct{ ID, Title, Text string }
+	err := json.Unmarshal(spec, &head) // a wrong type in one field still fills the others
+	b.Key, b.Title, b.Text = head.ID, clean(head.Title), clean(head.Text)
+	if err != nil {
+		return b, invalid("%v", err)
+	}
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, spec); err != nil {
+		return b, invalid("%v", err)
+	}
+	b.Spec = buf.Bytes()
+	b.SHA256 = fsx.HashBytes(b.Spec)
+	if !idRe.MatchString(b.Key) {
+		return b, invalid("id %q", b.Key)
+	}
+	if err := length("title", b.Title, 1, maxTitle); err != nil {
+		return b, err
+	}
+	if err := length("text", b.Text, 1, maxText); err != nil {
+		return b, err
+	}
+	switch kind {
+	case KindDiagram:
+		b.diagram, err = parseDiagram(b.Spec)
+	default:
+		err = invalid("unknown kind %q", kind)
+	}
+	return b, err
+}
+
+// SVG draws the block; "" when it did not pass New. Every text of the block is escaped in it.
+func (b Block) SVG() string {
+	if b.diagram == nil {
+		return ""
+	}
+	return b.diagram.svg(b.Title)
+}
+
+// Fence is the block as it stands in lesson.md. The JSON is one line that starts with "{", so nothing
+// inside it can close the fence.
+func (b Block) Fence() string {
+	return "```" + fencePrefix + b.Kind + "\n" + string(b.Spec) + "\n```\n"
+}
+
+// Plain is the block as text, for search and for the AI; "" when it has no text.
+func (b Block) Plain() string {
+	if b.Text == "" {
+		return ""
+	}
+	if b.Title == "" {
+		return "[شکل] " + b.Text
+	}
+	return "[شکل: " + b.Title + "] " + b.Text
+}
+
+// Found is a block fence at src[Start:End] (whole lines). Err is why the block cannot be drawn.
+type Found struct {
+	Block
+	Start, End int
+	Err        error
+}
+
+// Find lists the block fences of a lesson in order. Only top-level ones count: one inside a list, a quote or
+// another code block is ordinary code.
+func Find(src []byte) []Found {
+	if !bytes.Contains(src, []byte(fencePrefix)) {
+		return nil
+	}
+	var out []Found
+	seen := map[string]bool{}
+	doc := goldmark.DefaultParser().Parse(text.NewReader(src))
+	for n := doc.FirstChild(); n != nil; n = n.NextSibling() {
+		c, ok := n.(*ast.FencedCodeBlock)
+		if !ok {
+			continue
+		}
+		kind, ok := strings.CutPrefix(string(c.Language(src)), fencePrefix)
+		if !ok {
+			continue
+		}
+		f := Found{Start: bytes.LastIndexByte(src[:c.Info.Segment.Start], '\n') + 1}
+		f.End = lineEnd(src, c.Info.Segment.Start)
+		if l := c.Lines(); l.Len() > 0 {
+			f.End = l.At(l.Len() - 1).Stop
+		}
+		// goldmark does not keep the closing line; without one the fence runs to the end of the lesson.
+		if stop := lineEnd(src, f.End); closesFence(src[f.End:stop]) {
+			f.End = stop
+		}
+		f.Block, f.Err = New(kind, bytes.TrimSpace(c.Lines().Value(src)))
+		if f.Err == nil && seen[f.Key] {
+			f.Err = invalid("id %q is used twice", f.Key)
+		}
+		seen[f.Key] = true
+		out = append(out, f)
+	}
+	return out
+}
+
+func lineEnd(src []byte, from int) int {
+	if i := bytes.IndexByte(src[from:], '\n'); i >= 0 {
+		return from + i + 1
+	}
+	return len(src)
+}
+
+func closesFence(line []byte) bool {
+	line = bytes.TrimSpace(line)
+	return len(line) >= 3 && (len(bytes.Trim(line, "`")) == 0 || len(bytes.Trim(line, "~")) == 0)
+}
+
+// Plain is the lesson with every block as text. A lesson without blocks comes back unchanged.
+func Plain(src []byte) []byte {
+	found := Find(src)
+	if len(found) == 0 {
+		return src
+	}
+	var out bytes.Buffer
+	at := 0
+	for _, f := range found {
+		out.Write(src[at:f.Start])
+		if p := f.Plain(); p != "" {
+			out.WriteString(p + "\n")
+		}
+		at = f.End
+	}
+	out.Write(src[at:])
+	return out.Bytes()
+}
+
+// clean makes AI text one line without control or BiDi override characters.
+func clean(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && !unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, bidi.Strip(s))
+	return strings.Join(strings.Fields(s), " ")
+}
+
+func length(what, s string, lo, hi int) error {
+	if n := utf8.RuneCountInString(s); n < lo || n > hi {
+		return invalid("%s has %d characters, want %d to %d", what, n, lo, hi)
+	}
+	return nil
+}

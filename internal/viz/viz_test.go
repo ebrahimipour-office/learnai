@@ -1,0 +1,208 @@
+package viz
+
+import (
+	"bytes"
+	"encoding/json"
+	"encoding/xml"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"math"
+	"math/rand/v2"
+	"os"
+	"strings"
+	"testing"
+)
+
+var update = flag.Bool("update", false, "rewrite the golden SVG; look at it in a browser afterwards")
+
+const small = `{"id":"d1","title":"T","text":"X","nodes":[{"id":"a","label":"A","style":"box"},{"id":"b","label":"B","style":"state"}],"edges":[{"id":"e1","from":"a","to":"b","label":""}]}`
+
+func mustNew(t *testing.T, spec string) Block {
+	t.Helper()
+	b, err := New(KindDiagram, []byte(spec))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestFenceRoundTrip(t *testing.T) {
+	spec := strings.Replace(small, `"text":"X"`, "\"text\" : \"one\\n```\\n~~~ two\\r\\n\\u202e</script>\"", 1)
+	spec = strings.ReplaceAll(spec, "},{", "},\n\n  {")
+	b := mustNew(t, spec)
+	if want := "one ``` ~~~ two </script>"; b.Text != want {
+		t.Errorf("text %q, want %q", b.Text, want)
+	}
+	for _, nl := range []string{"\n", "\r\n"} {
+		before, after := "# درس"+nl+nl+"متن"+nl, nl+"پایان"+nl
+		src := before + strings.ReplaceAll(b.Fence(), "\n", nl) + after
+		got := Find([]byte(src))
+		if len(got) != 1 || got[0].Err != nil {
+			t.Fatalf("found %+v", got)
+		}
+		if !bytes.Equal(got[0].Spec, b.Spec) || got[0].SHA256 != b.SHA256 {
+			t.Errorf("spec changed:\n%s\n%s", got[0].Spec, b.Spec)
+		}
+		if src[:got[0].Start] != before || src[got[0].End:] != after {
+			t.Errorf("range %d:%d leaves %q and %q", got[0].Start, got[0].End, src[:got[0].Start], src[got[0].End:])
+		}
+	}
+	if got := Find([]byte(b.Fence() + "\n" + b.Fence())); len(got) != 2 || got[0].Err != nil || !errors.Is(got[1].Err, ErrInvalid) {
+		t.Errorf("a repeated id must fail once: %+v", got)
+	}
+}
+
+func TestPlain(t *testing.T) {
+	fence := mustNew(t, small).Fence()
+	indented := "- x\n\n  " + strings.ReplaceAll(strings.TrimSpace(fence), "\n", "\n  ") + "\n"
+	for name, c := range map[string]struct{ in, want string }{
+		"no block":        {"a\r\n\n```go\nx := \"lh-diagram\"\n```\nb", "a\r\n\n```go\nx := \"lh-diagram\"\n```\nb"},
+		"block":           {"a\n\n" + fence + "\nb\n", "a\n\n[شکل: T] X\n\nb\n"},
+		"no closing line": {"a\n\n" + strings.TrimSuffix(fence, "```\n"), "a\n\n[شکل: T] X\n"},
+		"in a list":       {indented, indented},
+		"in a quote":      {"> ```lh-diagram\n> {}\n> ```\n", "> ```lh-diagram\n> {}\n> ```\n"},
+		"in other code":   {"````md\n" + fence + "````\n", "````md\n" + fence + "````\n"},
+		"unknown kind":    {"```lh-new\n{\"id\":\"n1\",\"title\":\"N\",\"text\":\"Y\"}\n```\n", "[شکل: N] Y\n"},
+		"bad field":       {"```lh-diagram\n{\"id\":1,\"title\":\"N\",\"text\":\"Y\"}\n```\n", "[شکل: N] Y\n"},
+		"broken JSON":     {"a\n\n```lh-diagram\n{\"id\":\n```\nb\n", "a\n\nb\n"},
+		"empty":           {"a\n\n```lh-diagram\n```\nb\n", "a\n\nb\n"},
+	} {
+		if got := string(Plain([]byte(c.in))); got != c.want {
+			t.Errorf("%s:\n got %q\nwant %q", name, got, c.want)
+		}
+	}
+}
+
+func TestCheckDiagram(t *testing.T) {
+	mustNew(t, small)
+	mustNew(t, strings.Replace(small, `"label":"A"`, `"label":"`+strings.Repeat("ب", maxLabel)+`"`, 1))
+	many := func(n int, item func(i int) string) string {
+		var s []string
+		for i := range n {
+			s = append(s, item(i))
+		}
+		return strings.Join(s, ",")
+	}
+	node := func(i int) string { return fmt.Sprintf(`{"id":"n%d","label":"N","style":"box"}`, i) }
+	edge := func(i int) string { return fmt.Sprintf(`{"id":"x%d","from":"a","to":"b","label":""}`, i) }
+	for name, c := range map[string][2]string{
+		"bad id":         {`"id":"d1"`, `"id":"D 1"`},
+		"no title":       {`"title":"T"`, `"title":" "`},
+		"long title":     {`"title":"T"`, `"title":"` + strings.Repeat("t", maxTitle+1) + `"`},
+		"no text":        {`"text":"X"`, `"text":"\u202e"`},
+		"long text":      {`"text":"X"`, `"text":"` + strings.Repeat("t", maxText+1) + `"`},
+		"too big":        {`"text":"X"`, `"text":"X","more":"` + strings.Repeat("t", maxSpec) + `"`},
+		"empty label":    {`"label":"A"`, `"label":""`},
+		"long label":     {`"label":"A"`, `"label":"` + strings.Repeat("ب", maxLabel+1) + `"`},
+		"style":          {`"style":"box"`, `"style":"box\" onload=\"x"`},
+		"one node":       {`,{"id":"b","label":"B","style":"state"}`, ``},
+		"many nodes":     {`"nodes":[`, `"nodes":[` + many(maxNodes-1, node) + `,`},
+		"many edges":     {`"edges":[`, `"edges":[` + many(maxEdges, edge) + `,`},
+		"unknown target": {`"to":"b"`, `"to":"c"`},
+		"edge to edge":   {`"to":"b"`, `"to":"e1"`},
+		"self edge":      {`"to":"b"`, `"to":"a"`},
+		"same id":        {`"id":"e1"`, `"id":"a"`},
+		"wrong type":     {`"label":"A"`, `"label":5`},
+	} {
+		spec := strings.Replace(small, c[0], c[1], 1)
+		if spec == small {
+			t.Fatalf("%s: nothing replaced", name)
+		}
+		if b, err := New(KindDiagram, []byte(spec)); !errors.Is(err, ErrInvalid) || b.SVG() != "" {
+			t.Errorf("%s: err %v, svg %q", name, err, b.SVG())
+		}
+	}
+}
+
+func TestLayoutNoOverlap(t *testing.T) {
+	words := []string{"Runnable", "در انتظار", "مقدار کپی‌شده", "سرور احراز هویت", "Load Balancer", "صف کارها", "پایان", "تخصیص روی Heap", strings.Repeat("W", maxLabel)}
+	labels := []string{"", "", "پذیرش", "ارسال توکن", "timeout", "بازگشت نتیجه به کاربر"}
+	for seed := range uint64(5000) {
+		r := rand.New(rand.NewPCG(seed, 0))
+		n := minNodes + r.IntN(maxNodes-minNodes+1)
+		d := &Diagram{}
+		for i := range n {
+			d.Nodes = append(d.Nodes, Node{fmt.Sprint("n", i), words[r.IntN(len(words))], "box"})
+		}
+		add := func(a, b int) {
+			d.Edges = append(d.Edges, Edge{fmt.Sprint("e", len(d.Edges)), fmt.Sprint("n", a), fmt.Sprint("n", b), labels[r.IntN(len(labels))]})
+		}
+		for i := 1; i < n; i++ {
+			add(r.IntN(i), i)
+		}
+		for range r.IntN(maxEdges - len(d.Edges) + 1) {
+			if a, b := r.IntN(n), r.IntN(n); a != b {
+				add(a, b)
+			}
+		}
+		boxes, _, w, h := layout(d)
+		for i, a := range boxes {
+			if a.x-a.w/2 < 0 || a.x+a.w/2 > w || a.y-a.h/2 < 0 || a.y+a.h/2 > h {
+				t.Fatalf("seed %d: box %+v is outside %.0fx%.0f", seed, a, w, h)
+			}
+			for _, b := range boxes[i+1:] {
+				if math.Abs(a.x-b.x) < (a.w+b.w)/2-.5 && math.Abs(a.y-b.y) < (a.h+b.h)/2-.5 {
+					t.Fatalf("seed %d: %v overlaps %v", seed, a.label, b.label)
+				}
+			}
+		}
+	}
+}
+
+func TestSVGEscapes(t *testing.T) {
+	evil := `</text><script>x\"'&\u202e\u0000`
+	js := func(s string) string { return `"` + s + `"` }
+	spec := strings.NewReplacer(`"title":"T"`, `"title":`+js(evil), `"label":"A"`, `"label":`+js(evil), `"label":""`, `"label":`+js(evil)).Replace(small)
+	if !json.Valid([]byte(spec)) {
+		t.Fatal("bad test spec")
+	}
+	svg := mustNew(t, spec).SVG()
+	if strings.Contains(svg, "<script") || strings.ContainsAny(svg, "\u202e\x00") || strings.Contains(svg, "style=") {
+		t.Errorf("unsafe SVG:\n%s", svg)
+	}
+	texts, dec := 0, xml.NewDecoder(strings.NewReader(svg))
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("not well-formed: %v\n%s", err, svg)
+		}
+		if c, ok := tok.(xml.CharData); ok && string(c) == `</text><script>x"'&` {
+			texts++
+		}
+	}
+	if texts != 2 {
+		t.Errorf("%d of 2 labels kept their text:\n%s", texts, svg)
+	}
+}
+
+func TestSVGGolden(t *testing.T) {
+	spec, err := os.ReadFile("testdata/goroutine.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := mustNew(t, string(spec))
+	got := b.SVG() + "\n"
+	for range 5 {
+		if b.SVG()+"\n" != got {
+			t.Fatal("the same spec gave two pictures")
+		}
+	}
+	const golden = "testdata/goroutine.golden.svg"
+	if *update {
+		if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatalf("missing golden (run go test ./internal/viz -update): %v", err)
+	}
+	if got != string(want) {
+		t.Errorf("SVG changed; run with -update and look at it\n%s", got)
+	}
+}
