@@ -219,6 +219,18 @@ func TestSchemaLimits(t *testing.T) {
 			t.Errorf("trace %s: schema %v, code %v", what, c[0], c[1])
 		}
 	}
+	x := s.Defs["explorer"].Properties
+	ax, sl, cu := x["x"].Properties, x["sliders"].Items.Properties, x["curves"].Items.Properties
+	for what, c := range map[string][2]any{
+		"title": {x["title"].MaxLength, maxTitle}, "text": {x["text"].MaxLength, maxText}, "id": {x["id"].Pattern, idRe.String()},
+		"x name": {ax["name"].Pattern, idRe.String()}, "x label": {ax["label"].MaxLength, maxLabel}, "y label": {x["y_label"].MaxLength, maxLabel},
+		"sliders": {x["sliders"].MaxItems, maxSliders}, "slider name": {sl["name"].Pattern, idRe.String()}, "slider label": {sl["label"].MaxLength, maxLabel},
+		"min curves": {x["curves"].MinItems, 1}, "curves": {x["curves"].MaxItems, maxCurves}, "curve label": {cu["label"].MaxLength, maxLabel}, "formula": {cu["expr"].MaxLength, maxExpr},
+	} {
+		if c[0] != c[1] {
+			t.Errorf("explorer %s: schema %v, code %v", what, c[0], c[1])
+		}
+	}
 	for _, kind := range m["kind"].Enum {
 		if _, err := New(KindSequence, []byte(strings.Replace(smallSeq, `"kind":"request"`, `"kind":"`+kind+`"`, 1))); err != nil {
 			t.Error(err)

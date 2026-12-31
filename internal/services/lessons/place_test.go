@@ -187,6 +187,23 @@ func TestValidateBlocks(t *testing.T) {
 		t.Errorf("%d blocks, dropped %+v in\n%s", len(f), out.Dropped, out.LessonMarkdown)
 	}
 
+	// T27.9: so is a chart; one whose formula has an unknown name becomes its text.
+	explore := func(id, expr string) json.RawMessage {
+		return json.RawMessage(fmt.Sprintf(`{"id":"%s","title":"E","text":"chart","x":{"name":"n","label":"n","min":0,"max":9},"y_label":"y","sliders":[],"curves":[{"label":"a","expr":"%s"}]}`, id, expr))
+	}
+	raw, err = json.Marshal(map[string]any{"keywords": list{}, "suggestions": list{},
+		"lesson_markdown": "# درس\n\n{{viz:x1}}\n\n{{viz:x2}}", "explorers": list{explore("x1", "2*n"), explore("x2", "2*k")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err = lessons.Validate(raw, 0); err != nil {
+		t.Fatal(err)
+	}
+	if f := viz.Find([]byte(out.LessonMarkdown)); len(f) != 1 || f[0].Kind != viz.KindExplore || len(out.Dropped) != 1 ||
+		out.Dropped[0].Key != "x2" || !strings.Contains(out.LessonMarkdown, "[شکل: E] chart") {
+		t.Errorf("%d blocks, dropped %+v in\n%s", len(f), out.Dropped, out.LessonMarkdown)
+	}
+
 	// The rest of the output is as strict as before.
 	for _, raw := range []string{`{"diagrams":[]}`, `[]`, `null`, `{"lesson_markdown":"# a long lesson","keywords":[],"suggestions":[],"diagrams":[],"x":1}`,
 		`{"lesson_markdown":"\n\n{{viz:d1}}\n\n","keywords":[],"suggestions":[],"diagrams":[]}`} {

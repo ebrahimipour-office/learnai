@@ -96,6 +96,37 @@ func TestLessonPageBlocks(t *testing.T) {
 	if body = write(tr.Fence()); strings.Contains(body, "<script>") || strings.Contains(body, "<img src=x") || strings.Count(body, "&lt;script&gt;alert(1)") < 3 || !strings.Contains(body, "&lt;img src=x&gt;") {
 		t.Errorf("AI text reached the page as HTML:\n%s", body)
 	}
+	growth, err := os.ReadFile("../viz/testdata/growth.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, err := viz.New(viz.KindExplore, growth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = write(x.Fence())
+	for _, want := range []string{
+		`<figure class="viz viz-explore" id="viz-x1">`,
+		`<path class="curve k3" d="M64 `,
+		`<text class="y" x="58" y="12">۱۰٬۰۰۰</text>`,
+		`<li data-name="c" data-min="1" data-max="20" data-n="38" data-at="8">`, `<output dir="ltr">۵</output>`,
+		`<li data-name="n" data-min="1" data-max="100" data-n="99" data-at="99">`, `<output dir="ltr">۱۰۰</output>`,
+		`data-expr="c*n">۵۰۰</td>`,
+		`شرح متنی شکل`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %s in the chart:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, `style="`) {
+		t.Error("an inline style in the chart")
+	}
+	if x, err = viz.New(viz.KindExplore, []byte(strings.NewReplacer(`تعداد عضوها`, evil, `تعداد گام"`, evil+`"`, `ضریب ثابت"`, evil+`"`, `جست‌وجوی خطی"`, evil+`"`).Replace(string(growth)))); err != nil {
+		t.Fatal(err)
+	}
+	if body = write(x.Fence()); strings.Contains(body, "<script>") || strings.Count(body, "&lt;script&gt;alert(1)") != 5 {
+		t.Errorf("AI text reached the page as HTML:\n%s", body)
+	}
 	body = write(strings.Replace(b.Fence(), `"show":["new"`, `"show":["nowhere"`, 1))
 	if !strings.Contains(body, "<svg") || strings.Contains(body, `class="steps"`) {
 		t.Errorf("a bad step must leave the picture without steps:\n%s", body)

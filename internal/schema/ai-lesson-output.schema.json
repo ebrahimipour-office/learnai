@@ -4,7 +4,7 @@
   "title": "AILessonOutput",
   "type": "object",
   "additionalProperties": false,
-  "required": ["lesson_markdown", "keywords", "suggestions", "diagrams", "sequences", "traces", "checks"],
+  "required": ["lesson_markdown", "keywords", "suggestions", "diagrams", "sequences", "traces", "explorers", "checks"],
   "properties": {
     "lesson_markdown": { "type": "string", "minLength": 10 },
     "keywords": {
@@ -51,6 +51,12 @@
       "type": "array",
       "maxItems": 5,
       "items": { "$ref": "#/$defs/trace" }
+    },
+    "explorers": {
+      "description": "Charts of formulas with sliders; [] when none helps. Placed like diagrams, with ids of their own.",
+      "type": "array",
+      "maxItems": 5,
+      "items": { "$ref": "#/$defs/explorer" }
     },
     "checks": {
       "description": "Questions inside the lesson; [] when none helps. Placed like diagrams, with ids of their own.",
@@ -233,6 +239,61 @@
                   }
                 }
               }
+            }
+          }
+        }
+      }
+    },
+    "explorer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "text", "x", "y_label", "sliders", "curves"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,23}$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "text": { "description": "What the chart shows and how the sliders change it, in sentences.", "type": "string", "minLength": 1, "maxLength": 800 },
+        "x": {
+          "description": "The horizontal axis. Every curve has a finite value on all of it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "label", "min", "max"],
+          "properties": {
+            "name": { "description": "Its name in the formulas, not the name of a function.", "type": "string", "pattern": "^[a-z][a-z0-9_]{0,23}$" },
+            "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+            "min": { "type": "number" },
+            "max": { "type": "number" }
+          }
+        },
+        "y_label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "sliders": {
+          "description": "Parameters the learner changes, each used in a formula; may be empty.",
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "label", "min", "max", "step", "value"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,23}$" },
+              "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+              "min": { "type": "number" },
+              "max": { "type": "number" },
+              "step": { "description": "Above 0; at most 1000 steps from min to max.", "type": "number" },
+              "value": { "description": "Where it starts.", "type": "number" }
+            }
+          }
+        },
+        "curves": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "expr"],
+            "properties": {
+              "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+              "expr": { "description": "A formula of numbers, the names above, + - * / ^, parentheses, log2(a), ln(a), sqrt(a), exp(a), abs(a), floor(a), ceil(a), min(a,b), max(a,b).", "type": "string", "minLength": 1, "maxLength": 200 }
             }
           }
         }

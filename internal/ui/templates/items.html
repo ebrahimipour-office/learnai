@@ -73,7 +73,7 @@
 {{define "lesson-body"}}{{range .}}{{if .Question}}{{template "lesson-check" .Question}}{{else if .Block}}<figure class="viz viz-{{.Block.Kind}}" id="viz-{{.Block.Key}}">
 <figcaption><bdi dir="{{.Block.TitleDir}}">{{.Block.Title}}</bdi></figcaption>
 {{with .Block.Trace}}{{template "lesson-trace" .}}{{else}}<div class="stage">{{.HTML}}</div>
-{{end}}{{with .Block.Steps}}<ol class="steps">{{range .}}<li data-show="{{.IDs}}"><bdi dir="{{.Dir}}">{{.Text}}</bdi></li>{{end}}</ol>
+{{end}}{{with .Block.Explore}}{{template "lesson-explore" .}}{{end}}{{with .Block.Steps}}<ol class="steps">{{range .}}<li data-show="{{.IDs}}"><bdi dir="{{.Dir}}">{{.Text}}</bdi></li>{{end}}</ol>
 {{end}}<details class="alt"><summary>{{t "viz.text"}}</summary><p dir="{{.Block.TextDir}}">{{.Block.Text}}</p></details>
 </figure>
 {{else}}{{.HTML}}{{end}}{{end}}{{end}}
@@ -88,6 +88,17 @@
 {{end}}{{range .Rows}}<div class="cells" dir="ltr"><table><caption><code dir="ltr">{{.Name}}</code>{{if not .View}} <bdi>{{t "trace.empty"}}</bdi>{{end}}</caption>{{if .View}}<thead><tr>{{range $i, $c := .View}}<th scope="col">{{$i}}</th>{{end}}</tr></thead>
 <tbody><tr>{{range .View}}<td class="{{if .Marked}}marked{{end}}{{if .Changed}} changed{{end}}"><code dir="ltr">{{.Text}}</code>{{if .Changed}}<span class="sr-only"> {{t "trace.changed"}}</span>{{end}}</td>{{end}}</tr></tbody>{{end}}</table></div>
 {{end}}</li>{{end}}</ol>
+{{end}}
+
+{{/* a *viz.Explore (T27.9): what its curves are, and the values app.js puts a slider under. */}}
+{{define "lesson-explore"}}<div class="explore" data-persian="{{.RTL}}">
+<p class="note"><span>{{t "explore.x"}} <bdi dir="{{.XDir}}">{{.X.Label}}</bdi> (<code dir="ltr">{{.X.Name}}</code>)</span> <span>{{t "explore.y"}} <bdi dir="{{.YDir}}">{{.YLabel}}</bdi></span></p>
+<ul class="controls">{{range .Controls}}<li data-name="{{.Name}}" data-min="{{.Min}}" data-max="{{.Max}}" data-n="{{.N}}" data-at="{{.At}}"><span class="name"><bdi dir="{{.Dir}}">{{.Label}}</bdi> (<code dir="ltr">{{.Name}}</code>)</span>: <output dir="ltr">{{.Text}}</output></li>
+{{end}}</ul>
+<table><thead><tr><th scope="col">{{t "explore.curve"}}</th><th scope="col">{{t "trace.value"}}</th></tr></thead><tbody>
+{{range .Rows}}<tr><th scope="row"><svg class="key" viewBox="0 0 30 8" width="30" height="8" aria-hidden="true"><path class="curve k{{.K}}" d="M0 4H30"/></svg> <strong>{{.N}}</strong> <bdi dir="{{.Dir}}">{{.Label}}</bdi><br><code dir="ltr">{{.Expr}}</code></th><td dir="ltr" data-expr="{{.Expr}}">{{.Value}}</td></tr>
+{{end}}</tbody></table>
+</div>
 {{end}}
 
 {{/* the answer to a question: only that question */}}

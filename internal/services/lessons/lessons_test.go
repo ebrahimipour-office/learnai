@@ -158,7 +158,7 @@ func TestFirstLesson(t *testing.T) {
 	if n := e.count(`SELECT COUNT(*) FROM topics WHERE id = 2 AND status = 'content_ready'`); n != 1 {
 		t.Error("topic status not content_ready")
 	}
-	if n := e.count(`SELECT COUNT(*) FROM jobs WHERE skill = 'lesson-generator' AND skill_version = '1.9.0' AND model = 'm1' AND result_ref IS NOT NULL`); n != 1 {
+	if n := e.count(`SELECT COUNT(*) FROM jobs WHERE skill = 'lesson-generator' AND skill_version = '1.10.0' AND model = 'm1' AND result_ref IS NOT NULL`); n != 1 {
 		t.Error("job metadata not recorded")
 	}
 	if e.root.Exists(".app/work/1") {

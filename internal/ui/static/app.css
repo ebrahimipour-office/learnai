@@ -12,6 +12,7 @@
   --accent: #1d3fae; --accent-fg: #fff; --accent-soft: #e4eafa;
   --mark: #c8261c; /* margin line and the marking pen: scores, flags, errors */
   --danger: var(--mark); --danger-soft: #fbe9e7; --ok: #17683c; --ok-soft: #e1f2e8; --warn: #855000; --warn-soft: #fbf0dc;
+  --k1: #2f56d0; --k2: #c2410c; --k3: #0f7a5a; --k4: #9333a8; /* curves (T27.9): told apart by colour-blind eyes too, on --surface */
   --radius: 3px; --gap: 1rem; --page: min(64rem, 100% - 1.5rem); --measure: 52rem;
   --mono: ui-monospace, "Cascadia Code", Consolas, "DejaVu Sans Mono", monospace;
 }
@@ -21,6 +22,7 @@
     --bg: #1c2b27; --surface: #233630; --surface-2: #2b4039; --fg: #e8ece4; --muted: #a9b5ae; --line: #3d554c;
     --accent: #f1d77e; --accent-fg: #1c2b27; --accent-soft: #3d3f2a;
     --mark: #f5a79b; --danger-soft: #45302c; --ok: #a5e0b0; --ok-soft: #2a4534; --warn: #f0c070; --warn-soft: #473b22;
+    --k1: #338ced; --k2: #e76624; --k3: #00a888; --k4: #d28e05;
   }
 }
 :root[data-theme="dark"] {
@@ -28,6 +30,7 @@
     --bg: #1c2b27; --surface: #233630; --surface-2: #2b4039; --fg: #e8ece4; --muted: #a9b5ae; --line: #3d554c;
     --accent: #f1d77e; --accent-fg: #1c2b27; --accent-soft: #3d3f2a;
     --mark: #f5a79b; --danger-soft: #45302c; --ok: #a5e0b0; --ok-soft: #2a4534; --warn: #f0c070; --warn-soft: #473b22;
+    --k1: #338ced; --k2: #e76624; --k3: #00a888; --k4: #d28e05;
 }
 :root[data-theme="light"] { color-scheme: light; }
 
@@ -329,6 +332,33 @@ progress::-moz-progress-bar { background: var(--accent); }
   .viz-trace .line.on { background: var(--accent-soft); box-shadow: inset 4px 0 var(--accent); }
   .viz-trace .line.on::before { content: "▸ " counter(line); color: var(--fg); font-weight: 700; }
 }
+/* T27.9: a chart with sliders. Its numbers are 13px on a phone; a wider screen enlarges the drawing, not the text. */
+.viz-explore .stage svg text { font-size: 13px; fill: var(--muted); }
+.viz-explore .stage svg .y { text-anchor: end; }
+.viz-explore .stage svg .name { font-family: var(--mono); }
+.viz-explore .stage svg .tag { fill: var(--fg); font-weight: 700; }
+.viz-explore svg path { fill: none; vector-effect: non-scaling-stroke; }
+.viz-explore .ticks path { stroke: var(--line); }
+.viz-explore .axis, .viz-explore .mark { stroke: var(--muted); }
+.viz-explore .guide { stroke: var(--fg); stroke-dasharray: 2 3; }
+.viz-explore .curve { stroke: var(--k1); stroke-width: 2.25; stroke-linejoin: round; }
+.viz-explore .k2 { stroke: var(--k2); stroke-dasharray: 8 4; }
+.viz-explore .k3 { stroke: var(--k3); stroke-dasharray: 2 3; }
+.viz-explore .k4 { stroke: var(--k4); stroke-dasharray: 10 3 2 3; }
+.viz .key { display: inline-block; vertical-align: middle; }
+.viz-explore .note { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin: .5rem 0; }
+.viz-explore .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .5rem 1.5rem; margin: 0 0 .75rem; padding: 0; list-style: none; }
+.viz-explore .controls li { margin: 0; min-width: 0; }
+.viz-explore output { font-weight: 700; }
+.viz-explore input { display: block; width: 100%; height: 1.75rem; margin: 0; padding: 0; accent-color: var(--accent); }
+.viz-explore table { margin: 0; }
+.viz-explore th, .viz-explore td { padding: .2rem .6rem; }
+.viz-explore tbody th { font-weight: 400; text-align: start; }
+.viz-explore td:last-child { font-weight: 700; white-space: nowrap; }
+@media (min-width: 45rem) {
+  .viz-explore .stage svg { width: 34rem; }
+  .viz-explore .stage svg text { font-size: 8.5px; }
+}
 /* T27.7: a question inside a lesson */
 .viz-check fieldset { border: 0; padding: 0; margin: 0 0 .75rem; min-width: 0; }
 .viz-check legend { padding: 0; margin-bottom: .5rem; }
@@ -473,6 +503,7 @@ kbd { font-family: var(--mono); border: 1px solid var(--line); border-radius: va
   :root, :root[data-theme], :root:not([data-theme="light"]) {
     color-scheme: light; --bg: #fff; --surface: #fff; --surface-2: #fff; --fg: #000; --muted: #333; --line: #999;
     --accent: #000; --accent-soft: #eee; --mark: #000;
+    --k1: #2f56d0; --k2: #c2410c; --k3: #0f7a5a; --k4: #9333a8;
   }
   header, nav, form, button, .player, .skip, .qa, #flash, #job-area, .tools, .versions, .children, .next-step, main > p:first-child { display: none !important; }
   .viz-check form { display: block !important; } /* the question stays, its button does not */
@@ -482,6 +513,7 @@ kbd { font-family: var(--mono); border: 1px solid var(--line); border-radius: va
   .md > table { display: table; }
   .viz-trace pre code { width: auto; }
   .viz-trace li, .viz-trace table { break-inside: avoid; }
+  .viz-explore input { display: none; }
   h2, h3, h4 { break-after: avoid; }
   .md a[href^="http"]::after { content: " (" attr(href) ")"; font-size: .85em; overflow-wrap: anywhere; }
 }

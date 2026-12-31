@@ -200,6 +200,7 @@ func TestValidateAILessonOutput(t *testing.T) {
 		"diagrams": [],
 		"sequences": [],
 		"traces": [],
+		"explorers": [],
 		"checks": []
 	}`
 
