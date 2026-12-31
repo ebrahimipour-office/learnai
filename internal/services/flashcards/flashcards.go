@@ -139,7 +139,7 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 	if in.Schema, err = schema.GetSchemaBytes("ai-flashcards-output.schema.json"); err != nil {
 		return err
 	}
-	if in.Files["lesson.md"], err = prompt.ReadSource(s.Root, lessonRel, s.MaxSource); err != nil {
+	if in.Files["lesson.md"], err = prompt.ReadLesson(s.Root, lessonRel, s.MaxSource); err != nil {
 		return err
 	}
 	source := "lesson"

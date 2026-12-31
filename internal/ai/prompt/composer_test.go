@@ -15,6 +15,7 @@ import (
 	"learninghub/internal/ai"
 	"learninghub/internal/ai/fake"
 	"learninghub/internal/fsx"
+	"learninghub/internal/viz"
 )
 
 // realFiles lays out a base dir like a user's and returns it.
@@ -301,6 +302,37 @@ func TestIsAllowedInput(t *testing.T) {
 		if got := IsAllowedInput(tc.in); got != tc.want {
 			t.Errorf("IsAllowedInput(%q) = %v; want %v", tc.in, got, tc.want)
 		}
+	}
+}
+
+// T27.3: ReadLesson is ReadSource with pictures as text; a lesson without one is unchanged.
+func TestReadLessonPlain(t *testing.T) {
+	r := realFiles(t)
+	spec, err := os.ReadFile("../../viz/testdata/goroutine.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := viz.New(viz.KindDiagram, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const rel = "topics/01-http/lesson/lesson.md"
+	for in, want := range map[string]string{
+		"# A\n\n```go\nx := 1\n```\n":     "# A\n\n```go\nx := 1\n```\n",
+		"# A\n\n" + b.Fence() + "\nend\n": "# A\n\n" + b.Plain() + "\n\nend\n",
+	} {
+		if err := r.WriteAtomic(rel, []byte(in), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := ReadLesson(r, rel, 1<<20); err != nil || string(got) != want {
+			t.Errorf("got %q (%v), want %q", got, err, want)
+		}
+	}
+	if _, err := ReadLesson(r, rel, 5); !errors.Is(err, ai.ErrSourceTooLarge) {
+		t.Errorf("over the cap: %v", err)
+	}
+	if _, err := ReadLesson(r, "nonexistent/lesson.md", 5); !errors.Is(err, ai.ErrSourceMissing) {
+		t.Errorf("missing: %v", err)
 	}
 }
 

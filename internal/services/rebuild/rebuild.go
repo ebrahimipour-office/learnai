@@ -555,7 +555,19 @@ func (r *run) lessons(topicID int64, dir string) error {
 			return err
 		}
 		r.rep.Lessons++
-		return r.own(fid, id)
+		if err := r.own(fid, id); err != nil {
+			return err
+		}
+		md, err := r.root.ReadFile(rel)
+		if err != nil {
+			return err
+		}
+		if current {
+			if err := lessons.IndexText(r.ctx, r.tx, topicID, md); err != nil {
+				return err
+			}
+		}
+		return lessons.IndexBlocks(r.ctx, r.tx, id, md)
 	}
 	last := 0
 	for _, rel := range hist {
@@ -565,14 +577,7 @@ func (r *run) lessons(topicID int64, dir string) error {
 		last = num[rel]
 	}
 	if rel := "topics/" + dir + "/lesson/lesson.md"; r.root.Exists(rel) {
-		if err := add(rel, last+1, true); err != nil {
-			return err
-		}
-		md, err := r.root.ReadFile(rel)
-		if err != nil {
-			return err
-		}
-		return lessons.IndexText(r.ctx, r.tx, topicID, md)
+		return add(rel, last+1, true)
 	}
 	return nil
 }

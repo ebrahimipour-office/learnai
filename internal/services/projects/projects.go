@@ -103,11 +103,13 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 	if err != nil {
 		return err
 	}
-	for name, rel := range map[string]string{"lesson.md": lessonRel, "source.md": sourceRel} {
-		if rel == "" {
-			continue
+	if lessonRel != "" {
+		if in.Files["lesson.md"], err = prompt.ReadLesson(s.Root, lessonRel, s.MaxSource); err != nil {
+			return err
 		}
-		if in.Files[name], err = prompt.ReadSource(s.Root, rel, s.MaxSource); err != nil {
+	}
+	if sourceRel != "" {
+		if in.Files["source.md"], err = prompt.ReadSource(s.Root, sourceRel, s.MaxSource); err != nil {
 			return err
 		}
 	}

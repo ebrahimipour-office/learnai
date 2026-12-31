@@ -158,7 +158,7 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) error {
 	if in.Schema, err = schema.GetSchemaBytes("ai-recall-output.schema.json"); err != nil {
 		return err
 	}
-	if in.Files["lesson.md"], err = prompt.ReadSource(s.Root, lessonRel, s.MaxSource); err != nil {
+	if in.Files["lesson.md"], err = prompt.ReadLesson(s.Root, lessonRel, s.MaxSource); err != nil {
 		return err
 	}
 	if in.Files["task.json"], err = json.MarshalIndent(map[string]string{"topic": title, "language": s.Language}, "", "  "); err != nil {

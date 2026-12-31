@@ -16,6 +16,7 @@ import (
 	"learninghub/internal/fsx"
 	"learninghub/internal/services/syncsvc"
 	"learninghub/internal/store"
+	"learninghub/internal/viz"
 )
 
 type env struct {
@@ -527,6 +528,10 @@ func TestCR52_ApplyMovesRefusesConcurrentlyChangedDBRow(t *testing.T) {
 // T9.15: a lesson.md edited by hand becomes searchable at the next scan; an unchanged one is not rewritten.
 func TestScanReindexesEditedLesson(t *testing.T) {
 	e := setup(t)
+	const histRel = "topics/01-http/lesson/history/lesson.0001.md"
+	e.write(histRel, "# old\n")
+	e.exec(`INSERT INTO files (id, topic_id, kind, rel_path, sha256, size_bytes, observed_sha256) VALUES (7, 1, 'lesson', ?1, ?2, 6, ?2)`, histRel, fsx.HashString("# old\n"))
+	e.exec(`INSERT INTO lesson_versions (id, topic_id, version, file_id, keywords, is_current) VALUES (1, 1, 1, 7, '[]', 0), (2, 1, 2, 1, '[]', 1)`)
 	ctx := context.Background()
 	hits := func(phrase string) (n int) {
 		t.Helper()
@@ -547,6 +552,51 @@ func TestScanReindexesEditedLesson(t *testing.T) {
 	}
 	if hits("middleware") != 1 {
 		t.Error("edited lesson not reindexed")
+	}
+
+	// T27.3: pictures follow the file too, in a previous version as well; a broken one stops nothing.
+	spec, err := os.ReadFile("../../viz/testdata/goroutine.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := viz.New(viz.KindDiagram, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := func() (s string) {
+		t.Helper()
+		if err := e.db.Writer().QueryRow(`SELECT COALESCE(group_concat(x), '') FROM (SELECT lesson_version_id || ' ' || key AS x FROM lesson_blocks ORDER BY x)`).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	scan := func() {
+		t.Helper()
+		if _, err := e.svc.Scan(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.write(lessonRel, "# HTTP\n\n"+b.Fence()+"\n```lh-diagram\n{\"id\":\n```\n")
+	e.write(histRel, "# old gophers\n\n"+strings.Replace(b.Fence(), `"id":"d1"`, `"id":"h1"`, 1))
+	scan()
+	if got := rows(); got != "1 h1,2 d1" {
+		t.Errorf("blocks = %q", got)
+	}
+	if hits("gophers") != 0 || hits("runnable") != 1 {
+		t.Error("search text must come from the current lesson, with its picture's words")
+	}
+	e.write(lessonRel, "# HTTP\nno picture\n")
+	scan()
+	if got := rows(); got != "1 h1" {
+		t.Errorf("blocks after removing the picture = %q", got)
+	}
+
+	// A lesson job that commits between the disk read and the transaction keeps its own text and pictures.
+	e.write(lessonRel, "# HTTP\nstale words\n\n"+b.Fence())
+	syncsvc.SetBeforeCommitTx(t, func() { e.exec(`UPDATE files SET sha256 = 'new' WHERE id = 1`) })
+	scan()
+	if got := rows(); got != "1 h1" || hits("stalewords") != 0 {
+		t.Errorf("a replaced lesson was indexed from the old text: %q", got)
 	}
 }
 

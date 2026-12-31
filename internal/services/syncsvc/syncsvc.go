@@ -14,7 +14,6 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 	"syscall"
 	"time"
 
@@ -111,7 +110,11 @@ func (s *Service) Scan(ctx context.Context) (*Run, error) {
 	var seen []observed
 	rep := Report{Missing: []Item{}, Moved: []Move{}, New: []string{}, Modified: []Item{}, Skipped: []string{}}
 	var missing []row
-	reindex := map[int64][]byte{}
+	type edited struct {
+		r  row
+		md []byte
+	}
+	var reindex []edited
 	for _, r := range rows {
 		sha, size, mtime, err := s.observe(r)
 		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) { // ENOTDIR: a parent folder became a file
@@ -125,10 +128,11 @@ func (s *Service) Scan(ctx context.Context) (*Run, error) {
 		if !r.Present || sha != r.Observed || size != r.ObsSize || mtime != r.ObsMtime {
 			seen = append(seen, observed{r: r, obs: obs{sha, size, mtime}}) // unchanged rows cost no write (T13.11)
 		}
-		// T9.15: a current lesson edited by hand since the last look gets its search text refreshed.
-		if r.Kind == "lesson" && strings.HasSuffix(r.RelPath, "/lesson/lesson.md") && sha != r.Observed {
+		// A lesson edited by hand since the last look, a previous version too, gets its search text (T9.15)
+		// and pictures (T27.3) refreshed.
+		if r.Kind == "lesson" && sha != r.Observed {
 			if md, err := s.Root.ReadFile(r.RelPath); err == nil {
-				reindex[r.TopicID] = md
+				reindex = append(reindex, edited{r, md})
 			} else {
 				rep.Skipped = append(rep.Skipped, r.RelPath)
 			}
@@ -180,8 +184,23 @@ func (s *Service) Scan(ctx context.Context) (*Run, error) {
 				return err
 			}
 		}
-		for topicID, md := range reindex {
-			if err := lessons.IndexText(ctx, tx, topicID, md); err != nil {
+		for _, e := range reindex {
+			var versionID int64
+			var current bool
+			err := tx.QueryRowContext(ctx, `SELECT v.id, v.is_current FROM lesson_versions v JOIN files f ON f.id = v.file_id
+				WHERE f.id = ? AND f.rel_path = ? AND f.sha256 = ?`, e.r.FileID, e.r.RelPath, e.r.SHA).Scan(&versionID, &current)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue // a lesson job replaced the version since the scan read it, and indexed its own text
+			}
+			if err != nil {
+				return err
+			}
+			if current {
+				if err := lessons.IndexText(ctx, tx, e.r.TopicID, e.md); err != nil {
+					return err
+				}
+			}
+			if err := lessons.IndexBlocks(ctx, tx, versionID, e.md); err != nil {
 				return err
 			}
 		}

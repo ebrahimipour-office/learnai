@@ -339,9 +339,7 @@ func TestStartMigratesDisabledUsers(t *testing.T) {
 	acc.SetDisabled("u@x.org", true)
 	db := openClosed(t, m.dir(id))
 	seedWork(t, m.dir(id), db)
-	// Back to the schema before 0030.
-	mustExec(t, db.Writer(), `ALTER TABLE flashcards DROP COLUMN relearn_at`, `ALTER TABLE card_reviews DROP COLUMN relearn`,
-		fmt.Sprintf(`PRAGMA user_version = %d`, store.SchemaVersion()-1))
+	previousSchema(t, db)
 	db.Close()
 	// Today's backup exists, so the hourly backup does not open the database and migrate it by accident.
 	bk := filepath.Join(m.dir(id), ".app", "backup")

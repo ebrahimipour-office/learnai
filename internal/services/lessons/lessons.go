@@ -22,6 +22,7 @@ import (
 	"learninghub/internal/schema"
 	"learninghub/internal/services/exercises"
 	"learninghub/internal/store"
+	"learninghub/internal/viz"
 	"learninghub/skills"
 )
 
@@ -257,6 +258,7 @@ func (s *Service) input(ctx context.Context, jobID int64, t topic, p Params, cur
 		if err != nil {
 			return in, fmt.Errorf("reading current lesson: %w", err)
 		}
+		prev = viz.Plain(prev) // before the cut, which could leave half a picture
 		if s.MaxSource > 0 && int64(len(prev)) > s.MaxSource {
 			prev = []byte(strings.ToValidUTF8(string(prev[:s.MaxSource]), ""))
 		}
@@ -498,6 +500,9 @@ func (s *Service) record(ctx context.Context, j jobs.Job, skill ai.SkillRef, t t
 			if _, err := tx.ExecContext(ctx, `UPDATE lesson_versions SET is_current = 0, file_id = ? WHERE id = ?`, histID, cur.ID); err != nil {
 				return err
 			}
+			if err := IndexBlocks(ctx, tx, cur.ID, prev); err != nil { // prev may have edits no sync has seen
+				return err
+			}
 		}
 
 		verID, err := Record(ctx, tx, Version{TopicID: t.ID, Dir: t.Dir, FileID: cur.FileID, MD: md, Keywords: out.Keywords,
@@ -531,7 +536,7 @@ type Version struct {
 	Model    string
 }
 
-// Record inserts v as the next version, indexes its text and updates the topic's status. The caller has
+// Record inserts v as the next version, indexes its text and pictures and updates the topic's status. The caller has
 // already unset is_current of the version it replaces.
 func Record(ctx context.Context, tx *sql.Tx, v Version) (versionID int64, err error) {
 	sha, size := fsx.HashBytes(v.MD), len(v.MD)
@@ -560,6 +565,9 @@ func Record(ctx context.Context, tx *sql.Tx, v Version) (versionID int64, err er
 		return 0, err
 	}
 	if err := IndexText(ctx, tx, v.TopicID, v.MD); err != nil {
+		return 0, err
+	}
+	if err := IndexBlocks(ctx, tx, versionID, v.MD); err != nil {
 		return 0, err
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE topics SET status = 'content_ready', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')

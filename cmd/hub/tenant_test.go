@@ -369,9 +369,8 @@ func TestStartOpensOnlyUsersWithJobs(t *testing.T) {
 	for id, status := range map[int64]string{idle: "succeeded", queued: "queued", crashed: "running", disabled: "queued"} {
 		db := openClosed(t, m.dir(id))
 		mustExec(t, db.Writer(), `INSERT INTO jobs (kind, scope_key, status, not_before) VALUES ('lesson', 'topic:1', '`+status+`', '`+due+`')`)
-		if id == idle { // back to the schema before 0030
-			mustExec(t, db.Writer(), `ALTER TABLE flashcards DROP COLUMN relearn_at`, `ALTER TABLE card_reviews DROP COLUMN relearn`,
-				fmt.Sprintf(`PRAGMA user_version = %d`, store.SchemaVersion()-1))
+		if id == idle {
+			previousSchema(t, db)
 		}
 		db.Close()
 	}
@@ -388,4 +387,10 @@ func TestStartOpensOnlyUsersWithJobs(t *testing.T) {
 	if v, err := store.FileVersion(filepath.Join(m.dir(idle), "app.db")); err != nil || v != store.SchemaVersion() {
 		t.Errorf("idle user's schema: v%d %v", v, err)
 	}
+}
+
+// previousSchema undoes the newest migration (0031), as if an older hub had made db. Change it with each migration.
+func previousSchema(t *testing.T, db *store.DB) {
+	t.Helper()
+	mustExec(t, db.Writer(), `DROP TABLE lesson_blocks`, fmt.Sprintf(`PRAGMA user_version = %d`, store.SchemaVersion()-1))
 }

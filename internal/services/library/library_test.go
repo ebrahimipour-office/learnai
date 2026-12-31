@@ -30,6 +30,7 @@ import (
 	"learninghub/internal/services/roadmaps"
 	"learninghub/internal/services/syncsvc"
 	"learninghub/internal/store"
+	"learninghub/internal/viz"
 	"learninghub/skills"
 )
 
@@ -211,7 +212,15 @@ func publisher(t testing.TB) *user {
 
 	u.lesson("Types", "old "+marker) // replaced below: only the current version is shared
 	u.lesson("Types", "# Types\n\nabout types")
-	u.lesson("HTTP", "# HTTP\n\nabout http")
+	spec, err := os.ReadFile("../../viz/testdata/goroutine.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pic, err := viz.New(viz.KindDiagram, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.lesson("HTTP", "# HTTP\n\nabout http\n\n"+pic.Fence())
 	u.lesson("Loops", "# Loops\n\nabout loops")
 	u.set("Types")
 	u.set("Types") // v2 is current
@@ -361,6 +370,12 @@ func TestShareAndAdd(t *testing.T) {
 	}
 	if n := b.str(`SELECT COUNT(*) FROM lesson_fts`); n != "3" {
 		t.Errorf("%s lessons are searchable, want 3", n)
+	}
+	// T27.3: the pictures of a shared lesson are recorded for the user who adds it.
+	const blocks = `SELECT group_concat(t.title || ' ' || b.key || ' ' || b.spec_sha256) FROM lesson_blocks b
+		JOIN lesson_versions v ON v.id = b.lesson_version_id JOIN topics t ON t.id = v.topic_id`
+	if got := b.str(blocks); !strings.HasPrefix(got, "HTTP d1 ") || got != a.str(blocks) {
+		t.Errorf("blocks %q, want %q", got, a.str(blocks))
 	}
 	noMarker(t, b.dir)
 

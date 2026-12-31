@@ -224,7 +224,8 @@ func TestRegenerate(t *testing.T) {
 
 func TestDBFailureRestoresFiles(t *testing.T) {
 	e := setup(t)
-	e.run(output("# v1 lesson", "a"), `{}`)
+	b := block(t)
+	e.run(output("# v1 lesson\n\n"+b.Fence(), "a"), `{}`)
 	v1 := e.read(lessonRel)
 	if _, err := e.db.Writer().Exec(`CREATE TRIGGER boom BEFORE INSERT ON lesson_versions WHEN NEW.version = 2
 		BEGIN SELECT RAISE(ABORT, 'boom'); END`); err != nil {
@@ -241,6 +242,21 @@ func TestDBFailureRestoresFiles(t *testing.T) {
 	}
 	if n := e.count(`SELECT COUNT(*) FROM lesson_versions WHERE is_current = 1 AND version = 1`); n != 1 {
 		t.Error("v1 no longer current")
+	}
+
+	// A picture that cannot be stored undoes the whole version too (T27.3).
+	if _, err := e.db.Writer().Exec(`DROP TRIGGER boom; CREATE TRIGGER boom BEFORE INSERT ON lesson_blocks WHEN NEW.key = 'd2'
+		BEGIN SELECT RAISE(ABORT, 'boom'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := e.run(output("# v2 lesson\n\n"+withKey(b, "d2"), "b"), `{"confirm_regenerate":true}`); st != "failed" {
+		t.Fatalf("status %s", st)
+	}
+	if e.read(lessonRel) != v1 || e.root.Exists(histRel) {
+		t.Error("files not restored after a failed picture")
+	}
+	if got := e.blocks(); got != "v1 1 d1" {
+		t.Errorf("blocks = %q, want those of v1", got)
 	}
 
 	// A first lesson whose transaction fails leaves no lesson.md.
