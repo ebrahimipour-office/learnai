@@ -40,7 +40,7 @@ document.addEventListener("click", async (ev) => {
 
 // T9.11: a copy button before each rendered code block, on load and after htmx swaps.
 function addCodeButtons(root) {
-  for (const wide of root.querySelectorAll(".viz .stage:has(svg.wide)")) wide.tabIndex = 0; // scrolls, also from the keyboard
+  for (const wide of root.querySelectorAll(".viz .stage:has(svg.wide), .viz .cells")) wide.tabIndex = 0; // scrolls, also from the keyboard
   for (const pre of root.querySelectorAll(".md pre")) {
     pre.tabIndex = 0; // CR-153: a wide block scrolls, also from the keyboard
     if (pre.previousElementSibling?.classList.contains("copy-code")) continue;
@@ -121,7 +121,7 @@ function addPlayers(root) {
         show(at + 1);
         if (at < steps.length - 1) wait();
         else stop();
-      }, 1500 + 60 * steps[at].textContent.length);
+      }, 1500 + 60 * (steps[at].querySelector(".say") ?? steps[at]).textContent.length);
     };
     const prev = button(t("js.step.prev"), () => { stop(); show(at - 1); });
     const next = button(t("js.step.next"), () => { stop(); show(at + 1); });

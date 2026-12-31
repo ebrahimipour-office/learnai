@@ -72,11 +72,23 @@
 {{/* a lesson: []lessonPart. No spaces around the parts, so a lesson without pictures is exactly its HTML. */}}
 {{define "lesson-body"}}{{range .}}{{if .Question}}{{template "lesson-check" .Question}}{{else if .Block}}<figure class="viz viz-{{.Block.Kind}}" id="viz-{{.Block.Key}}">
 <figcaption><bdi dir="{{.Block.TitleDir}}">{{.Block.Title}}</bdi></figcaption>
-<div class="stage">{{.HTML}}</div>
-{{with .Block.Steps}}<ol class="steps">{{range .}}<li data-show="{{.IDs}}"><bdi dir="{{.Dir}}">{{.Text}}</bdi></li>{{end}}</ol>
+{{with .Block.Trace}}{{template "lesson-trace" .}}{{else}}<div class="stage">{{.HTML}}</div>
+{{end}}{{with .Block.Steps}}<ol class="steps">{{range .}}<li data-show="{{.IDs}}"><bdi dir="{{.Dir}}">{{.Text}}</bdi></li>{{end}}</ol>
 {{end}}<details class="alt"><summary>{{t "viz.text"}}</summary><p dir="{{.Block.TextDir}}">{{.Block.Text}}</p></details>
 </figure>
 {{else}}{{.HTML}}{{end}}{{end}}{{end}}
+
+{{/* a *viz.Trace (T27.8). The line numbers are CSS, so the copy button copies the code alone. Each line keeps its \n. */}}
+{{define "lesson-trace"}}<p class="note"><bdi dir="ltr">{{.Language}}</bdi></p>
+<div class="stage"><pre dir="ltr"><code dir="ltr">{{range .Lines}}<span class="line" data-id="{{.N}}">{{.Text}}{{"\n"}}</span>{{end}}</code></pre></div>
+<ol class="steps">{{range .Steps}}<li data-show="{{.Line}}"><p class="say"><strong>{{th "trace.line" (fa .Line)}}</strong> <bdi dir="{{.Dir}}">{{.Text}}</bdi></p>
+{{with .Vars}}<table class="vars"><thead><tr><th scope="col">{{t "trace.var"}}</th><th scope="col">{{t "trace.value"}}</th></tr></thead><tbody>
+{{range .}}<tr><th scope="row"><code dir="ltr">{{.Name}}</code></th><td{{if .Changed}} class="changed"{{end}}><code dir="ltr">{{.Value}}</code>{{if .Changed}} <span class="sr-only">{{t "trace.changed"}}</span>{{end}}</td></tr>
+{{end}}</tbody></table>
+{{end}}{{range .Rows}}<div class="cells" dir="ltr"><table><caption><code dir="ltr">{{.Name}}</code>{{if not .View}} <bdi>{{t "trace.empty"}}</bdi>{{end}}</caption>{{if .View}}<thead><tr>{{range $i, $c := .View}}<th scope="col">{{$i}}</th>{{end}}</tr></thead>
+<tbody><tr>{{range .View}}<td class="{{if .Marked}}marked{{end}}{{if .Changed}} changed{{end}}"><code dir="ltr">{{.Text}}</code>{{if .Changed}}<span class="sr-only"> {{t "trace.changed"}}</span>{{end}}</td>{{end}}</tr></tbody>{{end}}</table></div>
+{{end}}</li>{{end}}</ol>
+{{end}}
 
 {{/* the answer to a question: only that question */}}
 {{define "lesson-check-swap"}}{{template "lesson-body" .Parts}}{{end}}

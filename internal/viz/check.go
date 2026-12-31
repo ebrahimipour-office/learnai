@@ -86,13 +86,16 @@ func (c *Check) plain() string {
 	return c.Question + " (" + strings.Join(o, " | ") + ")"
 }
 
-// cleanCode is clean for code: it keeps lines and indentation.
-func cleanCode(s string) string {
+// cleanCode is codeText without blank lines at the start.
+func cleanCode(s string) string { return strings.TrimLeft(codeText(s), "\n") }
+
+// codeText is clean for code: it keeps lines and indentation.
+func codeText(s string) string {
 	s = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) && r != '\n' && r != '\t' {
 			return -1
 		}
 		return r
 	}, bidi.Strip(s))
-	return strings.TrimRight(strings.TrimLeft(s, "\n"), " \t\n")
+	return strings.TrimRight(s, " \t\n")
 }

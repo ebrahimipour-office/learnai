@@ -31,6 +31,7 @@ type Dropped struct {
 var blockArrays = []struct{ field, kind string }{
 	{"diagrams", viz.KindDiagram},
 	{"sequences", viz.KindSequence},
+	{"traces", viz.KindTrace},
 	{"checks", viz.KindCheck},
 }
 
