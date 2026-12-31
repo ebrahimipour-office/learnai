@@ -24,7 +24,7 @@ const (
 	evil     = `<script>alert(1)</script><img src=x onerror=alert(1)>`
 	topicURL = "/courses/1/topics/1"
 	// T27.2: the admin sees the pictures of a lesson too.
-	lessonDiagram = "```lh-diagram\n" + `{"id":"d1","title":"T","text":"X","nodes":[{"id":"a","label":"A","style":"box"},{"id":"b","label":"B","style":"box"}],"edges":[]}` + "\n```\n"
+	lessonDiagram = "```lh-diagram\n" + `{"id":"d1","title":"T","text":"X","nodes":[{"id":"a","label":"A","style":"box"},{"id":"b","label":"B","style":"box"}],"edges":[],"steps":[{"show":["a"],"text":"S"}]}` + "\n```\n"
 )
 
 // topicTabs is every tab of topic 1 with something chosen on it.
@@ -156,7 +156,7 @@ func TestAdminTopicPage(t *testing.T) {
 	}
 
 	p := boss.page(base)
-	has(t, "lesson", p, "LESSON-NOW", `id="viz-d1"`, "<svg ", i18n.T("en", "admin.view.bar", "u@x.org"), `href="`+base+`?v=1"`)
+	has(t, "lesson", p, "LESSON-NOW", `id="viz-d1"`, "<svg ", `<ol class="steps"><li data-show=`, i18n.T("en", "admin.view.bar", "u@x.org"), `href="`+base+`?v=1"`)
 	lacks(t, "lesson", p, "LESSON-OLD")
 	has(t, "old lesson", boss.page(base+"?v=1"), "LESSON-OLD")
 	has(t, "source", boss.page(base+"/source"), "SOURCE")

@@ -9,13 +9,18 @@ import (
 	"unicode"
 )
 
-// svgText writes one label. Its direction comes from the whole label, not from the first letter of each line:
-// "Goroutineهای زیاد" is Persian that opens with a Latin word.
-func svgText(b *strings.Builder, x, y, lh float64, lines []string, class string) {
-	dir := "ltr"
-	if strings.ContainsFunc(strings.Join(lines, ""), func(r rune) bool { return unicode.In(r, unicode.Arabic, unicode.Hebrew) && unicode.IsLetter(r) }) {
-		dir = "rtl"
+// Dir is the direction of s by all its letters. dir="auto" goes by the first one, and "Goroutineهای زیاد" is
+// Persian that opens with a Latin word.
+func Dir(s string) string {
+	if strings.ContainsFunc(s, func(r rune) bool { return unicode.In(r, unicode.Arabic, unicode.Hebrew) && unicode.IsLetter(r) }) {
+		return "rtl"
 	}
+	return "ltr"
+}
+
+// svgText writes one label; all its lines have the direction of the whole label.
+func svgText(b *strings.Builder, x, y, lh float64, lines []string, class string) {
+	dir := Dir(strings.Join(lines, ""))
 	y0 := y - float64(len(lines)-1)*lh/2
 	for i, l := range lines {
 		fmt.Fprintf(b, `<text x="%.1f" y="%.1f" direction="%s" class="%s">%s</text>`, x, y0+float64(i)*lh, dir, class, html.EscapeString(l))

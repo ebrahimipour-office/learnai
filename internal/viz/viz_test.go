@@ -118,6 +118,37 @@ func TestCheckDiagram(t *testing.T) {
 	}
 }
 
+// A bad step costs the picture its steps, never the picture.
+func TestCheckSteps(t *testing.T) {
+	with := func(steps string) string { return strings.TrimSuffix(small, "}") + `,"steps":` + steps + `}` }
+	step := func(show, text string) string { return `{"show":` + show + `,"text":"` + text + `"}` }
+	good := step(`["a","e1","b"]`, "one\\n two\\u202e")
+	b := mustNew(t, with(`[`+good+`,`+step(`["b"]`, strings.Repeat("ب", maxStepText))+`]`))
+	if len(b.Steps) != 2 || b.StepsErr != nil || b.Steps[0].IDs() != "a e1 b" || b.Steps[0].Text != "one two" {
+		t.Errorf("steps %+v, err %v", b.Steps, b.StepsErr)
+	}
+	mustNew(t, with(`[`+strings.Repeat(good+",", maxSteps-1)+good+`]`))
+	for _, spec := range []string{small, with(`[]`), with(`null`)} {
+		if b := mustNew(t, spec); len(b.Steps) > 0 || b.StepsErr != nil {
+			t.Errorf("%s: steps %+v, err %v", spec, b.Steps, b.StepsErr)
+		}
+	}
+	for name, steps := range map[string]string{
+		"unknown id": `[` + good + `,` + step(`["a","zz"]`, "x") + `]`,
+		"shows none": `[` + step(`[]`, "x") + `]`,
+		"no text":    `[` + step(`["a"]`, " ") + `]`,
+		"long text":  `[` + step(`["a"]`, strings.Repeat("t", maxStepText+1)) + `]`,
+		"too many":   `[` + strings.Repeat(good+",", maxSteps) + good + `]`,
+		"wrong type": `[` + step(`"a"`, "x") + `]`,
+		"no array":   `"a"`,
+	} {
+		b := mustNew(t, with(steps))
+		if b.Steps != nil || !errors.Is(b.StepsErr, ErrInvalid) || b.SVG() == "" {
+			t.Errorf("%s: steps %+v, err %v", name, b.Steps, b.StepsErr)
+		}
+	}
+}
+
 // The AI is told the limits that New applies (T27.4).
 func TestSchemaLimits(t *testing.T) {
 	raw, err := schema.GetSchemaBytes("ai-lesson-output.schema.json")
@@ -138,11 +169,12 @@ func TestSchemaLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := s.Defs["diagram"].Properties
-	n, e := d["nodes"].Items.Properties, d["edges"].Items.Properties
+	n, e, st := d["nodes"].Items.Properties, d["edges"].Items.Properties, d["steps"].Items.Properties
 	for what, c := range map[string][2]any{
 		"title": {d["title"].MaxLength, maxTitle}, "text": {d["text"].MaxLength, maxText},
 		"min nodes": {d["nodes"].MinItems, minNodes}, "max nodes": {d["nodes"].MaxItems, maxNodes}, "edges": {d["edges"].MaxItems, maxEdges},
 		"node label": {n["label"].MaxLength, maxLabel}, "edge label": {e["label"].MaxLength, maxLabel},
+		"steps": {d["steps"].MaxItems, maxSteps}, "step text": {st["text"].MaxLength, maxStepText}, "step show": {st["show"].MinItems, 1},
 		"id": {d["id"].Pattern, idRe.String()}, "node id": {n["id"].Pattern, idRe.String()}, "edge id": {e["id"].Pattern, idRe.String()},
 	} {
 		if c[0] != c[1] {

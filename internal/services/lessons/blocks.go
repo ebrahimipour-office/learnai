@@ -19,6 +19,7 @@ const (
 )
 
 // Dropped is a picture of the AI output that the lesson does not show; its text stands in for it when it has one.
+// A picture that lost only its steps is listed too.
 type Dropped struct {
 	Key    string `json:"key"`
 	Reason string `json:"reason"`
@@ -99,6 +100,9 @@ func placeBlocks(md string, diagrams json.RawMessage) (string, []Dropped) {
 			drawn++
 			size += len(p.Spec)
 			s = p.Fence()
+			if p.StepsErr != nil {
+				drop(p.Key, "drawn without its steps: "+p.StepsErr.Error())
+			}
 		}
 		if s == "" {
 			b := p.Block

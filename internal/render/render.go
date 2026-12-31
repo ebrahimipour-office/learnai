@@ -97,7 +97,7 @@ func Lesson(src []byte) []Part {
 			if f.Title != "" {
 				h = "<strong>" + template.HTMLEscapeString(f.Title) + "</strong><br>" + h
 			}
-			parts = append(parts, Part{HTML: template.HTML(`<p dir="auto">` + h + "</p>\n")})
+			parts = append(parts, Part{HTML: template.HTML(`<p dir="` + f.TextDir() + `">` + h + "</p>\n")})
 		}
 	}
 	if doc.HasChildren() || len(parts) == 0 {

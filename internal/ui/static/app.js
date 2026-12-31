@@ -99,11 +99,71 @@ function highlight(root, q) {
   }
   return first;
 }
+// T27.5: the steps of a picture, one at a time. Without JavaScript and on paper they stay a numbered list.
+// Every step is in the list from the start and the CSS shows the current one, so the page does not jump.
+function addPlayers(root) {
+  for (const list of root.querySelectorAll(".viz .steps")) {
+    if (list.classList.contains("one")) continue;
+    const fig = list.closest(".viz"), stage = fig.querySelector(".stage");
+    const steps = [...list.children], parts = [...fig.querySelectorAll("[data-id]")];
+    const fa = (n) => n.toLocaleString(document.documentElement.lang);
+    const button = (label, act) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.addEventListener("click", act);
+      return b;
+    };
+    let at = 0, timer = 0;
+    const show = (i) => {
+      at = Math.min(Math.max(i, 0), steps.length - 1);
+      steps.forEach((s, k) => s.classList.toggle("now", k === at));
+      const ids = steps[at].dataset.show.split(" ");
+      const on = parts.filter((p) => p.classList.toggle("on", ids.includes(p.dataset.id))).map((p) => p.getBoundingClientRect());
+      const box = stage.getBoundingClientRect(); // a wide picture scrolls to the step, inside its own frame
+      if (on.length) stage.scrollLeft += (Math.min(...on.map((r) => r.left)) + Math.max(...on.map((r) => r.right)) - box.left - box.right) / 2;
+      count.textContent = t("js.step.count").replace("%s", fa(at + 1)).replace("%s", fa(steps.length));
+      prev.setAttribute("aria-disabled", at === 0); // not disabled: that would drop the keyboard focus
+      next.setAttribute("aria-disabled", at === steps.length - 1);
+    };
+    const stop = () => {
+      clearTimeout(timer);
+      timer = 0;
+      play.textContent = t("js.step.play");
+    };
+    const wait = () => { // long enough to read the step
+      timer = setTimeout(() => {
+        show(at + 1);
+        if (at < steps.length - 1) wait();
+        else stop();
+      }, 1500 + 60 * steps[at].textContent.length);
+    };
+    const prev = button(t("js.step.prev"), () => { stop(); show(at - 1); });
+    const next = button(t("js.step.next"), () => { stop(); show(at + 1); });
+    const play = button(t("js.step.play"), () => {
+      if (timer) return stop();
+      if (at === steps.length - 1) show(0);
+      play.textContent = t("js.step.stop");
+      wait();
+    });
+    const count = document.createElement("span");
+    const bar = document.createElement("div");
+    bar.className = "player";
+    bar.append(prev, play, next, count);
+    if (steps.length < 2) play.hidden = true;
+    list.before(bar);
+    list.classList.add("one");
+    list.setAttribute("aria-live", "polite");
+    document.addEventListener("visibilitychange", () => { if (document.hidden && timer) stop(); });
+    show(steps.findIndex((s) => s.querySelector("mark"))); // the step a search found, else the first
+  }
+}
 const articles = document.querySelectorAll("article.md");
 if (articles.length) {
   const q = new URLSearchParams(location.search).get("q");
   let first = null;
   for (const a of articles) first = highlight(a, q) || first;
+  addPlayers(document); // after the marks, before the scroll: it changes the height
   first?.scrollIntoView({ block: "center" });
 }
 addCodeButtons(document);

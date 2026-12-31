@@ -48,6 +48,10 @@ type Block struct {
 	Text   string // the whole picture in sentences: stands in for it wherever it cannot be drawn
 	Spec   []byte // compact JSON
 	SHA256 string // of Spec
+	Steps  []Step // in order; nil when there are none or one of them breaks a rule
+
+	// StepsErr is why Steps is nil although the spec has some. The picture is still drawn.
+	StepsErr error
 
 	diagram *Diagram
 }
@@ -82,12 +86,18 @@ func New(kind string, spec []byte) (Block, error) {
 	}
 	switch kind {
 	case KindDiagram:
-		b.diagram, err = parseDiagram(b.Spec)
+		if b.diagram, err = parseDiagram(b.Spec); err == nil {
+			b.Steps, b.StepsErr = parseSteps(b.Spec, b.diagram.ids())
+		}
 	default:
 		err = invalid("unknown kind %q", kind)
 	}
 	return b, err
 }
+
+// TitleDir and TextDir are for the dir attribute.
+func (b Block) TitleDir() string { return Dir(b.Title) }
+func (b Block) TextDir() string  { return Dir(b.Text) }
 
 // SVG draws the block; "" when it did not pass New. Every text of the block is escaped in it.
 func (b Block) SVG() string {

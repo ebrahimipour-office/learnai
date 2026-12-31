@@ -37,7 +37,7 @@ func TestLessonBlockXSS(t *testing.T) {
 	bad := strings.Replace(diagram, `"to":"b"`, `"to":"zz"`, 1)
 	for name, c := range map[string]struct{ src, want string }{
 		"drawn":        {diagram, "&lt;script&gt;B"},
-		"bad block":    {bad, `<p dir="auto"><strong>T &lt;b&gt;</strong><br>X &lt;i&gt;</p>`},
+		"bad block":    {bad, `<p dir="ltr"><strong>T &lt;b&gt;</strong><br>X &lt;i&gt;</p>`},
 		"unknown kind": {strings.Replace(diagram, "lh-diagram", "lh-new", 1), "X &lt;i&gt;"},
 		"broken JSON":  {"a\n\n```lh-diagram\n{<script>\n```\n", "a"},
 	} {

@@ -1,7 +1,10 @@
 package httpserver_test
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -39,14 +42,94 @@ func TestLessonPageBlocks(t *testing.T) {
 		return e.get("/topics/1").Body.String()
 	}
 	body := write(b.Fence())
-	if !regexp.MustCompile(`(?s)پیش</h3>.*<figure class="viz viz-diagram" id="viz-d1">.*<figcaption><bdi>حالت‌های.*<svg .*شرح متنی شکل.*</figure>.*پس</h3>`).MatchString(body) {
+	if !regexp.MustCompile(`(?s)پیش</h3>.*<figure class="viz viz-diagram" id="viz-d1">.*<figcaption><bdi dir="rtl">حالت‌های.*<svg .*شرح متنی شکل.*</figure>.*پس</h3>`).MatchString(body) {
 		t.Errorf("no picture between the headings:\n%s", body)
 	}
 	if strings.Contains(body, "lh-diagram") || strings.Contains(body, `style="`) {
 		t.Error("the page shows JSON or uses an inline style")
 	}
+	if n := strings.Count(body, "<li data-show="); n != 5 || !strings.Contains(body, `<ol class="steps"><li data-show="new e1 runnable"><bdi dir="rtl">با دستور go`) ||
+		!strings.Contains(body, `<bdi dir="rtl">goroutine از یک`) || !strings.Contains(body, `<p dir="rtl">goroutine پس از`) {
+		t.Errorf("%d steps in the page, want 5:\n%s", n, body)
+	}
+	body = write(strings.Replace(b.Fence(), `"show":["new"`, `"show":["nowhere"`, 1))
+	if !strings.Contains(body, "<svg") || strings.Contains(body, `class="steps"`) {
+		t.Errorf("a bad step must leave the picture without steps:\n%s", body)
+	}
 	body = write(strings.Replace(b.Fence(), `"to":"dead"`, `"to":"nowhere"`, 1))
 	if strings.Contains(body, "<figure") || !strings.Contains(body, b.Text) || !strings.Contains(body, "پس</h3>") {
 		t.Errorf("a broken block must become its text:\n%s", body)
+	}
+}
+
+// T27.5: app.js turns the list of steps into previous, play, next. Playing never starts by itself, and ends on the
+// last step, on any other button and when the page is hidden.
+func TestStepPlayer(t *testing.T) {
+	nodePath, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not available on host; skipping node DOM test")
+	}
+	e := newEnv(t)
+	appJS := e.do(httptest.NewRequest(http.MethodGet, "/static/app.js", nil)).Body.String()
+	script := `
+const assert = require("assert");
+function el(props = {}) {
+  const cls = new Set(), on = {};
+  return { dataset: {}, attrs: {}, children: [], textContent: "", tag: "", scrollLeft: 0, on,
+    classList: { contains: (c) => cls.has(c), add: (c) => cls.add(c), toggle: (c, v) => (v ? cls.add(c) : cls.delete(c), v) },
+    addEventListener(k, f) { on[k] = f; }, setAttribute(k, v) { this.attrs[k] = String(v); },
+    append(...x) { this.children.push(...x); }, before(x) { this.prev = x; },
+    querySelector: () => null, querySelectorAll: () => [],
+    getBoundingClientRect: () => ({ left: 0, right: 100 }), ...props };
+}
+function run(shows, marked = -1) {
+  const steps = shows.map((s, i) => el({ dataset: { show: s }, textContent: "x".repeat(10), querySelector: (q) => (q === "mark" && i === marked ? {} : null) }));
+  const parts = ["a", "e1", "b"].map((id, i) => el({ dataset: { id }, getBoundingClientRect: () => ({ left: 200 * i, right: 200 * i + 100 }) }));
+  const stage = el();
+  const fig = el({ querySelector: (q) => (q === ".stage" ? stage : null), querySelectorAll: (q) => (q === "[data-id]" ? parts : []) });
+  const list = el({ children: steps, closest: () => fig });
+  const on = {}, timers = [];
+  const article = el();
+  const document = { hidden: false, documentElement: { lang: "fa" }, getElementById: (id) => (id === "i18n" ? { textContent: process.argv[2] } : null),
+    addEventListener(k, f) { (on[k] ??= []).push(f); }, querySelector: () => null, createElement: () => el(), body: el(),
+    querySelectorAll: (q) => (q === "article.md" ? [article] : q === ".viz .steps" ? [list] : []), createTreeWalker: () => ({ nextNode: () => null }) };
+  new Function("document", "location", "localStorage", "setTimeout", "clearTimeout", process.argv[1])(
+    document, { search: "" }, { getItem: () => null }, (f, ms) => timers.push({ f, ms }), (n) => { if (n) timers[n - 1] = null; });
+  const [prev, play, next, count] = list.prev.children;
+  const lit = () => parts.filter((p) => p.classList.contains("on")).map((p) => p.dataset.id).join(" ");
+  const now = () => steps.map((s, i) => (s.classList.contains("now") ? i : "")).join("");
+  const live = () => timers.filter(Boolean);
+  const tick = () => { const i = timers.findIndex(Boolean), x = timers[i]; timers[i] = null; x.f(); return x.ms; };
+  return { list, stage, prev, play, next, count, lit, now, live, tick, document, hide() { document.hidden = true; for (const f of on.visibilitychange) f(); } };
+}
+let p = run(["a e1", "b", "e1 b"]);
+assert.deepStrictEqual([p.now(), p.lit(), p.count.textContent, p.live().length], ["0", "a e1", "گام ۱ از ۳", 0]);
+assert.strictEqual(p.list.attrs["aria-live"], "polite");
+assert.strictEqual(p.stage.scrollLeft, 100); // a and e1 span 0-300, the frame 0-100
+assert.deepStrictEqual([p.prev.type, p.prev.attrs["aria-disabled"], p.next.attrs["aria-disabled"]], ["button", "true", "false"]);
+p.prev.on.click();
+assert.strictEqual(p.now(), "0");
+p.next.on.click(); p.next.on.click(); p.next.on.click();
+assert.deepStrictEqual([p.now(), p.lit(), p.next.attrs["aria-disabled"]], ["2", "e1 b", "true"]);
+p.play.on.click(); // from the last step: again from the first
+assert.deepStrictEqual([p.now(), p.play.textContent, p.live().length], ["0", "توقف", 1]);
+assert.strictEqual(p.tick(), 2100);
+p.tick();
+assert.deepStrictEqual([p.now(), p.play.textContent, p.live().length], ["2", "پخش", 0]);
+for (const end of ["play", "prev", "next"]) {
+  p = run(["a", "b", "e1"]);
+  p.play.on.click();
+  p[end].on.click();
+  assert.deepStrictEqual([p.play.textContent, p.live().length], ["پخش", 0], end);
+}
+p = run(["a", "b", "e1"]);
+p.play.on.click();
+p.hide();
+assert.deepStrictEqual([p.now(), p.play.textContent, p.live().length], ["0", "پخش", 0]);
+assert.strictEqual(run(["a", "b", "e1"], 1).now(), "1"); // a search opens its own step
+assert.strictEqual(run(["a"]).play.hidden, true);
+`
+	if out, err := exec.Command(nodePath, "-e", script, appJS, faCatalogJSON(t)).CombinedOutput(); err != nil {
+		t.Fatalf("node step player test failed (%v): %s", err, out)
 	}
 }
