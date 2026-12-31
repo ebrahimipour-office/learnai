@@ -32,6 +32,7 @@ var blockArrays = []struct{ field, kind string }{
 	{"diagrams", viz.KindDiagram},
 	{"sequences", viz.KindSequence},
 	{"traces", viz.KindTrace},
+	{"explorers", viz.KindExplore},
 	{"checks", viz.KindCheck},
 }
 

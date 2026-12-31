@@ -560,7 +560,7 @@ function run(stored, blocked, openRoadmaps, filtered) {
   if (r.roadmaps.some((d) => d.open) || !r.groups.every((d) => d.open)) process.exit(8);
 })().catch((e) => { console.error(e); process.exit(9); });
 `
-	if out, err := exec.Command(nodePath, "-e", script, appJS, faCatalogJSON(t)).CombinedOutput(); err != nil {
+	if out, err := nodeCommand(t, nodePath, script, appJS, faCatalogJSON(t)).CombinedOutput(); err != nil {
 		t.Fatalf("node groups test failed (%v): %s", err, out)
 	}
 }
@@ -863,7 +863,7 @@ if (r.grades.join() !== 'button[value="3"]') process.exit(19); // one grade per 
 r = run({ q: "" }); r.card.open = true;
 if (r.key("Digit1", { shiftKey: true }) || r.key("Digit1", { ctrlKey: true }) || r.grades.length) process.exit(20);
 `
-	if out, err := exec.Command(nodePath, "-e", script, appJS, faCatalogJSON(t)).CombinedOutput(); err != nil {
+	if out, err := nodeCommand(t, nodePath, script, appJS, faCatalogJSON(t)).CombinedOutput(); err != nil {
 		t.Fatalf("node highlight/shortcut test failed (%v): %s", err, out)
 	}
 }
@@ -1030,7 +1030,7 @@ async function run() {
 }
 run();
 `
-	cmd := exec.Command(nodePath, "-e", script, appJS, faCatalogJSON(t))
+	cmd := nodeCommand(t, nodePath, script, appJS, faCatalogJSON(t))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("node DOM regression test failed (exit code %v): %s", err, string(out))
@@ -1067,7 +1067,7 @@ new Function("document", "navigator", "clearTimeout", "setTimeout", code)(docume
   process.exit(0);
 })();
 `
-	if out, err := exec.Command(nodePath, "-e", script, appJS).CombinedOutput(); err != nil {
+	if out, err := nodeCommand(t, nodePath, script, appJS).CombinedOutput(); err != nil {
 		t.Fatalf("node bad-catalog test failed (%v): %s", err, out)
 	}
 }
@@ -1126,7 +1126,7 @@ fn(document, navigator, () => {}, () => 1, () => ({}));
   process.exit(0);
 })();
 `
-	if out, err := exec.Command(nodePath, "-e", script, appJS, faCatalogJSON(t)).CombinedOutput(); err != nil {
+	if out, err := nodeCommand(t, nodePath, script, appJS, faCatalogJSON(t)).CombinedOutput(); err != nil {
 		t.Fatalf("node DOM test failed (%v): %s", err, out)
 	}
 }
@@ -1194,7 +1194,7 @@ for (const cat of [null, "{not json"]) {
   if (r.attrs["data-theme"] !== "light") process.exit(9);
 }
 `
-	if out, err := exec.Command(nodePath, "-e", script, rec.Body.String(), faCatalogJSON(t)).CombinedOutput(); err != nil {
+	if out, err := nodeCommand(t, nodePath, script, rec.Body.String(), faCatalogJSON(t)).CombinedOutput(); err != nil {
 		t.Fatalf("node theme test failed (%v): %s", err, out)
 	}
 }

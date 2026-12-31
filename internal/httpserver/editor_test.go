@@ -283,7 +283,7 @@ kept.other = "stays";
 p.submit({ getAttribute: () => "/logout", contains: () => false });
 assert.deepEqual(Object.keys(kept), ["other"], "signed out");
 `
-	if out, err := exec.Command(node, "-e", script, appJS).CombinedOutput(); err != nil {
+	if out, err := nodeCommand(t, node, script, appJS).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 }

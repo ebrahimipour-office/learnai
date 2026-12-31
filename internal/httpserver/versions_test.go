@@ -132,7 +132,7 @@ click("[data-put-version]");
 assert.deepEqual(cmds, [["insertText", [0, 7], "old\n"]]);
 assert(errors.hidden, "the errors were about the replaced text");
 `
-	if out, err := exec.Command(node, "-e", script, string(js)).CombinedOutput(); err != nil {
+	if out, err := nodeCommand(t, node, script, string(js)).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 }

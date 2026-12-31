@@ -158,11 +158,184 @@ function addPlayers(root) {
     show(steps.findIndex((s) => s.querySelector("mark"))); // the step a search found, else the first
   }
 }
+// T27.9: a chart with sliders. The server checked the formulas and drew the start; these functions do the same as
+// internal/viz/expr.go and explore.go, and a test compares them. No eval: the CSP forbids it, and a formula is AI text.
+const finite = (v) => (Number.isFinite(v) ? v : NaN);
+const functions = {
+  log2: [1, Math.log2], ln: [1, Math.log], sqrt: [1, Math.sqrt], exp: [1, Math.exp], abs: [1, Math.abs],
+  floor: [1, Math.floor], ceil: [1, Math.ceil], min: [2, Math.min], max: [2, Math.max],
+};
+function formula(src, names) { // gives a function of { name: value }, NaN where it has no finite value
+  const tokens = src.match(/\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[a-z][a-z0-9_]*|\S/g) ?? [];
+  let depth = 0;
+  const fail = () => { throw new Error("formula: " + src); };
+  const next = (...want) => (want.includes(tokens[0]) ? tokens.shift() : "");
+  const call = (f, ...args) => (env) => {
+    const a = args.map((g) => g(env));
+    return a.some(Number.isNaN) ? NaN : finite(f(...a));
+  };
+  const ops = { "+": (a, b) => a + b, "-": (a, b) => a - b, "*": (a, b) => a * b, "/": (a, b) => a / b };
+  const sum = () => {
+    let e = product();
+    for (let op; (op = next("+", "-")); ) e = call(ops[op], e, product());
+    return e;
+  };
+  const product = () => {
+    let e = unary();
+    for (let op; (op = next("*", "/")); ) e = call(ops[op], e, unary());
+    return e;
+  };
+  const unary = () => {
+    if (++depth > 32) fail();
+    let e;
+    if (next("-")) e = call((v) => -v, unary());
+    else {
+      e = primary();
+      if (next("^")) e = call(Math.pow, e, unary());
+    }
+    depth--;
+    return e;
+  };
+  const primary = () => {
+    if (next("(")) {
+      const e = sum();
+      if (!next(")")) fail();
+      return e;
+    }
+    const tok = tokens.shift() ?? fail();
+    if (/^\d/.test(tok)) {
+      const v = Number(tok);
+      return Number.isFinite(v) ? () => v : fail();
+    }
+    if (names.includes(tok)) return (env) => env[tok];
+    if (!Object.hasOwn(functions, tok) || !next("(")) fail();
+    const [count, f] = functions[tok], args = [sum()];
+    while (args.length < count) args.push(next(",") ? sum() : fail());
+    if (!next(")")) fail();
+    return call(f, ...args);
+  };
+  const e = sum();
+  return tokens.length ? fail() : e;
+}
+function number(v, digits, persian) {
+  const fixed = (a, decimals) => {
+    const s = Math.floor(a * 10 ** decimals + 0.5).toFixed(0).padStart(decimals + 1, "0");
+    const frac = s.slice(s.length - decimals).replace(/0+$/, "");
+    return s.slice(0, s.length - decimals).replace(/\B(?=(\d{3})+$)/g, ",") + (decimals && frac ? "." + frac : "");
+  };
+  const a = Math.abs(v);
+  let power = 0, s;
+  for (let m = a; m >= 10; m /= 10) power++;
+  for (let m = a; m > 0 && m < 1; m *= 10) power--;
+  if (a > 0 && (power >= 6 || power < -3)) {
+    let m = a;
+    for (let i = 0; i < power; i++) m /= 10;
+    for (let i = 0; i < -power; i++) m *= 10;
+    s = fixed(m, digits - 1);
+    if (s === "10") { s = "1"; power++; }
+    s += "×10^" + String(power).replace("-", "−");
+  } else s = fixed(a, Math.max(0, digits - 1 - power));
+  if (v < 0 && s !== "0") s = "−" + s;
+  return persian ? s.replace(/\d/g, (d) => String.fromCharCode(0x6f0 + +d)).replace(/,/g, "\u066c").replace(".", "\u066b") : s;
+}
+function nice(v) {
+  if (v < 1e-12) return [1, 0.2];
+  let p = 1;
+  while (p * 10 <= v) p *= 10;
+  while (p > v) p /= 10;
+  v *= 1 - 1e-9;
+  if (v <= p) return [p, p / 5];
+  if (v <= 2 * p) return [2 * p, p / 2];
+  if (v <= 5 * p) return [5 * p, p];
+  return [10 * p, 2 * p];
+}
+const px = (v) => String(Math.floor(v * 10 + 0.5) / 10);
+const LEFT = 64, RIGHT = 308, TOP = 12, BOTTOM = 200, PIECES = 100, TAG_GAP = 14, MAX_NUMBER = 1e15;
+function plot(curves, x, env, persian) {
+  const ys = curves.map((f) => Array.from({ length: PIECES + 1 }, (_, i) => {
+    const v = f({ ...env, [x.name]: x.min + ((x.max - x.min) * i) / PIECES });
+    return Math.abs(v) <= MAX_NUMBER ? v : NaN; // a gap
+  }));
+  const known = ys.flat().filter((v) => !Number.isNaN(v));
+  const lo = Math.min(0, ...known), hi = Math.max(0, ...known);
+  const [top, step] = nice(Math.max(hi, -lo));
+  let from = -Math.ceil(-lo / step - 1e-9), to = Math.ceil(hi / step - 1e-9);
+  const rows = Math.floor(top / step + 0.5);
+  if (hi >= -lo) to = rows;
+  else from = -rows;
+  const y = (v) => BOTTOM - ((BOTTOM - TOP) * (v / step - from)) / (to - from);
+  const ticks = [];
+  for (let t = from; t <= to; t++) ticks.push({ at: y(t * step), label: number(t * step, 3, persian) });
+  const paths = ys.map((l) => l.map((v, i) => (Number.isNaN(v) ? "" : (i && !Number.isNaN(l[i - 1]) ? "L" : "M") + px(LEFT + ((RIGHT - LEFT) * i) / PIECES) + " " + px(y(v)))).join(""));
+  const tags = ys.map((l) => y(l.findLast((v) => !Number.isNaN(v)) ?? 0));
+  const order = tags.map((_, i) => i).sort((a, b) => tags[a] - tags[b]);
+  for (let i = 1; i < order.length; i++) tags[order[i]] = Math.max(tags[order[i]], tags[order[i - 1]] + TAG_GAP);
+  let floor = BOTTOM;
+  for (const i of order.reverse()) {
+    tags[i] = Math.min(tags[i], floor);
+    floor = tags[i] - TAG_GAP;
+  }
+  return { paths, tags, ticks };
+}
+// Each control gets its slider here: without JavaScript there is only its value.
+function addExplorers(root) {
+  for (const box of root.querySelectorAll(".viz-explore .explore")) {
+    if (box.querySelector("input")) continue;
+    const svg = box.closest(".viz").querySelector("svg"), persian = box.dataset.persian === "true";
+    const controls = [...box.querySelectorAll("[data-name]")].map((li) => {
+      const [min, max, n, at] = ["min", "max", "n", "at"].map((k) => Number(li.dataset[k]));
+      const input = document.createElement("input");
+      // The positions 0 to n, not the values: the browser then never rounds a value. The larger end is on the right, as on the axis.
+      Object.assign(input, { type: "range", min: 0, max: n, step: 1, value: at, dir: "ltr", autocomplete: "off" });
+      input.setAttribute("aria-label", li.querySelector(".name").textContent);
+      li.append(input);
+      return { name: li.dataset.name, min, max, input, output: li.querySelector("output"),
+        value: () => Number((min + ((max - min) * Number(input.value)) / n).toPrecision(12)) };
+    });
+    const x = controls.at(-1); // reads the curves, does not change them
+    const cells = [...box.querySelectorAll("[data-expr]")];
+    const curves = cells.map((c) => formula(c.dataset.expr, controls.map((s) => s.name)));
+    const paths = svg.querySelectorAll(".curve"), tags = svg.querySelectorAll(".tag");
+    const make = (tag, attrs) => {
+      const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      for (const k in attrs) e.setAttribute(k, attrs[k]);
+      return e;
+    };
+    const update = (moved) => {
+      const env = {};
+      for (const c of controls) {
+        env[c.name] = c.value();
+        c.output.textContent = number(env[c.name], 6, persian);
+        c.input.setAttribute("aria-valuetext", c.output.textContent);
+      }
+      cells.forEach((c, i) => {
+        const v = curves[i](env);
+        c.textContent = Math.abs(v) <= MAX_NUMBER ? number(v, 3, persian) : "–";
+      });
+      const at = px(LEFT + ((RIGHT - LEFT) * (env[x.name] - x.min)) / (x.max - x.min));
+      svg.querySelector(".guide").setAttribute("d", `M${at} ${TOP}V${BOTTOM}`);
+      if (moved === x) return;
+      const p = plot(curves, x, env, persian);
+      p.paths.forEach((d, i) => paths[i].setAttribute("d", d));
+      p.tags.forEach((y, i) => tags[i].setAttribute("y", px(y)));
+      svg.querySelector(".ticks").replaceChildren(...p.ticks.flatMap((k) => {
+        const text = make("text", { class: "y", x: LEFT - 6, y: px(k.at) });
+        text.textContent = k.label;
+        return [make("path", { d: `M${LEFT} ${px(k.at)}H${RIGHT}` }), text];
+      }));
+    };
+    for (const c of controls) {
+      c.input.addEventListener("input", () => update(c));
+      c.input.setAttribute("aria-valuetext", c.output.textContent);
+    }
+  }
+}
 const articles = document.querySelectorAll("article.md");
 if (articles.length) {
   const q = new URLSearchParams(location.search).get("q");
   let first = null;
   for (const a of articles) first = highlight(a, q) || first;
+  addExplorers(document);
   addPlayers(document); // after the marks, before the scroll: it changes the height
   first?.scrollIntoView({ block: "center" });
 }

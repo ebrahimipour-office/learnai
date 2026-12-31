@@ -25,6 +25,7 @@ const (
 	KindDiagram  = "diagram"  // nodes and edges: states, flows, architecture
 	KindSequence = "sequence" // messages between a few actors: protocols, authentication, channels
 	KindTrace    = "trace"    // code run line by line, with its values
+	KindExplore  = "explore"  // curves of formulas, with sliders
 	KindCheck    = "check"    // a question with options; its answer is stored
 )
 
@@ -59,6 +60,8 @@ type Block struct {
 
 	Check *Check // of a KindCheck block that passed New; such a block has no title and no SVG
 	Trace *Trace // of a KindTrace block that passed New; the page writes it as HTML, so it has no SVG either
+
+	Explore *Explore // of a KindExplore block that passed New: what the page shows around the SVG
 
 	drawing interface{ svg(title string) string } // nil for a Check and a Trace, and when the block did not pass New
 }
@@ -116,6 +119,13 @@ func New(kind string, spec []byte) (Block, error) {
 		}
 	case KindTrace:
 		b.Trace, err = parseTrace(b.Spec)
+	case KindExplore:
+		if b.Explore, err = parseExplore(b.Spec); err == nil {
+			b.Explore.RTL = Dir(b.Text) == "rtl"
+			b.drawing = b.Explore
+		} else {
+			b.Explore = nil
+		}
 	default:
 		err = invalid("unknown kind %q", kind)
 	}

@@ -198,7 +198,7 @@ for (const [line, want] of [["1", "one"], ["2", "two"], ["3", "three"], ["9", ""
 }
 click({ target: { closest: () => null } }); // beside a button
 `
-	if out, err := exec.Command(node, "-e", script, string(js)).CombinedOutput(); err != nil {
+	if out, err := nodeCommand(t, node, script, string(js)).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 }
@@ -305,7 +305,7 @@ assert(!key("Tab"), "prose");
 key("Enter");
 is("a:\n|", "prose");
 `
-	if out, err := exec.Command(node, "-e", script, string(js)).CombinedOutput(); err != nil {
+	if out, err := nodeCommand(t, node, script, string(js)).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 }
