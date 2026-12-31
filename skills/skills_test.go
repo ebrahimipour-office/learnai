@@ -152,6 +152,22 @@ func TestExerciseSkillListRule(t *testing.T) {
 	}
 }
 
+// T27.4: a picture is optional, has a marker line and never carries a fact alone.
+func TestLessonSkillDiagrams(t *testing.T) {
+	b, err := FS.ReadFile("lesson-generator/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if older(Version(b), "1.5.0") {
+		t.Errorf("lesson-generator version %s, want >= 1.5.0", Version(b))
+	}
+	for _, want := range []string{"`diagrams`", "{{viz:d1}}", "فقط در صورت نیاز", "آرایه خالی `[]` کاملاً درست است", "متن بدون نمودار هم کامل بماند"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("lesson-generator/SKILL.md lacks %q", want)
+		}
+	}
+}
+
 // T18.4: lesson-qa reads an optional exercise report and never scores.
 func TestLessonQASkillReport(t *testing.T) {
 	b, err := FS.ReadFile("lesson-qa/SKILL.md")

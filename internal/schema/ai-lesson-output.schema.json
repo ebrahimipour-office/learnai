@@ -4,7 +4,7 @@
   "title": "AILessonOutput",
   "type": "object",
   "additionalProperties": false,
-  "required": ["lesson_markdown", "keywords", "suggestions"],
+  "required": ["lesson_markdown", "keywords", "suggestions", "diagrams"],
   "properties": {
     "lesson_markdown": { "type": "string", "minLength": 10 },
     "keywords": {
@@ -31,6 +31,54 @@
           "kind": { "enum": ["prerequisite", "supplementary"] },
           "title": { "type": "string", "maxLength": 200 },
           "reason": { "type": "string", "maxLength": 600 }
+        }
+      }
+    },
+    "diagrams": {
+      "description": "Pictures of the lesson; [] when none helps. Each has one line {{viz:<id>}} in lesson_markdown.",
+      "type": "array",
+      "maxItems": 5,
+      "items": { "$ref": "#/$defs/diagram" }
+    }
+  },
+  "$defs": {
+    "diagram": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "text", "nodes", "edges"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,23}$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "text": { "description": "The whole picture in sentences.", "type": "string", "minLength": 1, "maxLength": 800 },
+        "nodes": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "label", "style"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,23}$" },
+              "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+              "style": { "enum": ["box", "state", "store"] }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "from", "to", "label"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,23}$" },
+              "from": { "description": "A node id.", "type": "string" },
+              "to": { "description": "Another node id.", "type": "string" },
+              "label": { "description": "May be empty.", "type": "string", "maxLength": 40 }
+            }
+          }
         }
       }
     }

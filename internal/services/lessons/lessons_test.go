@@ -158,11 +158,34 @@ func TestFirstLesson(t *testing.T) {
 	if n := e.count(`SELECT COUNT(*) FROM topics WHERE id = 2 AND status = 'content_ready'`); n != 1 {
 		t.Error("topic status not content_ready")
 	}
-	if n := e.count(`SELECT COUNT(*) FROM jobs WHERE skill = 'lesson-generator' AND skill_version = '1.4.0' AND model = 'm1' AND result_ref IS NOT NULL`); n != 1 {
+	if n := e.count(`SELECT COUNT(*) FROM jobs WHERE skill = 'lesson-generator' AND skill_version = '1.5.0' AND model = 'm1' AND result_ref IS NOT NULL`); n != 1 {
 		t.Error("job metadata not recorded")
 	}
 	if e.root.Exists(".app/work/1") {
 		t.Error("work dir left behind")
+	}
+	if n := e.count(`SELECT COUNT(*) FROM jobs WHERE json_extract(result_ref, '$.dropped') IS NOT NULL`); n != 0 {
+		t.Error("dropped recorded for a lesson without pictures")
+	}
+
+	// T27.4: one good and one bad picture give one picture and one text, with a single call of the AI.
+	e = setup(t)
+	out := withDiagrams(t, "# HTTP\n\n{{viz:d1}}\n\nmiddle\n\n{{viz:d2}}", []json.RawMessage{diagram("d1"), diagram("d2", `"to":"b"`, `"to":"z"`)})
+	if st, code := e.run(out, `{}`); st != "succeeded" {
+		t.Fatalf("status %s (%s)", st, code)
+	}
+	if n := len(e.ad.Inputs()); n != 1 {
+		t.Errorf("%d AI calls, want 1", n)
+	}
+	if md := e.read(lessonRel); strings.Count(md, "```lh-diagram\n") != 1 || !strings.Contains(md, "\n[شکل: T] text of d2\n") || strings.Contains(md, "{{viz:") {
+		t.Errorf("lesson.md:\n%s", md)
+	}
+	if got := e.blocks(); got != "v1 1 d1" {
+		t.Errorf("blocks = %q", got)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM jobs WHERE json_array_length(result_ref, '$.dropped') = 1 AND json_extract(result_ref, '$.dropped[0].key') = 'd2'
+		AND json_extract(result_ref, '$.lesson_version_id') > 0`); n != 1 {
+		t.Error("the dropped picture is not in result_ref")
 	}
 }
 
@@ -178,8 +201,12 @@ func TestRegenerate(t *testing.T) {
 		t.Fatal("unconfirmed regenerate touched files")
 	}
 
-	if st, code := e.run(output("# v2 lesson", "b"), `{"confirm_regenerate":true}`); st != "succeeded" {
+	// An old lesson gets its pictures by regenerating it (T27.4).
+	if st, code := e.run(withDiagrams(t, "# v2 lesson\n\n{{viz:d1}}", []json.RawMessage{diagram("d1")}), `{"confirm_regenerate":true}`); st != "succeeded" {
 		t.Fatalf("status %s (%s)", st, code)
+	}
+	if got := e.blocks(); got != "v2 1 d1" {
+		t.Errorf("blocks = %q", got)
 	}
 	if got := e.read(histRel); fsx.HashString(got) != fsx.HashString(v1) {
 		t.Errorf("history copy differs from v1: %q", got)
@@ -264,7 +291,7 @@ func TestDBFailureRestoresFiles(t *testing.T) {
 		BEGIN SELECT RAISE(ABORT, 'boom'); END`); err != nil {
 		t.Fatal(err)
 	}
-	e.ad.Output = output("# routing", "r")
+	e.ad.Output = output("# routing lesson", "r")
 	id, err := e.runner.Enqueue(context.Background(), jobs.Job{Kind: domain.JobKindLesson, Scope: "topic:3", TopicID: 3, Params: json.RawMessage(`{}`)})
 	if err != nil {
 		t.Fatal(err)
